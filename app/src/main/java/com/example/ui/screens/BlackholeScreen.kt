@@ -83,10 +83,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.DownloadedVideoEntity
 import com.example.engine.model.DownloadPhase
 import com.example.engine.model.DownloadTelemetry
+import com.example.engine.model.PlatformBadge
 import com.example.engine.updater.UpdateCheckState
 import com.example.ui.animation.rememberBlackholeAnimationController
 import com.example.ui.components.BlackholeCoreButton
 import com.example.ui.components.DownloadedVideosSwipeUpSheet
+import com.example.ui.components.InstagramResolverSheet
 import com.example.ui.components.rememberSafeScreenInsets
 import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.CrimsonAlert
@@ -165,10 +167,22 @@ fun BlackholeScreen(
         }
     }
 
+    val showInstagramSheet by viewModel.showInstagramSheet.collectAsStateWithLifecycle()
+    val instagramSheetUrl by viewModel.instagramSheetUrl.collectAsStateWithLifecycle()
+    val instagramDownloadState by viewModel.instagramDownloadState.collectAsStateWithLifecycle()
+    val instagramCooldownSec by viewModel.instagramCooldownSec.collectAsStateWithLifecycle()
+    val ytDlpBackendUrl by viewModel.ytDlpBackendUrl.collectAsStateWithLifecycle()
+
     BlackholeScreenContent(
         uiState = uiState,
         videos = videos,
         onTapBlackhole = initiatePullWithPermissionCheck,
+        onOpenInstagramResolver = {
+            viewModel.openInstagramResolverSheet(
+                initialUrl = uiState.inputUrl,
+                autoResolve = true,
+            )
+        },
         onHoldVault = onNavigateToVault,
         onDeleteVideo = viewModel::deleteVideo,
         onAutoSyncCookies = { url -> viewModel.syncWebViewSession(url, silent = true) },
@@ -180,6 +194,20 @@ fun BlackholeScreen(
         onDismissVaultStatus = viewModel::clearVaultStatusMessage,
         modifier = modifier,
     )
+
+    if (showInstagramSheet) {
+        InstagramResolverSheet(
+            initialUrl = instagramSheetUrl,
+            state = instagramDownloadState,
+            cooldownRemainingSec = instagramCooldownSec,
+            backendBaseUrl = ytDlpBackendUrl,
+            onResolveUrl = viewModel::resolveInstagramUrl,
+            onDownloadToVault = viewModel::downloadInstagramPreviewToVault,
+            onCancelDownload = viewModel::cancelInstagramDownload,
+            onSaveBackendBaseUrl = viewModel::setYtDlpBackendUrl,
+            onDismiss = viewModel::dismissInstagramResolverSheet,
+        )
+    }
 }
 
 @Composable
@@ -187,6 +215,7 @@ private fun BlackholeScreenContent(
     uiState: BlackholeUiState,
     videos: List<DownloadedVideoEntity>,
     onTapBlackhole: () -> Unit,
+    onOpenInstagramResolver: () -> Unit,
     onHoldVault: () -> Unit,
     onDeleteVideo: (DownloadedVideoEntity) -> Unit,
     onAutoSyncCookies: (String) -> Unit,
@@ -472,6 +501,33 @@ private fun BlackholeScreenContent(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         BlackholeBareStatusCaption(telemetry = telemetry)
+
+                        val showIgQuickAction = !isBusy && (
+                            uiState.detectedPlatform == PlatformBadge.INSTAGRAM ||
+                                telemetry.platform == PlatformBadge.INSTAGRAM
+                            )
+                        AnimatedVisibility(
+                            visible = showIgQuickAction,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
+                            Surface(
+                                onClick = onOpenInstagramResolver,
+                                color = Color(0xFF0F1B2B),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(0.8.dp, NeonCyan.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .testTag("open_instagram_resolver_button"),
+                            ) {
+                                Text(
+                                    text = "IG Safe Preview & Vault",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NeonCyan,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                )
+                            }
+                        }
                     }
 
                     // Swipe-Up Downloaded Videos Page Indicator (only secondary page in app)

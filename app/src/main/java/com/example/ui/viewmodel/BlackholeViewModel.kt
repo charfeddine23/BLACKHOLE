@@ -11,6 +11,7 @@ import com.example.data.local.DownloadedVideoEntity
 import com.example.data.repository.VideoVaultRepository
 import com.example.engine.clipboard.ClipboardDetector
 import com.example.engine.cookies.CookieVaultManager
+import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.model.DownloadPhase
 import com.example.engine.model.DownloadTelemetry
 import com.example.engine.model.PlatformBadge
@@ -20,6 +21,9 @@ import com.example.engine.updater.InAppInstallOutcome
 import com.example.engine.updater.UpdateCheckState
 import com.example.engine.updater.UpdateInstallStatusBus
 import com.example.service.BlackholeDownloadService
+import com.example.vault.data.SafVaultRepository
+import com.example.vault.instagram.InstagramDownloadUiState
+import com.example.vault.instagram.InstagramVaultDownloader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,7 +63,23 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
         videoDao = BlackholeDatabase.getInstance(context).downloadedVideoDao(),
     )
 
+    private val safVaultRepository = SafVaultRepository(context)
+    private val instagramVaultDownloader = InstagramVaultDownloader(
+        context = context,
+        vaultRepository = safVaultRepository,
+        backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
+    )
+
     val noScreenshotEnabled: StateFlow<Boolean> = appPreferences.noScreenshotEnabled
+    val ytDlpBackendUrl: StateFlow<String> = appPreferences.ytDlpBackendUrl
+    val instagramDownloadState: StateFlow<InstagramDownloadUiState> = instagramVaultDownloader.state
+    val instagramCooldownSec: StateFlow<Int> = instagramVaultDownloader.cooldownRemainingSec
+
+    private val _showInstagramSheet = MutableStateFlow(false)
+    val showInstagramSheet: StateFlow<Boolean> = _showInstagramSheet.asStateFlow()
+
+    private val _instagramSheetUrl = MutableStateFlow("")
+    val instagramSheetUrl: StateFlow<String> = _instagramSheetUrl.asStateFlow()
 
     private val _inputUrl = MutableStateFlow("")
     private val _updateState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
@@ -259,6 +280,14 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onSharedUrlReceived(rawText: String) {
+        val igNormalized = InstagramUrlHelper.extractAndNormalizeFromText(rawText)
+        if (igNormalized != null) {
+            _inputUrl.value = igNormalized
+            DownloadStateCoordinator.armClipboardUrl(igNormalized, PlatformBadge.INSTAGRAM)
+            openInstagramResolverSheet(initialUrl = igNormalized, autoResolve = true)
+            return
+        }
+
         val validUrl = clipboardDetector.extractFirstValidUrl(rawText.trim()) ?: return
         _inputUrl.value = validUrl
         val platform = PlatformBadge.fromUrl(validUrl)
@@ -271,6 +300,44 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
             DownloadStateCoordinator.setAbsorbing(validUrl, platform)
             BlackholeDownloadService.startGravityPull(context, validUrl)
         }
+    }
+
+    fun openInstagramResolverSheet(initialUrl: String? = null, autoResolve: Boolean = false) {
+        val raw = initialUrl?.trim().orEmpty().ifBlank {
+            clipboardDetector.readClipboardUrl()?.url ?: _inputUrl.value.trim()
+        }
+        val normalized = InstagramUrlHelper.extractAndNormalizeFromText(raw) ?: raw
+        _instagramSheetUrl.value = normalized
+        _showInstagramSheet.value = true
+        if (autoResolve && InstagramUrlHelper.extractAndNormalizeFromText(normalized) != null) {
+            instagramVaultDownloader.resolveInstagramUrl(normalized)
+        }
+    }
+
+    fun dismissInstagramResolverSheet() {
+        _showInstagramSheet.value = false
+        val current = instagramVaultDownloader.state.value
+        if (current is InstagramDownloadUiState.SavedToVault || current is InstagramDownloadUiState.Error) {
+            instagramVaultDownloader.resetState()
+        }
+    }
+
+    fun resolveInstagramUrl(rawUrl: String) {
+        val normalized = InstagramUrlHelper.extractAndNormalizeFromText(rawUrl) ?: rawUrl.trim()
+        _instagramSheetUrl.value = normalized
+        instagramVaultDownloader.resolveInstagramUrl(normalized)
+    }
+
+    fun downloadInstagramPreviewToVault() {
+        instagramVaultDownloader.downloadPreviewToVault()
+    }
+
+    fun cancelInstagramDownload() {
+        instagramVaultDownloader.cancelActiveOperation()
+    }
+
+    fun setYtDlpBackendUrl(url: String) {
+        appPreferences.setYtDlpBackendUrl(url)
     }
 
     fun triggerGravityPullForUrl(rawUrl: String) {

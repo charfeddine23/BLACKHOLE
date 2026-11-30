@@ -1,0 +1,339 @@
+import asyncio
+import re
+import time
+from collections import defaultdict, deque
+from typing import Optional
+from urllib.parse import urlparse
+
+import yt_dlp
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+ALLOWED_HOSTS = {
+    "instagram.com",
+    "www.instagram.com",
+    "m.instagram.com",
+    "instagr.am",
+    "www.instagr.am",
+}
+
+POST_PATH_RE = re.compile(
+    r"^/(?:[^/]+/)?(reel|reels|p|tv)/([A-Za-z0-9_-]+)/?$",
+    re.IGNORECASE,
+)
+
+SHARE_PATH_RE = re.compile(
+    r"^/share/(?:(reel|reels|p|tv)/)?([A-Za-z0-9_-]+)/?$",
+    re.IGNORECASE,
+)
+
+REQUEST_TIMEOUT_SECONDS = 25.0
+COOLDOWN_SECONDS = 5.0
+MAX_REQUESTS_PER_MINUTE = 12
+
+
+def normalize_instagram_url(raw_url: str) -> tuple[str, Optional[str]]:
+    """
+    Validates and canonicalizes a public Instagram URL, stripping all tracking
+    and session query parameters (?igsh=, ?utm_source=, etc.).
+    Rejects non-Instagram hosts to prevent SSRF.
+    """
+    trimmed = raw_url.strip()
+    if not trimmed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Empty URL provided.",
+        )
+
+    parsed = urlparse(trimmed)
+    if parsed.scheme.lower() not in ("http", "https"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only HTTP/HTTPS URLs are permitted.",
+        )
+
+    host = (parsed.hostname or "").lower()
+    if host not in ALLOWED_HOSTS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only public instagram.com or instagr.am URLs are supported.",
+        )
+
+    clean_path = (parsed.path or "").rstrip("/")
+    if not clean_path:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="URL must point to an Instagram Reel, Post, or IGTV video.",
+        )
+
+    post_match = POST_PATH_RE.match(clean_path)
+    if post_match:
+        raw_kind = post_match.group(1).lower()
+        kind = "reel" if raw_kind == "reels" else raw_kind
+        shortcode = post_match.group(2)
+        return f"https://www.instagram.com/{kind}/{shortcode}/", shortcode
+
+    share_match = SHARE_PATH_RE.match(clean_path)
+    if share_match:
+        raw_kind = (share_match.group(1) or "").lower()
+        kind = "reel" if raw_kind == "reels" else raw_kind
+        token = share_match.group(2)
+        if kind:
+            return f"https://www.instagram.com/share/{kind}/{token}/", None
+        return f"https://www.instagram.com/share/{token}/", None
+
+    if "instagr.am" in host:
+        return f"https://instagr.am{clean_path}/", None
+
+    raise HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail="Unsupported Instagram path. Provide a /reel/, /p/, or /tv/ link.",
+    )
+
+
+class CooldownRateLimiter:
+    """Per-IP minimum cooldown + sliding-window rate limiter."""
+
+    def __init__(self, cooldown_sec: float, max_per_minute: int) -> None:
+        self.cooldown_sec = cooldown_sec
+        self.max_per_minute = max_per_minute
+        self._last_seen: dict[str, float] = {}
+        self._history: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = asyncio.Lock()
+
+    async def check_and_record(self, client_key: str) -> None:
+        async with self._lock:
+            now = time.monotonic()
+            last = self._last_seen.get(client_key)
+            if last is not None:
+                elapsed = now - last
+                if elapsed < self.cooldown_sec:
+                    retry_after = max(1, int(self.cooldown_sec - elapsed + 0.999))
+                    raise HTTPException(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        detail=f"Cooldown active. Wait {retry_after}s before resolving another link.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+
+            bucket = self._history[client_key]
+            while bucket and (now - bucket[0]) > 60.0:
+                bucket.popleft()
+
+            if len(bucket) >= self.max_per_minute:
+                retry_after = max(1, int(60.0 - (now - bucket[0]) + 0.999))
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail="Rate limit exceeded (max 12 requests/min). Please try again shortly.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+            self._last_seen[client_key] = now
+            bucket.append(now)
+
+
+class InstagramResolveRequest(BaseModel):
+    page_url: str = Field(..., min_length=10, max_length=2048)
+
+
+class InstagramResolveResponse(BaseModel):
+    normalized_url: str
+    shortcode: Optional[str] = None
+    title: str
+    thumbnail: Optional[str] = None
+    duration: float = 0.0
+    stream_url: str
+    ext: str = "mp4"
+    quality_label: str = "HD"
+    width: int = 0
+    height: int = 0
+
+
+rate_limiter = CooldownRateLimiter(
+    cooldown_sec=COOLDOWN_SECONDS,
+    max_per_minute=MAX_REQUESTS_PER_MINUTE,
+)
+
+app = FastAPI(
+    title="BlackHole Instagram Safe Resolver",
+    version="1.0.0",
+    docs_url=None,
+    redoc_url=None,
+)
+
+
+def _select_best_combined_mp4(info: dict) -> dict:
+    """
+    Picks the highest-resolution combined MP4 format (both video + audio present)
+    so the Android client can download directly without client-side muxing.
+    """
+    formats = info.get("formats") or []
+    combined_mp4 = [
+        f
+        for f in formats
+        if f.get("url")
+        and (f.get("ext") or "").lower() == "mp4"
+        and (f.get("vcodec") or "none") != "none"
+        and (f.get("acodec") or "none") != "none"
+        and not str(f.get("protocol") or "").startswith("m3u8")
+    ]
+    if combined_mp4:
+        return max(
+            combined_mp4,
+            key=lambda f: (
+                int(f.get("height") or 0),
+                int(f.get("tbr") or 0),
+                int(f.get("filesize") or f.get("filesize_approx") or 0),
+            ),
+        )
+
+    fallback_combined = [
+        f
+        for f in formats
+        if f.get("url")
+        and (f.get("vcodec") or "none") != "none"
+        and (f.get("acodec") or "none") != "none"
+        and not str(f.get("protocol") or "").startswith("m3u8")
+    ]
+    if fallback_combined:
+        return max(
+            fallback_combined,
+            key=lambda f: (int(f.get("height") or 0), int(f.get("tbr") or 0)),
+        )
+
+    direct_url = info.get("url")
+    if direct_url:
+        return {
+            "url": direct_url,
+            "ext": info.get("ext") or "mp4",
+            "height": info.get("height") or 0,
+            "width": info.get("width") or 0,
+        }
+
+    raise ValueError("No combined MP4 video+audio stream found for this public post.")
+
+
+def _extract_with_ytdlp(clean_url: str, shortcode: Optional[str]) -> InstagramResolveResponse:
+    # Strictly cookie-free configuration: never use browser cookies or cookie files.
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "socket_timeout": 15,
+        "extract_flat": False,
+        "cookiefile": None,
+        "format": "best[ext=mp4][vcodec!=none][acodec!=none]/best[ext=mp4]/best",
+        "http_headers": {
+            "User-Agent": (
+                "Mozilla/5.0 (Linux; Android 14; Pixel 8) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/131.0.0.0 Mobile Safari/537.36"
+            ),
+            "Accept-Language": "en-US,en;q=0.9",
+        },
+    }
+
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(clean_url, download=False)
+
+    if not isinstance(info, dict):
+        raise ValueError("Empty extractor metadata.")
+
+    if info.get("_type") == "playlist" or "entries" in info:
+        entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
+        video_entries = [
+            e
+            for e in entries
+            if e.get("url") or any((f.get("vcodec") or "none") != "none" for f in (e.get("formats") or []))
+        ]
+        if not video_entries:
+            raise ValueError("This Instagram post does not contain a downloadable video.")
+        info = video_entries[0]
+
+    chosen = _select_best_combined_mp4(info)
+    height = int(chosen.get("height") or info.get("height") or 0)
+    width = int(chosen.get("width") or info.get("width") or 0)
+    quality = f"{height}p" if height > 0 else "HD"
+
+    resolved_shortcode = shortcode or info.get("id")
+    raw_title = (info.get("title") or info.get("description") or "").strip()
+    title = raw_title[:80] if raw_title else f"Instagram_{resolved_shortcode or 'Reel'}"
+
+    return InstagramResolveResponse(
+        normalized_url=clean_url,
+        shortcode=resolved_shortcode,
+        title=title,
+        thumbnail=info.get("thumbnail"),
+        duration=float(info.get("duration") or 0.0),
+        stream_url=chosen["url"],
+        ext=str(chosen.get("ext") or "mp4"),
+        quality_label=quality,
+        width=width,
+        height=height,
+    )
+
+
+def _map_ytdlp_error(exc: Exception) -> HTTPException:
+    msg = str(exc)
+    lower = msg.lower()
+    if any(k in lower for k in ("429", "rate-limit", "rate limit", "too many requests")):
+        return HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Instagram temporarily rate-limited requests (HTTP 429). Wait before retrying.",
+            headers={"Retry-After": "15"},
+        )
+    if any(k in lower for k in ("private", "login required", "registered users", "403", "401", "restricted")):
+        return HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This Instagram post is private, age-restricted, or requires authentication.",
+        )
+    if any(k in lower for k in ("404", "not found", "unavailable", "removed", "doesn't exist")):
+        return HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Instagram video was not found or is no longer available.",
+        )
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail=f"Unable to resolve public Instagram video stream: {msg[:180]}",
+    )
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "service": "blackhole-instagram-resolver"}
+
+
+@app.post("/api/instagram/resolve", response_model=InstagramResolveResponse)
+async def resolve_instagram_video(
+    payload: InstagramResolveRequest,
+    request: Request,
+) -> InstagramResolveResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    await rate_limiter.check_and_record(client_ip)
+
+    normalized_url, shortcode = normalize_instagram_url(payload.page_url)
+
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_extract_with_ytdlp, normalized_url, shortcode),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Instagram stream resolution timed out. Please try again later.",
+        ) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _map_ytdlp_error(exc) from exc
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "error": exc.detail},
+        headers=exc.headers,
+    )

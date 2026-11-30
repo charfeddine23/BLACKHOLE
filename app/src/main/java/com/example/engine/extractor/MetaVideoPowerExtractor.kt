@@ -53,7 +53,8 @@ internal class MetaVideoPowerExtractor(
                 rawUrl.contains("/reel", ignoreCase = true)
             if (isReel) "https://www.instagram.com/reel/$shortcode/" else "https://www.instagram.com/p/$shortcode/"
         } else {
-            stripInstagramTrackingParams(rawResolved)
+            InstagramUrlHelper.normalizeInstagramUrl(rawResolved)
+                ?: stripInstagramTrackingParams(rawResolved)
         }
 
         var csrfToken = cookieVault?.getCookieValue("https://www.instagram.com/", "csrftoken")

@@ -2,6 +2,7 @@ package com.example.engine
 
 import android.content.Context
 import com.example.engine.cookies.CookieVaultManager
+import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.extractor.WebViewStreamSniffer
 import com.example.engine.model.ExtractionResult
@@ -39,7 +40,9 @@ class UniversalDownloader(
      */
     suspend fun routeAndExtract(rawUrl: String): UniversalExtractionOutcome = withContext(Dispatchers.IO) {
         val trimmed = rawUrl.trim()
-        val canonicalUrl = resolveShortUrlIfNeeded(trimmed)
+        val preNormalized = normalizeDirectInstagramIfSafe(trimmed)
+        val resolvedUrl = resolveShortUrlIfNeeded(preNormalized)
+        val canonicalUrl = normalizeDirectInstagramIfSafe(resolvedUrl)
         val platform = PlatformBadge.fromUrl(canonicalUrl)
         val result = streamExtractor.extractHighestQuality(canonicalUrl)
         UniversalExtractionOutcome(
@@ -47,6 +50,17 @@ class UniversalDownloader(
             platform = platform,
             result = result,
         )
+    }
+
+    private fun normalizeDirectInstagramIfSafe(url: String): String {
+        val lower = url.lowercase()
+        if (lower.contains("instagr.am") ||
+            lower.contains("l.instagram.com") ||
+            lower.contains("/share/")
+        ) {
+            return url
+        }
+        return InstagramUrlHelper.normalizeInstagramUrl(url) ?: url
     }
 
     private fun resolveShortUrlIfNeeded(url: String): String {

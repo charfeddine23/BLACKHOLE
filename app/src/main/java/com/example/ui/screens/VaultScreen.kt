@@ -78,8 +78,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.engine.extractor.InstagramUrlHelper
 import com.example.ui.components.DownloadedVideosBrowserPanel
 import com.example.ui.components.FloatingBlackholeDownloadOverlay
+import com.example.ui.components.InstagramResolverSheet
 import com.example.ui.components.PreDownloadInspectorSheet
 import com.example.ui.components.collectLiveWebViewMediaCandidates
 import com.example.ui.components.rememberSafeScreenInsets
@@ -96,6 +98,7 @@ import com.example.vault.browser.EphemeralSessionManager
 import com.example.vault.browser.VaultInspectorUiState
 import com.example.vault.browser.VaultWebViewInspector
 import com.example.vault.data.VaultCategory
+import com.example.vault.instagram.InstagramDownloadUiState
 import com.example.vault.ui.VaultUiState
 import com.example.vault.ui.VaultViewModel
 import kotlinx.coroutines.launch
@@ -121,8 +124,18 @@ fun VaultScreen(
     val vaultWebViewInspector = remember { VaultWebViewInspector() }
     val vaultWebViewMonitor = vaultWebViewInspector.monitor
     val activeDetectedVideo by vaultWebViewInspector.activeVideoTelemetry.collectAsStateWithLifecycle()
+    val showInstagramSheet by viewModel.showInstagramSheet.collectAsStateWithLifecycle()
+    val instagramSheetUrl by viewModel.instagramSheetUrl.collectAsStateWithLifecycle()
+    val instagramDownloadState by viewModel.instagramDownloadState.collectAsStateWithLifecycle()
+    val instagramCooldownSec by viewModel.instagramCooldownSec.collectAsStateWithLifecycle()
     var showVaultSettings by remember { mutableStateOf(false) }
     var vaultBrowserWebViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(instagramDownloadState) {
+        if (instagramDownloadState is InstagramDownloadUiState.SavedToVault) {
+            vaultViewModel.refreshPermissionAndEntries()
+        }
+    }
 
     LaunchedEffect(uiState.isLocked) {
         if (uiState.isLocked) {
@@ -557,26 +570,38 @@ fun VaultScreen(
                         onTogglePermanentCookieLock = viewModel::togglePermanentCookieLock,
                         onClearCookies = viewModel::clearAllCookies,
                         onPullCurrentPage = { pageUrl ->
-                            vaultViewModel.inspectCurrentPage(pageUrl = pageUrl)
+                            if (InstagramUrlHelper.extractShortcode(pageUrl) != null ||
+                                pageUrl.contains("instagram.com/share/", ignoreCase = true)
+                            ) {
+                                viewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
+                            } else {
+                                vaultViewModel.inspectCurrentPage(pageUrl = pageUrl)
+                            }
                         },
                         webViewMonitor = vaultWebViewMonitor,
                         ephemeralSessionManager = ephemeralSessionManager,
                         rateLimiterStatus = rateLimiterStatus,
                         onPullCurrentPageWithMedia = { pageUrl, liveWebView, sniffedVideos, sniffedAudios, snapshot, interceptedMedia ->
-                            browserScope.launch {
-                                val freshCapture = if (liveWebView != null) {
-                                    vaultWebViewInspector.captureFreshPlaybackSnapshot(liveWebView, pageUrl)
-                                } else {
-                                    null
+                            if (InstagramUrlHelper.extractShortcode(pageUrl) != null ||
+                                pageUrl.contains("instagram.com/share/", ignoreCase = true)
+                            ) {
+                                viewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
+                            } else {
+                                browserScope.launch {
+                                    val freshCapture = if (liveWebView != null) {
+                                        vaultWebViewInspector.captureFreshPlaybackSnapshot(liveWebView, pageUrl)
+                                    } else {
+                                        null
+                                    }
+                                    vaultViewModel.inspectCurrentPage(
+                                        pageUrl = pageUrl,
+                                        snapshot = freshCapture,
+                                        domVideoUrls = (snapshot?.domCandidateUrls.orEmpty() + freshCapture?.domCandidateUrls.orEmpty()).distinct(),
+                                        sniffedVideoUrls = sniffedVideos,
+                                        sniffedAudioUrls = sniffedAudios,
+                                        interceptedMedia = interceptedMedia,
+                                    )
                                 }
-                                vaultViewModel.inspectCurrentPage(
-                                    pageUrl = pageUrl,
-                                    snapshot = freshCapture,
-                                    domVideoUrls = (snapshot?.domCandidateUrls.orEmpty() + freshCapture?.domCandidateUrls.orEmpty()).distinct(),
-                                    sniffedVideoUrls = sniffedVideos,
-                                    sniffedAudioUrls = sniffedAudios,
-                                    interceptedMedia = interceptedMedia,
-                                )
                             }
                         },
                         onExitBrowser = vaultViewModel::closePrivateBrowser,
@@ -597,21 +622,30 @@ fun VaultScreen(
                                 activeDetectedVideo = if (isHomeTab) null else activeDetectedVideo,
                                 rateLimiterStatus = rateLimiterStatus,
                                 onTapBlackhole = {
-                                    val capturedIntercepted = if (isHomeTab) emptyList() else getInterceptedMedia()
-                                    browserScope.launch {
-                                        val freshCapture = if (!isHomeTab && activeWebView != null) {
-                                            vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWebView, currentPageUrl)
-                                        } else {
-                                            null
-                                        }
-                                        vaultViewModel.inspectCurrentPage(
-                                            pageUrl = currentPageUrl,
-                                            snapshot = freshCapture,
-                                            domVideoUrls = freshCapture?.domCandidateUrls.orEmpty().distinct(),
-                                            sniffedVideoUrls = sniffedVideos,
-                                            sniffedAudioUrls = sniffedAudios,
-                                            interceptedMedia = capturedIntercepted,
+                                    if (!isHomeTab && (InstagramUrlHelper.extractShortcode(currentPageUrl) != null ||
+                                            currentPageUrl.contains("instagram.com/share/", ignoreCase = true))
+                                    ) {
+                                        viewModel.openInstagramResolverSheet(
+                                            initialUrl = currentPageUrl,
+                                            autoResolve = true,
                                         )
+                                    } else {
+                                        val capturedIntercepted = if (isHomeTab) emptyList() else getInterceptedMedia()
+                                        browserScope.launch {
+                                            val freshCapture = if (!isHomeTab && activeWebView != null) {
+                                                vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWebView, currentPageUrl)
+                                            } else {
+                                                null
+                                            }
+                                            vaultViewModel.inspectCurrentPage(
+                                                pageUrl = currentPageUrl,
+                                                snapshot = freshCapture,
+                                                domVideoUrls = freshCapture?.domCandidateUrls.orEmpty().distinct(),
+                                                sniffedVideoUrls = sniffedVideos,
+                                                sniffedAudioUrls = sniffedAudios,
+                                                interceptedMedia = capturedIntercepted,
+                                            )
+                                        }
                                     }
                                 },
                                 onSelectCandidate = vaultViewModel::downloadSelectedCandidate,
@@ -741,6 +775,20 @@ fun VaultScreen(
                     onSaveYtDlpBackendUrl = vaultViewModel::setYtDlpBackendUrl,
                     onCancelOrDismiss = vaultViewModel::dismissInspector,
                     rateLimiterStatus = rateLimiterStatus,
+                )
+            }
+
+            if (showInstagramSheet) {
+                InstagramResolverSheet(
+                    initialUrl = instagramSheetUrl,
+                    state = instagramDownloadState,
+                    cooldownRemainingSec = instagramCooldownSec,
+                    backendBaseUrl = ytDlpBackendUrl,
+                    onResolveUrl = viewModel::resolveInstagramUrl,
+                    onDownloadToVault = viewModel::downloadInstagramPreviewToVault,
+                    onCancelDownload = viewModel::cancelInstagramDownload,
+                    onSaveBackendBaseUrl = viewModel::setYtDlpBackendUrl,
+                    onDismiss = viewModel::dismissInstagramResolverSheet,
                 )
             }
         }

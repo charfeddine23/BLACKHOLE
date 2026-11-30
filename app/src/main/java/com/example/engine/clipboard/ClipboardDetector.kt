@@ -3,6 +3,7 @@ package com.example.engine.clipboard
 import android.content.ClipboardManager
 import android.content.Context
 import android.util.Patterns
+import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.model.PlatformBadge
 
 data class ClipboardLink(
@@ -38,14 +39,23 @@ class ClipboardDetector(private val context: Context) {
         val matcher = Patterns.WEB_URL.matcher(input)
         while (matcher.find()) {
             val candidate = matcher.group()?.trim()?.trimEnd('.', ',', ')', ']') ?: continue
-            val normalized = if (candidate.startsWith("http://", ignoreCase = true) ||
+            val withScheme = if (candidate.startsWith("http://", ignoreCase = true) ||
                 candidate.startsWith("https://", ignoreCase = true)
             ) {
                 candidate
             } else {
                 "https://$candidate"
             }
-            if (isSupportedVideoCandidate(normalized)) {
+            if (isSupportedVideoCandidate(withScheme)) {
+                val lower = withScheme.lowercase()
+                val isShortOrRedirectIg = lower.contains("instagr.am") ||
+                    lower.contains("l.instagram.com") ||
+                    lower.contains("/share/")
+                val normalized = if (!isShortOrRedirectIg) {
+                    InstagramUrlHelper.normalizeInstagramUrl(withScheme) ?: withScheme
+                } else {
+                    withScheme
+                }
                 return normalized
             }
         }
