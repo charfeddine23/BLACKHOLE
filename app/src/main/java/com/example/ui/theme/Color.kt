@@ -35,3 +35,26 @@ val PhotosTextPrimary = Color(0xFFE3E3E3)
 val PhotosTextSecondary = Color(0xFFC4C7C5)
 val PhotosOutlineSubtle = Color(0xFF444746)
 val PhotosScrim = Color(0xCC131314)
+
+// Calm Incognito / Vault Private Browser Palette
+val BrowserIncognitoBg = Color(0xFF171421)
+val BrowserIncognitoSurface = Color(0xFF211C30)
+val BrowserIncognitoElevated = Color(0xFF2B253D)
+val BrowserIncognitoAccent = Color(0xFFCBB6FF)
+val BrowserIncognitoOnAccent = Color(0xFF331C6E)
+val BrowserIncognitoContainer = Color(0xFF3F2B6B)
+val BrowserIncognitoTextPrimary = Color(0xFFEDEAF6)
+val BrowserIncognitoTextSecondary = Color(0xFFBFB8D4)
+val BrowserIncognitoOutline = Color(0xFF4C4366)
+
+// Reader Mode & Start Page Logo Backing Tokens
+val ReaderSepiaBg = Color(0xFF28221B)
+val ReaderSepiaSurface = Color(0xFF3E3224)
+val ReaderSepiaText = Color(0xFFEBDDC8)
+val ReaderSepiaSecondary = Color(0xFFBBA992)
+val ReaderLightBg = Color(0xFFF5F3EE)
+val ReaderLightSurface = Color(0xFFE9E5DC)
+val ReaderLightText = Color(0xFF1D1B18)
+val ReaderLightSecondary = Color(0xFF5D574F)
+val LogoLightBacking = Color(0xFFF3F6FA)
+

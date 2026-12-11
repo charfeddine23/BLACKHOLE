@@ -333,7 +333,7 @@ fun DownloadedVideosSwipeUpSheet(
                                     )
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
-                                        text = "BROWSER",
+                                        text = "المتصفح",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = ChromeSilver,
                                     )
@@ -398,6 +398,9 @@ fun DownloadedVideosSwipeUpSheet(
                         onExitBrowser = { showBrowserTab = false },
                         onDismissStatus = onDismissVaultStatus,
                         onBindWebViewRef = { embeddedWebView = it },
+                        isVaultPrivateBrowser = false,
+                        enableEditableSpeedDials = true,
+                        exitButtonLabel = "الفيديوهات",
                     )
                 }
             } else if (videos.isEmpty()) {

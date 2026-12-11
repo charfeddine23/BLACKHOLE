@@ -74,14 +74,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.ChromeSilver
+import com.example.ui.theme.BrowserIncognitoAccent
+import com.example.ui.theme.BrowserIncognitoBg
+import com.example.ui.theme.BrowserIncognitoOnAccent
+import com.example.ui.theme.BrowserIncognitoSurface
 import com.example.ui.theme.CrimsonAlert
-import com.example.ui.theme.DimSlate
-import com.example.ui.theme.GlassStrokeBright
-import com.example.ui.theme.MutedSlate
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.PlasmaViolet
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosOnAccentBlue
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosScrim
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
 
 internal data class BrowserTabPreviewItem(
     val index: Int,
@@ -95,10 +101,6 @@ internal data class BrowserTabPreviewItem(
     val favicon: Bitmap?,
 )
 
-/**
- * Samsung-Browser-inspired full-screen Tabs overview overlay shared by both
- * Downloaded Videos Browser and Vault Private Browser.
- */
 @Composable
 internal fun BrowserTabsOverviewOverlay(
     visible: Boolean,
@@ -132,6 +134,10 @@ internal fun BrowserTabsOverviewOverlay(
 
         val standardCount = tabs.count { !it.isIncognito }
         val privateCount = tabs.count { it.isIncognito }
+        val activeAccent = if (showPrivateFilter) BrowserIncognitoAccent else PhotosAccentBlue
+        val activeOnAccent = if (showPrivateFilter) BrowserIncognitoOnAccent else PhotosOnAccentBlue
+        val backdropColor = if (showPrivateFilter) BrowserIncognitoBg else PhotosBgDark
+        val surfaceColor = if (showPrivateFilter) BrowserIncognitoSurface else PhotosSurfaceDark
 
         val visibleTabs = remember(tabs, showPrivateFilter, searchQuery) {
             val base = tabs.filter { it.isIncognito == showPrivateFilter }
@@ -155,7 +161,6 @@ internal fun BrowserTabsOverviewOverlay(
                 ) {}
                 .testTag("browser_tabs_overview_screen"),
         ) {
-            // Frosted/Blurred Backdrop (from live active tab preview or deep nocturnal obsidian)
             if (activeThumbnail != null) {
                 val bgMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Modifier
@@ -174,19 +179,11 @@ internal fun BrowserTabsOverviewOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                ObsidianVoid.copy(alpha = 0.86f),
-                                Color(0xFF0C121D).copy(alpha = 0.91f),
-                                ObsidianVoid.copy(alpha = 0.94f),
-                            ),
-                        ),
-                    ),
+                    .background(backdropColor.copy(alpha = 0.90f)),
             )
 
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top Header Bar: Back arrow + "Tabs" + Search + More
+                // Top Header Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -201,19 +198,19 @@ internal fun BrowserTabsOverviewOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back to browser",
-                            tint = ChromeSilver,
+                            contentDescription = "العودة للمتصفح",
+                            tint = PhotosTextPrimary,
                             modifier = Modifier.size(24.dp),
                         )
                     }
 
                     Text(
-                        text = if (showPrivateFilter) "Private tabs" else "Tabs",
+                        text = if (showPrivateFilter) "التبويبات الخاصة" else "التبويبات",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
                         ),
-                        color = if (showPrivateFilter) PlasmaViolet else ChromeSilver,
+                        color = if (showPrivateFilter) BrowserIncognitoAccent else PhotosTextPrimary,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -228,8 +225,8 @@ internal fun BrowserTabsOverviewOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search tabs",
-                            tint = if (showSearchBar) NeonCyan else ChromeSilver,
+                            contentDescription = "بحث في التبويبات",
+                            tint = if (showSearchBar) activeAccent else PhotosTextPrimary,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -243,8 +240,8 @@ internal fun BrowserTabsOverviewOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "More tab actions",
-                                tint = ChromeSilver,
+                                contentDescription = "خيارات التبويبات",
+                                tint = PhotosTextPrimary,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -252,12 +249,12 @@ internal fun BrowserTabsOverviewOverlay(
                         DropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false },
-                            containerColor = Color(0xFF1A2230),
+                            containerColor = PhotosSurfaceElevated,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("New tab", color = ChromeSilver) },
+                                text = { Text("تبويب جديد", color = PhotosTextPrimary) },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = NeonCyan)
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = PhotosAccentBlue)
                                 },
                                 onClick = {
                                     showMoreMenu = false
@@ -265,9 +262,9 @@ internal fun BrowserTabsOverviewOverlay(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("New private tab", color = ChromeSilver) },
+                                text = { Text("تبويب خفي جديد", color = PhotosTextPrimary) },
                                 leadingIcon = {
-                                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = PlasmaViolet)
+                                    Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = BrowserIncognitoAccent)
                                 },
                                 onClick = {
                                     showMoreMenu = false
@@ -276,9 +273,9 @@ internal fun BrowserTabsOverviewOverlay(
                             )
                             if (privateCount > 0) {
                                 DropdownMenuItem(
-                                    text = { Text("Close private tabs ($privateCount)", color = ChromeSilver) },
+                                    text = { Text("إغلاق التبويبات الخاصة ($privateCount)", color = PhotosTextPrimary) },
                                     leadingIcon = {
-                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = PlasmaViolet)
+                                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = BrowserIncognitoAccent)
                                     },
                                     onClick = {
                                         showMoreMenu = false
@@ -287,7 +284,7 @@ internal fun BrowserTabsOverviewOverlay(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Close all tabs", color = CrimsonAlert) },
+                                text = { Text("إغلاق كل التبويبات", color = CrimsonAlert) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = CrimsonAlert)
                                 },
@@ -300,16 +297,16 @@ internal fun BrowserTabsOverviewOverlay(
                     }
                 }
 
-                // Optional inline tab search pill
+                // Inline tab search bar
                 AnimatedVisibility(visible = showSearchBar) {
                     Surface(
-                        color = Color(0xFF151C28),
+                        color = surfaceColor,
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(0.8.dp, NeonCyan.copy(alpha = 0.35f)),
+                        border = BorderStroke(0.8.dp, activeAccent.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .height(42.dp),
+                            .height(44.dp),
                     ) {
                         Row(
                             modifier = Modifier
@@ -320,7 +317,7 @@ internal fun BrowserTabsOverviewOverlay(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
-                                tint = MutedSlate,
+                                tint = PhotosTextSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -328,37 +325,40 @@ internal fun BrowserTabsOverviewOverlay(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 singleLine = true,
-                                cursorBrush = SolidColor(NeonCyan),
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = ChromeSilver),
+                                cursorBrush = SolidColor(activeAccent),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = PhotosTextPrimary),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("browser_tabs_search_input"),
                                 decorationBox = { inner ->
                                     if (searchQuery.isEmpty()) {
                                         Text(
-                                            text = "Search open tabs...",
+                                            text = "بحث في التبويبات المفتوحة...",
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = DimSlate,
+                                            color = PhotosTextSecondary,
                                         )
                                     }
                                     inner()
                                 },
                             )
                             if (searchQuery.isNotEmpty()) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear tab search",
-                                    tint = MutedSlate,
-                                    modifier = Modifier
-                                        .size(18.dp)
-                                        .clickable { searchQuery = "" },
-                                )
+                                IconButton(
+                                    onClick = { searchQuery = "" },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "مسح البحث",
+                                        tint = PhotosTextSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Grid of Open Tabs (or Empty State when filtering empty Private/Search)
+                // Tabs Grid / Empty State
                 if (visibleTabs.isEmpty()) {
                     Box(
                         modifier = Modifier
@@ -368,9 +368,9 @@ internal fun BrowserTabsOverviewOverlay(
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
-                            color = Color(0xFF141B27).copy(alpha = 0.9f),
+                            color = surfaceColor,
                             shape = RoundedCornerShape(24.dp),
-                            border = BorderStroke(0.8.dp, GlassStrokeBright.copy(alpha = 0.18f)),
+                            border = BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.5f)),
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
@@ -379,32 +379,32 @@ internal fun BrowserTabsOverviewOverlay(
                                 Icon(
                                     imageVector = if (showPrivateFilter) Icons.Rounded.VisibilityOff else Icons.Outlined.Public,
                                     contentDescription = null,
-                                    tint = if (showPrivateFilter) PlasmaViolet else NeonCyan,
+                                    tint = activeAccent,
                                     modifier = Modifier.size(38.dp),
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = when {
-                                        searchQuery.isNotBlank() -> "No matching tabs"
-                                        showPrivateFilter -> "No private tabs open"
-                                        else -> "No tabs open"
+                                        searchQuery.isNotBlank() -> "لا توجد تبويبات مطابقة"
+                                        showPrivateFilter -> "لا توجد تبويبات خاصة مفتوحة"
+                                        else -> "لا توجد تبويبات مفتوحة"
                                     },
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = ChromeSilver,
+                                    color = PhotosTextPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Button(
                                     onClick = { onAddTab(showPrivateFilter) },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (showPrivateFilter) PlasmaViolet else NeonCyan,
-                                        contentColor = ObsidianVoid,
+                                        containerColor = activeAccent,
+                                        contentColor = activeOnAccent,
                                     ),
                                     shape = RoundedCornerShape(50),
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (showPrivateFilter) "New private tab" else "New tab",
+                                        text = if (showPrivateFilter) "تبويب خفي جديد" else "تبويب جديد",
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
@@ -441,7 +441,7 @@ internal fun BrowserTabsOverviewOverlay(
                 }
             }
 
-            // Bottom Floating Pill (Layout | [N] Standard | Private Mask) + Circular '+' Button
+            // Bottom Floating Switcher Pill (Layout | Standard Tabs | Private Tabs) + Circular '+' Button
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -450,23 +450,22 @@ internal fun BrowserTabsOverviewOverlay(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
-                    color = Color(0xFF1A2230).copy(alpha = 0.96f),
+                    color = PhotosSurfaceElevated.copy(alpha = 0.96f),
                     shape = RoundedCornerShape(32.dp),
-                    border = BorderStroke(0.85.dp, GlassStrokeBright.copy(alpha = 0.22f)),
-                    shadowElevation = 14.dp,
+                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.55f)),
+                    shadowElevation = 12.dp,
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        // Left Segment: Grid / Compact list layout toggle
                         Box(
                             modifier = Modifier
                                 .size(width = 52.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(
-                                    if (isCompactList) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+                                    if (isCompactList) PhotosTextPrimary.copy(alpha = 0.12f) else Color.Transparent,
                                 )
                                 .clickable { isCompactList = !isCompactList }
                                 .testTag("browser_tabs_layout_toggle"),
@@ -474,19 +473,18 @@ internal fun BrowserTabsOverviewOverlay(
                         ) {
                             Icon(
                                 imageVector = if (isCompactList) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                                contentDescription = if (isCompactList) "Grid view" else "List view",
-                                tint = if (isCompactList) NeonCyan else ChromeSilver,
+                                contentDescription = if (isCompactList) "عرض شبكي" else "عرض قائمة",
+                                tint = if (isCompactList) activeAccent else PhotosTextPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
 
-                        // Middle Segment: Standard Tabs [N] (active pill highlight matching screenshot)
                         Box(
                             modifier = Modifier
                                 .size(width = 58.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(
-                                    if (!showPrivateFilter) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                                    if (!showPrivateFilter) PhotosTextPrimary.copy(alpha = 0.14f) else Color.Transparent,
                                 )
                                 .clickable { showPrivateFilter = false }
                                 .testTag("browser_tabs_filter_standard"),
@@ -497,7 +495,7 @@ internal fun BrowserTabsOverviewOverlay(
                                     .size(20.dp)
                                     .border(
                                         width = 1.7.dp,
-                                        color = if (!showPrivateFilter) ChromeSilver else MutedSlate,
+                                        color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
                                         shape = RoundedCornerShape(6.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -508,18 +506,17 @@ internal fun BrowserTabsOverviewOverlay(
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                     ),
-                                    color = if (!showPrivateFilter) ChromeSilver else MutedSlate,
+                                    color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
                                 )
                             }
                         }
 
-                        // Right Segment: Private/Secret Tabs Filter (Mask Icon)
                         Box(
                             modifier = Modifier
                                 .size(width = 58.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(
-                                    if (showPrivateFilter) PlasmaViolet.copy(alpha = 0.24f) else Color.Transparent,
+                                    if (showPrivateFilter) BrowserIncognitoAccent.copy(alpha = 0.24f) else Color.Transparent,
                                 )
                                 .clickable { showPrivateFilter = true }
                                 .testTag("browser_tabs_filter_private"),
@@ -527,23 +524,22 @@ internal fun BrowserTabsOverviewOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = "Private tabs ($privateCount)",
-                                tint = if (showPrivateFilter) PlasmaViolet else ChromeSilver,
+                                contentDescription = "التبويبات الخاصة ($privateCount)",
+                                tint = if (showPrivateFilter) BrowserIncognitoAccent else PhotosTextPrimary,
                                 modifier = Modifier.size(21.dp),
                             )
                         }
                     }
                 }
 
-                // Separate Circular '+' New Tab FAB matching screenshot
                 Surface(
-                    color = Color(0xFF1A2230).copy(alpha = 0.96f),
+                    color = PhotosSurfaceElevated.copy(alpha = 0.96f),
                     shape = CircleShape,
                     border = BorderStroke(
                         width = 0.9.dp,
-                        color = if (showPrivateFilter) PlasmaViolet.copy(alpha = 0.55f) else NeonCyan.copy(alpha = 0.48f),
+                        color = activeAccent.copy(alpha = 0.6f),
                     ),
-                    shadowElevation = 14.dp,
+                    shadowElevation = 12.dp,
                     modifier = Modifier
                         .size(50.dp)
                         .clip(CircleShape)
@@ -553,8 +549,8 @@ internal fun BrowserTabsOverviewOverlay(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = if (showPrivateFilter) "New private tab" else "New tab",
-                            tint = if (showPrivateFilter) PlasmaViolet else ChromeSilver,
+                            contentDescription = if (showPrivateFilter) "تبويب خفي جديد" else "تبويب جديد",
+                            tint = activeAccent,
                             modifier = Modifier.size(25.dp),
                         )
                     }
@@ -571,18 +567,19 @@ private fun SamsungStyleTabGridCard(
     onSelect: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val activeAccent = if (item.isIncognito) PlasmaViolet else NeonCyan
+    val activeAccent = if (item.isIncognito) BrowserIncognitoAccent else PhotosAccentBlue
+    val cardBg = if (item.isIncognito) BrowserIncognitoSurface else PhotosSurfaceDark
     val borderStroke = when {
         item.isActive -> BorderStroke(2.dp, activeAccent.copy(alpha = 0.9f))
-        item.isIncognito -> BorderStroke(0.9.dp, PlasmaViolet.copy(alpha = 0.45f))
-        else -> BorderStroke(0.85.dp, GlassStrokeBright.copy(alpha = 0.22f))
+        item.isIncognito -> BorderStroke(0.9.dp, BrowserIncognitoAccent.copy(alpha = 0.45f))
+        else -> BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.5f))
     }
 
     Surface(
-        color = Color(0xFF111824),
+        color = cardBg,
         shape = RoundedCornerShape(20.dp),
         border = borderStroke,
-        shadowElevation = if (item.isActive) 12.dp else 6.dp,
+        shadowElevation = if (item.isActive) 10.dp else 4.dp,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(if (isCompact) 1.72f else 0.74f)
@@ -591,7 +588,6 @@ private fun SamsungStyleTabGridCard(
             .testTag("browser_tabs_grid_card_${item.index}"),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // 1. Live Tab Page Preview Thumbnail or Start Page / Loading Miniature
             when {
                 item.thumbnail != null -> {
                     Image(
@@ -608,11 +604,7 @@ private fun SamsungStyleTabGridCard(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color(0xFF141D2B), Color(0xFF0A0F18)),
-                                ),
-                            ),
+                            .background(cardBg),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
@@ -636,7 +628,7 @@ private fun SamsungStyleTabGridCard(
                             Text(
                                 text = item.url.substringAfter("://").substringBefore("/"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedSlate,
+                                color = PhotosTextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -645,12 +637,11 @@ private fun SamsungStyleTabGridCard(
                 }
             }
 
-            // 2. Top-left Incognito Pill Badge (if private tab)
             if (item.isIncognito) {
                 Surface(
-                    color = Color(0xCC121622),
+                    color = BrowserIncognitoBg.copy(alpha = 0.85f),
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(0.6.dp, PlasmaViolet.copy(alpha = 0.6f)),
+                    border = BorderStroke(0.6.dp, BrowserIncognitoAccent.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp),
@@ -661,15 +652,14 @@ private fun SamsungStyleTabGridCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = "Private tab",
-                            tint = PlasmaViolet,
+                            contentDescription = "تبويب خاص",
+                            tint = BrowserIncognitoAccent,
                             modifier = Modifier.size(12.dp),
                         )
                     }
                 }
             }
 
-            // 3. Top-right Circular Translucent Close 'X' Button (matching screenshot)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -684,20 +674,19 @@ private fun SamsungStyleTabGridCard(
                     modifier = Modifier
                         .size(26.dp)
                         .clip(CircleShape)
-                        .background(Color(0x99121722))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                        .background(PhotosScrim)
+                        .border(0.7.dp, PhotosTextPrimary.copy(alpha = 0.25f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close tab",
+                        contentDescription = "إغلاق التبويب",
                         tint = Color.White,
                         modifier = Modifier.size(15.dp),
                     )
                 }
             }
 
-            // 4. Bottom Title Gradient Scrim + Circular Favicon + Single-Line Title
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -706,8 +695,8 @@ private fun SamsungStyleTabGridCard(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color(0xBB090D15),
-                                Color(0xEB070A10),
+                                PhotosBgDark.copy(alpha = 0.78f),
+                                PhotosBgDark.copy(alpha = 0.94f),
                             ),
                         ),
                     )
@@ -731,9 +720,7 @@ private fun SamsungStyleTabGridCard(
                             modifier = Modifier
                                 .size(20.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    if (item.isIncognito) PlasmaViolet.copy(alpha = 0.26f) else activeAccent.copy(alpha = 0.22f),
-                                ),
+                                .background(activeAccent.copy(alpha = 0.22f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -746,7 +733,7 @@ private fun SamsungStyleTabGridCard(
                     }
 
                     Text(
-                        text = item.title.ifBlank { if (item.isIncognito) "Private" else "New tab" },
+                        text = item.title.ifBlank { if (item.isIncognito) "تبويب خاص" else "صفحة جديدة" },
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.5.sp,
@@ -764,15 +751,12 @@ private fun SamsungStyleTabGridCard(
 
 @Composable
 private fun StartPageMiniaturePreview(isIncognito: Boolean) {
-    val accent = if (isIncognito) PlasmaViolet else NeonCyan
+    val accent = if (isIncognito) BrowserIncognitoAccent else PhotosAccentBlue
+    val bg = if (isIncognito) BrowserIncognitoBg else PhotosBgDark
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF0E1420), Color(0xFF070A10)),
-                ),
-            )
+            .background(bg)
             .padding(14.dp),
     ) {
         Column(
@@ -787,7 +771,7 @@ private fun StartPageMiniaturePreview(isIncognito: Boolean) {
                     .fillMaxWidth(0.84f)
                     .height(14.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(PhotosTextPrimary.copy(alpha = 0.08f))
                     .border(0.5.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(50)),
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -799,7 +783,7 @@ private fun StartPageMiniaturePreview(isIncognito: Boolean) {
                                 modifier = Modifier
                                     .size(20.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(Color.White.copy(alpha = 0.07f)),
+                                    .background(PhotosTextPrimary.copy(alpha = 0.08f)),
                             )
                         }
                     }

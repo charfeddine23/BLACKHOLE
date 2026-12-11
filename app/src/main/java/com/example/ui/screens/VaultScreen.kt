@@ -644,6 +644,7 @@ fun VaultScreen(
                         onExitBrowser = vaultViewModel::closePrivateBrowser,
                         onDismissStatus = viewModel::clearVaultStatusMessage,
                         onBindWebViewRef = { wv -> vaultBrowserWebViewRef = wv },
+                        isVaultPrivateBrowser = true,
                         enableEditableSpeedDials = true,
                         exitButtonLabel = "الخزنة",
                         onBeforeExternalFlow = vaultViewModel::beginExternalSystemFlow,

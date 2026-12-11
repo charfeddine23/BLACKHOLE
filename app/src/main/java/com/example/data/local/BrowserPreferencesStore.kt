@@ -35,6 +35,31 @@ data class BrowserPinnedSite(
     val logoPath: String? = null,
 )
 
+@Serializable
+data class BrowserDownloadRecord(
+    val id: String,
+    val fileName: String,
+    val url: String,
+    val host: String,
+    val mimeType: String = "",
+    val statusLabel: String = "مكتمل",
+    val sizeBytes: Long = 0L,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val isVaultProtected: Boolean = false,
+)
+
+enum class OmniboxSuggestionSource {
+    BOOKMARK,
+    HISTORY,
+    SEARCH,
+}
+
+data class OmniboxSuggestion(
+    val title: String,
+    val url: String,
+    val source: OmniboxSuggestionSource,
+)
+
 enum class BrowserSearchEngine(
     val label: String,
     val searchTemplate: String,
@@ -68,6 +93,15 @@ class BrowserPreferencesStore private constructor(context: Context) {
 
     private val _pinnedSites = MutableStateFlow(loadPinnedSites())
     val pinnedSites: StateFlow<List<BrowserPinnedSite>> = _pinnedSites.asStateFlow()
+
+    private val _bottomAddressBar = MutableStateFlow(prefs.getBoolean(KEY_BOTTOM_ADDRESS_BAR, false))
+    val bottomAddressBar: StateFlow<Boolean> = _bottomAddressBar.asStateFlow()
+
+    private val _forceDarkWeb = MutableStateFlow(prefs.getBoolean(KEY_FORCE_DARK_WEB, false))
+    val forceDarkWeb: StateFlow<Boolean> = _forceDarkWeb.asStateFlow()
+
+    private val _browserDownloads = MutableStateFlow(loadDownloads())
+    val browserDownloads: StateFlow<List<BrowserDownloadRecord>> = _browserDownloads.asStateFlow()
 
     fun isBookmarked(url: String): Boolean {
         val normalized = url.trimEnd('/')
@@ -133,6 +167,106 @@ class BrowserPreferencesStore private constructor(context: Context) {
         val next = entries[(entries.indexOf(_searchEngine.value) + 1) % entries.size]
         setSearchEngine(next)
         next
+    }
+
+    fun setBottomAddressBar(enabled: Boolean) = synchronized(stateLock) {
+        _bottomAddressBar.value = enabled
+        prefs.edit().putBoolean(KEY_BOTTOM_ADDRESS_BAR, enabled).apply()
+    }
+
+    fun setForceDarkWeb(enabled: Boolean) = synchronized(stateLock) {
+        _forceDarkWeb.value = enabled
+        prefs.edit().putBoolean(KEY_FORCE_DARK_WEB, enabled).apply()
+    }
+
+    fun recordBrowserDownload(
+        fileName: String,
+        url: String,
+        mimeType: String = "",
+        statusLabel: String = "بدأ التحميل",
+        sizeBytes: Long = 0L,
+        isVaultProtected: Boolean = false,
+    ): BrowserDownloadRecord = synchronized(stateLock) {
+        val host = url.substringAfter("://", "")
+            .substringBefore("/")
+            .removePrefix("www.")
+            .ifBlank { "web" }
+        val entry = BrowserDownloadRecord(
+            id = "dl_${System.nanoTime()}",
+            fileName = fileName.ifBlank { "download" },
+            url = url,
+            host = host,
+            mimeType = mimeType,
+            statusLabel = statusLabel,
+            sizeBytes = sizeBytes,
+            isVaultProtected = isVaultProtected,
+        )
+        val updated = (listOf(entry) + _browserDownloads.value).take(MAX_DOWNLOAD_ITEMS)
+        _browserDownloads.value = updated
+        prefs.edit().putString(KEY_DOWNLOADS_JSON, json.encodeToString(updated)).apply()
+        entry
+    }
+
+    fun removeBrowserDownload(id: String) = synchronized(stateLock) {
+        val updated = _browserDownloads.value.filterNot { it.id == id }
+        _browserDownloads.value = updated
+        prefs.edit().putString(KEY_DOWNLOADS_JSON, json.encodeToString(updated)).apply()
+    }
+
+    fun clearBrowserDownloads() = synchronized(stateLock) {
+        _browserDownloads.value = emptyList()
+        prefs.edit().remove(KEY_DOWNLOADS_JSON).apply()
+    }
+
+    fun getOmniboxSuggestions(
+        query: String,
+        engine: BrowserSearchEngine = _searchEngine.value,
+        includeHistory: Boolean = true,
+        limit: Int = 6,
+    ): List<OmniboxSuggestion> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return emptyList()
+
+        val seenUrls = HashSet<String>()
+        val results = ArrayList<OmniboxSuggestion>(limit)
+
+        fun push(title: String, url: String, source: OmniboxSuggestionSource) {
+            if (results.size >= limit) return
+            val key = url.trim().trimEnd('/').lowercase()
+            if (seenUrls.add(key)) {
+                results.add(OmniboxSuggestion(title = title.ifBlank { url }, url = url, source = source))
+            }
+        }
+
+        _bookmarks.value.forEach { bm ->
+            if (bm.title.contains(trimmed, ignoreCase = true) ||
+                bm.url.contains(trimmed, ignoreCase = true)
+            ) {
+                push(bm.title, bm.url, OmniboxSuggestionSource.BOOKMARK)
+            }
+        }
+
+        if (includeHistory) {
+            _history.value.forEach { hist ->
+                if (hist.title.contains(trimmed, ignoreCase = true) ||
+                    hist.url.contains(trimmed, ignoreCase = true)
+                ) {
+                    push(hist.title, hist.url, OmniboxSuggestionSource.HISTORY)
+                }
+            }
+        }
+
+        if (results.size < limit) {
+            val encoded = android.net.Uri.encode(trimmed)
+            results.add(
+                OmniboxSuggestion(
+                    title = "بحث عن \"$trimmed\" في ${engine.label}",
+                    url = "${engine.searchTemplate}$encoded",
+                    source = OmniboxSuggestionSource.SEARCH,
+                ),
+            )
+        }
+        return results.take(limit)
     }
 
     fun isPinnedSite(url: String): Boolean {
@@ -254,6 +388,11 @@ class BrowserPreferencesStore private constructor(context: Context) {
         return runCatching { json.decodeFromString<List<BrowserHistoryEntry>>(raw) }.getOrDefault(emptyList())
     }
 
+    private fun loadDownloads(): List<BrowserDownloadRecord> {
+        val raw = prefs.getString(KEY_DOWNLOADS_JSON, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<BrowserDownloadRecord>>(raw) }.getOrDefault(emptyList())
+    }
+
     private fun loadSearchEngine(): BrowserSearchEngine {
         val raw = prefs.getString(KEY_SEARCH_ENGINE, null)
         return entriesOrDefault(raw)
@@ -304,7 +443,11 @@ class BrowserPreferencesStore private constructor(context: Context) {
         private const val KEY_AD_BLOCK_ENABLED = "KEY_AD_BLOCK_ENABLED"
         private const val KEY_SEARCH_ENGINE = "KEY_SEARCH_ENGINE"
         private const val KEY_PINNED_SITES_JSON = "KEY_PINNED_SITES_JSON"
+        private const val KEY_BOTTOM_ADDRESS_BAR = "KEY_BOTTOM_ADDRESS_BAR"
+        private const val KEY_FORCE_DARK_WEB = "KEY_FORCE_DARK_WEB"
+        private const val KEY_DOWNLOADS_JSON = "KEY_DOWNLOADS_JSON"
         private const val MAX_HISTORY_ITEMS = 150
+        private const val MAX_DOWNLOAD_ITEMS = 100
 
         private val PINNED_ACCENT_PALETTES = listOf(
             0xFF0EA5E9L to 0xFF0369A1L,

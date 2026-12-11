@@ -48,9 +48,12 @@ import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonChecked
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -60,6 +63,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -88,7 +92,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
@@ -99,18 +102,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.BrowserBookmark
+import com.example.data.local.BrowserDownloadRecord
 import com.example.data.local.BrowserHistoryEntry
 import com.example.data.local.BrowserSearchEngine
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.ChromeSilver
+import com.example.ui.theme.BrowserIncognitoAccent
 import com.example.ui.theme.CrimsonAlert
-import com.example.ui.theme.DimSlate
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassStrokeBright
-import com.example.ui.theme.MutedSlate
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.PlasmaViolet
+import com.example.util.formatByteSize
 import com.example.vault.browser.VideoElementTelemetry
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -132,6 +131,7 @@ internal enum class BrowserFeatureWindow {
 
 @Composable
 internal fun BrowserFeatureWindowHost(
+    palette: BrowserThemePalette,
     currentWindow: BrowserFeatureWindow?,
     canNavigateBackInWindow: Boolean,
     onNavigateToWindow: (BrowserFeatureWindow) -> Unit,
@@ -149,10 +149,13 @@ internal fun BrowserFeatureWindowHost(
     // Stored data & state
     historyEntries: List<BrowserHistoryEntry>,
     bookmarks: List<BrowserBookmark>,
+    downloads: List<BrowserDownloadRecord>,
     adBlockEnabled: Boolean,
     blockedAdsCount: Int,
     isVpnActive: Boolean,
     isDesktopMode: Boolean,
+    isForceDarkWeb: Boolean,
+    isBottomAddressBar: Boolean,
     isPermanentCookieLock: Boolean,
     syncedDomains: List<String>,
     storedCookieCount: Int,
@@ -168,9 +171,13 @@ internal fun BrowserFeatureWindowHost(
     onResetPinnedSites: () -> Unit,
     onPullCurrentPage: () -> Unit,
     onPullCustomUrl: (String) -> Unit,
+    onRemoveDownload: (String) -> Unit,
+    onClearDownloads: () -> Unit,
     onCopyUrl: () -> Unit,
     onShareUrl: () -> Unit,
     onToggleDesktopMode: () -> Unit,
+    onSetForceDarkWeb: (Boolean) -> Unit,
+    onSetBottomAddressBar: (Boolean) -> Unit,
     onOpenPrivateTab: () -> Unit,
     onSetAdBlockEnabled: (Boolean) -> Unit,
     onReloadCurrentPage: () -> Unit,
@@ -198,7 +205,7 @@ internal fun BrowserFeatureWindowHost(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianVoid.copy(alpha = 0.80f))
+                .background(palette.scrim)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -207,14 +214,15 @@ internal fun BrowserFeatureWindowHost(
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                color = Color(0xFF0E1420),
+                color = palette.surface,
                 shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(0.95.dp, GlassStrokeBright.copy(alpha = 0.24f)),
-                shadowElevation = 22.dp,
+                border = BorderStroke(0.85.dp, palette.outline.copy(alpha = 0.5f)),
+                tonalElevation = 8.dp,
+                shadowElevation = 20.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .heightIn(min = 260.dp, max = 640.dp)
+                    .widthIn(max = 540.dp)
+                    .heightIn(min = 260.dp, max = 660.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -229,15 +237,17 @@ internal fun BrowserFeatureWindowHost(
                     ) { activeWin ->
                         Column(modifier = Modifier.fillMaxWidth()) {
                             BrowserFeatureWindowHeader(
+                                palette = palette,
                                 window = activeWin,
                                 canNavigateBack = canNavigateBackInWindow,
                                 onBack = onBackWindow,
                                 onClose = onCloseAllWindows,
                             )
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.75.dp)
+                            HorizontalDivider(color = palette.outline.copy(alpha = 0.3f), thickness = 0.75.dp)
 
                             when (activeWin) {
                                 BrowserFeatureWindow.HISTORY -> HistoryWindowContent(
+                                    palette = palette,
                                     entries = historyEntries,
                                     onOpenUrl = { url ->
                                         onOpenUrl(url)
@@ -248,11 +258,13 @@ internal fun BrowserFeatureWindowHost(
                                 )
 
                                 BrowserFeatureWindow.DOWNLOADS -> DownloadsWindowContent(
+                                    palette = palette,
                                     isHomeTab = isHomeTab,
                                     activePageUrl = activePageUrl,
                                     activePageTitle = activePageTitle,
                                     activeDetectedVideo = activeDetectedVideo,
                                     statusMessage = statusMessage,
+                                    downloads = downloads,
                                     onPullCurrentPage = {
                                         onPullCurrentPage()
                                         onCloseAllWindows()
@@ -261,9 +273,16 @@ internal fun BrowserFeatureWindowHost(
                                         onPullCustomUrl(custom)
                                         onCloseAllWindows()
                                     },
+                                    onOpenUrl = { url ->
+                                        onOpenUrl(url)
+                                        onCloseAllWindows()
+                                    },
+                                    onRemoveDownload = onRemoveDownload,
+                                    onClearDownloads = onClearDownloads,
                                 )
 
                                 BrowserFeatureWindow.BOOKMARKS -> BookmarksWindowContent(
+                                    palette = palette,
                                     bookmarks = bookmarks,
                                     isHomeTab = isHomeTab,
                                     isCurrentBookmarked = isCurrentBookmarked,
@@ -276,6 +295,7 @@ internal fun BrowserFeatureWindowHost(
                                 )
 
                                 BrowserFeatureWindow.ADD_PAGE_TO -> AddPageToWindowContent(
+                                    palette = palette,
                                     isHomeTab = isHomeTab,
                                     activePageUrl = activePageUrl,
                                     activePageTitle = activePageTitle,
@@ -301,8 +321,11 @@ internal fun BrowserFeatureWindowHost(
                                 )
 
                                 BrowserFeatureWindow.SETTINGS -> SettingsWindowContent(
+                                    palette = palette,
                                     searchEngine = searchEngine,
                                     isDesktopMode = isDesktopMode,
+                                    isForceDarkWeb = isForceDarkWeb,
+                                    isBottomAddressBar = isBottomAddressBar,
                                     zoomPercent = zoomPercent,
                                     adBlockEnabled = adBlockEnabled,
                                     blockedAdsCount = blockedAdsCount,
@@ -311,15 +334,19 @@ internal fun BrowserFeatureWindowHost(
                                     storedCookieCount = storedCookieCount,
                                     bookmarksCount = bookmarks.size,
                                     historyCount = historyEntries.size,
+                                    downloadsCount = downloads.size,
                                     enableEditableSpeedDials = enableEditableSpeedDials,
                                     onOpenSubWindow = onNavigateToWindow,
                                     onToggleDesktopMode = onToggleDesktopMode,
+                                    onSetForceDarkWeb = onSetForceDarkWeb,
+                                    onSetBottomAddressBar = onSetBottomAddressBar,
                                     onSetAdBlockEnabled = onSetAdBlockEnabled,
                                     onToggleVpn = onToggleVpn,
                                     onResetPinnedSites = onResetPinnedSites,
                                 )
 
                                 BrowserFeatureWindow.AD_BLOCKERS -> AdBlockersWindowContent(
+                                    palette = palette,
                                     adBlockEnabled = adBlockEnabled,
                                     blockedAdsCount = blockedAdsCount,
                                     isHomeTab = isHomeTab,
@@ -331,6 +358,7 @@ internal fun BrowserFeatureWindowHost(
                                 )
 
                                 BrowserFeatureWindow.PRIVACY -> PrivacyWindowContent(
+                                    palette = palette,
                                     isHomeTab = isHomeTab,
                                     isPermanentCookieLock = isPermanentCookieLock,
                                     syncedDomains = syncedDomains,
@@ -346,13 +374,13 @@ internal fun BrowserFeatureWindowHost(
                                 )
 
                                 BrowserFeatureWindow.SEARCH_ENGINE -> SearchEngineWindowContent(
+                                    palette = palette,
                                     selected = searchEngine,
-                                    onSelect = { engine ->
-                                        onSelectSearchEngine(engine)
-                                    },
+                                    onSelect = onSelectSearchEngine,
                                 )
 
                                 BrowserFeatureWindow.TEXT_SIZE -> TextSizeWindowContent(
+                                    palette = palette,
                                     isHomeTab = isHomeTab,
                                     zoomPercent = zoomPercent,
                                     onSetZoomPercent = onSetZoomPercent,
@@ -360,6 +388,7 @@ internal fun BrowserFeatureWindowHost(
                                 )
 
                                 BrowserFeatureWindow.VPN -> VpnWindowContent(
+                                    palette = palette,
                                     isVpnActive = isVpnActive,
                                     onToggleVpn = onToggleVpn,
                                 )
@@ -374,33 +403,30 @@ internal fun BrowserFeatureWindowHost(
 
 @Composable
 private fun BrowserFeatureWindowHeader(
+    palette: BrowserThemePalette,
     window: BrowserFeatureWindow,
     canNavigateBack: Boolean,
     onBack: () -> Unit,
     onClose: () -> Unit,
 ) {
     val (title, icon, accent) = when (window) {
-        BrowserFeatureWindow.HISTORY -> Triple("History", Icons.Rounded.History, NeonCyan)
-        BrowserFeatureWindow.DOWNLOADS -> Triple("Downloads & Capture", Icons.Rounded.ArrowDownward, NeonCyan)
-        BrowserFeatureWindow.BOOKMARKS -> Triple("Saved Pages", Icons.Rounded.Bookmarks, NeonCyan)
-        BrowserFeatureWindow.ADD_PAGE_TO -> Triple("Add Page To", Icons.Rounded.Add, NeonCyan)
-        BrowserFeatureWindow.SETTINGS -> Triple("Browser Settings", Icons.Outlined.Settings, NeonCyan)
-        BrowserFeatureWindow.AD_BLOCKERS -> Triple("Ad Blockers", Icons.Rounded.Block, NeonCyan)
-        BrowserFeatureWindow.PRIVACY -> Triple("Privacy & Vault", Icons.Rounded.VerifiedUser, EmeraldPulse)
-        BrowserFeatureWindow.SEARCH_ENGINE -> Triple("Search Engine", Icons.Outlined.Public, NeonCyan)
-        BrowserFeatureWindow.TEXT_SIZE -> Triple("Text Size & Zoom", Icons.Rounded.ZoomIn, NeonCyan)
-        BrowserFeatureWindow.VPN -> Triple("1.1.1.1 DNS VPN", Icons.Rounded.VpnLock, EmeraldPulse)
+        BrowserFeatureWindow.HISTORY -> Triple("سجل التصفح", Icons.Rounded.History, palette.accent)
+        BrowserFeatureWindow.DOWNLOADS -> Triple("التنزيلات والتقاط الفيديو", Icons.Rounded.Download, palette.accent)
+        BrowserFeatureWindow.BOOKMARKS -> Triple("الإشارات المرجعية", Icons.Rounded.Bookmarks, palette.accent)
+        BrowserFeatureWindow.ADD_PAGE_TO -> Triple("إضافة الصفحة إلى", Icons.Rounded.Add, palette.accent)
+        BrowserFeatureWindow.SETTINGS -> Triple("إعدادات المتصفح", Icons.Outlined.Settings, palette.accent)
+        BrowserFeatureWindow.AD_BLOCKERS -> Triple("مانع الإعلانات والتتبع", Icons.Rounded.Block, palette.accent)
+        BrowserFeatureWindow.PRIVACY -> Triple("الخصوصية وخزنة الكوكيز", Icons.Rounded.VerifiedUser, EmeraldPulse)
+        BrowserFeatureWindow.SEARCH_ENGINE -> Triple("محرك البحث", Icons.Outlined.Public, palette.accent)
+        BrowserFeatureWindow.TEXT_SIZE -> Triple("حجم النص والتكبير", Icons.Rounded.ZoomIn, palette.accent)
+        BrowserFeatureWindow.VPN -> Triple("نفق 1.1.1.1 DNS VPN", Icons.Rounded.VpnLock, EmeraldPulse)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF131B2B), Color(0xFF0E1420)),
-                ),
-            )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(palette.surfaceElevated.copy(alpha = 0.7f))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (canNavigateBack) {
@@ -412,8 +438,8 @@ private fun BrowserFeatureWindowHeader(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = ChromeSilver,
+                    contentDescription = "رجوع",
+                    tint = palette.textPrimary,
                 )
             }
         } else {
@@ -422,7 +448,7 @@ private fun BrowserFeatureWindowHeader(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -438,7 +464,7 @@ private fun BrowserFeatureWindowHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = ChromeSilver,
+            color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -452,8 +478,8 @@ private fun BrowserFeatureWindowHeader(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "Close window",
-                tint = MutedSlate,
+                contentDescription = "إغلاق النافذة",
+                tint = palette.textSecondary,
             )
         }
     }
@@ -461,6 +487,7 @@ private fun BrowserFeatureWindowHeader(
 
 @Composable
 private fun HistoryWindowContent(
+    palette: BrowserThemePalette,
     entries: List<BrowserHistoryEntry>,
     onOpenUrl: (String) -> Unit,
     onRemoveEntry: (String) -> Unit,
@@ -488,9 +515,10 @@ private fun HistoryWindowContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WindowSearchField(
+                palette = palette,
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Search history...",
+                placeholder = "ابحث في السجل...",
                 modifier = Modifier.weight(1f),
             )
             if (entries.isNotEmpty()) {
@@ -516,7 +544,7 @@ private fun HistoryWindowContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (confirmClear) "Confirm" else "Clear",
+                            text = if (confirmClear) "تأكيد" else "مسح الكل",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = if (confirmClear) Color.White else CrimsonAlert,
                         )
@@ -529,8 +557,9 @@ private fun HistoryWindowContent(
 
         if (filtered.isEmpty()) {
             WindowEmptyState(
+                palette = palette,
                 icon = Icons.Rounded.History,
-                message = if (entries.isEmpty()) "No browsing history recorded yet." else "No matching history entries.",
+                message = if (entries.isEmpty()) "لا يوجد سجل تصفح مسجل حتى الآن." else "لا توجد نتائج مطابقة في السجل.",
             )
         } else {
             LazyColumn(
@@ -541,9 +570,9 @@ private fun HistoryWindowContent(
             ) {
                 items(filtered, key = { it.url + it.visitedAtMs }) { item ->
                     Surface(
-                        color = Color(0xFF151D2C),
+                        color = palette.surfaceElevated,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.08f)),
+                        border = BorderStroke(0.6.dp, palette.outline.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
@@ -559,13 +588,13 @@ private fun HistoryWindowContent(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(NeonCyan.copy(alpha = 0.13f)),
+                                    .background(palette.accentContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
                                     text = item.title.take(1).uppercase().ifBlank { "H" },
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = NeonCyan,
+                                    color = palette.accent,
                                 )
                             }
                             Spacer(modifier = Modifier.width(10.dp))
@@ -573,26 +602,26 @@ private fun HistoryWindowContent(
                                 Text(
                                     text = item.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = ChromeSilver,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "${formatter.format(Date(item.visitedAtMs))} · ${item.url}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MutedSlate,
+                                    color = palette.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             IconButton(
                                 onClick = { onRemoveEntry(item.url) },
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Remove history entry",
-                                    tint = MutedSlate,
+                                    contentDescription = "حذف من السجل",
+                                    tint = palette.textSecondary,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -606,15 +635,22 @@ private fun HistoryWindowContent(
 
 @Composable
 private fun DownloadsWindowContent(
+    palette: BrowserThemePalette,
     isHomeTab: Boolean,
     activePageUrl: String,
     activePageTitle: String,
     activeDetectedVideo: VideoElementTelemetry?,
     statusMessage: String?,
+    downloads: List<BrowserDownloadRecord>,
     onPullCurrentPage: () -> Unit,
     onPullCustomUrl: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onRemoveDownload: (String) -> Unit,
+    onClearDownloads: () -> Unit,
 ) {
     var customUrl by remember { mutableStateOf(if (!isHomeTab) activePageUrl else "") }
+    var confirmClear by remember { mutableStateOf(false) }
+    val formatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
 
     Column(
         modifier = Modifier
@@ -623,30 +659,29 @@ private fun DownloadsWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Active Page Video Detection & Quick Pull Card
-        WindowSectionCard(title = "Active Page Video Capture") {
+        WindowSectionCard(palette = palette, title = "التقاط الفيديو من الصفحة الحالية") {
             if (!isHomeTab && activePageUrl.startsWith("http", ignoreCase = true)) {
                 Text(
                     text = activePageTitle.ifBlank { activePageUrl },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ChromeSilver,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = activePageUrl,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedSlate,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (activeDetectedVideo != null && !activeDetectedVideo.isLikelyAd) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    val res = activeDetectedVideo.resolutionLabel.ifBlank { "Video" }
+                    val res = activeDetectedVideo.resolutionLabel.ifBlank { "فيديو" }
                     val stateTag = if (activeDetectedVideo.isAdvancing || !activeDetectedVideo.paused) {
-                        "Playing now"
+                        "قيد التشغيل"
                     } else {
-                        "Detected"
+                        "تم الاكتشاف"
                     }
                     Surface(
                         color = EmeraldPulse.copy(alpha = 0.14f),
@@ -654,7 +689,7 @@ private fun DownloadsWindowContent(
                         border = BorderStroke(0.7.dp, EmeraldPulse.copy(alpha = 0.5f)),
                     ) {
                         Text(
-                            text = "Active stream · $res · $stateTag",
+                            text = "بث نشط · $res · $stateTag",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = EmeraldPulse,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -665,8 +700,8 @@ private fun DownloadsWindowContent(
                 Button(
                     onClick = onPullCurrentPage,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonCyan,
-                        contentColor = ObsidianVoid,
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent,
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
@@ -675,30 +710,29 @@ private fun DownloadsWindowContent(
                 ) {
                     Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Download Highest Quality", fontWeight = FontWeight.Bold)
+                    Text("تحميل بأعلى جودة", fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
-                    text = "Open a video page or paste a direct video URL below to extract and save in highest quality.",
+                    text = "افتح أي صفحة تحتوي على فيديو أو الصق الرابط بالأسفل للاستخراج والتحميل بأعلى جودة.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSlate,
+                    color = palette.textSecondary,
                 )
             }
         }
 
-        // Direct Link Extractor Input Card
-        WindowSectionCard(title = "Download by Direct Link") {
+        WindowSectionCard(palette = palette, title = "التحميل عبر رابط مباشر") {
             OutlinedTextField(
                 value = customUrl,
                 onValueChange = { customUrl = it },
-                placeholder = { Text("https://...", color = DimSlate) },
+                placeholder = { Text("https://...", color = palette.textSecondary.copy(alpha = 0.6f)) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NeonCyan,
-                    unfocusedBorderColor = GlassStrokeBright.copy(alpha = 0.25f),
-                    focusedTextColor = ChromeSilver,
-                    unfocusedTextColor = ChromeSilver,
-                    cursorColor = NeonCyan,
+                    focusedBorderColor = palette.accent,
+                    unfocusedBorderColor = palette.outline,
+                    focusedTextColor = palette.textPrimary,
+                    unfocusedTextColor = palette.textPrimary,
+                    cursorColor = palette.accent,
                 ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -712,29 +746,128 @@ private fun DownloadsWindowContent(
                     if (trimmed.isNotBlank()) onPullCustomUrl(trimmed)
                 },
                 enabled = customUrl.trim().isNotBlank(),
-                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("browser_window_download_custom_button"),
             ) {
-                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Extract & Download Link", color = NeonCyan, fontWeight = FontWeight.SemiBold)
+                Text("استخراج وتحميل الرابط", color = palette.accent, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        // Recorded Browser Downloads History
+        WindowSectionCard(palette = palette, title = "سجل تنزيلات المتصفح (${downloads.size})") {
+            if (downloads.isEmpty()) {
+                Text(
+                    text = "لا توجد تنزيلات مسجلة من المتصفح بعد.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Text(
+                        text = if (confirmClear) "اضغط مجدداً لتأكيد المسح" else "مسح القائمة",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = CrimsonAlert,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (confirmClear) {
+                                    confirmClear = false
+                                    onClearDownloads()
+                                } else {
+                                    confirmClear = true
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    downloads.forEach { rec ->
+                        Surface(
+                            color = palette.bg,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.6.dp, palette.outline.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onOpenUrl(rec.url) },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (rec.isVaultProtected) EmeraldPulse.copy(alpha = 0.16f) else palette.accentContainer,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = if (rec.isVaultProtected) Icons.Rounded.Lock else Icons.Rounded.Download,
+                                        contentDescription = null,
+                                        tint = if (rec.isVaultProtected) EmeraldPulse else palette.accent,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = rec.fileName,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val sizePart = if (rec.sizeBytes > 0L) " · ${formatByteSize(rec.sizeBytes)}" else ""
+                                    Text(
+                                        text = "${rec.host} · ${rec.statusLabel}$sizePart · ${formatter.format(Date(rec.createdAtMs))}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onRemoveDownload(rec.id) },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "إزالة السجل",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
         if (!statusMessage.isNullOrBlank()) {
             Surface(
-                color = NeonCyan.copy(alpha = 0.1f),
+                color = palette.accentContainer.copy(alpha = 0.45f),
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(0.7.dp, NeonCyan.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.labelMedium,
-                    color = NeonCyan,
+                    color = palette.accent,
                     modifier = Modifier.padding(12.dp),
                 )
             }
@@ -744,6 +877,7 @@ private fun DownloadsWindowContent(
 
 @Composable
 private fun BookmarksWindowContent(
+    palette: BrowserThemePalette,
     bookmarks: List<BrowserBookmark>,
     isHomeTab: Boolean,
     isCurrentBookmarked: Boolean,
@@ -771,19 +905,17 @@ private fun BookmarksWindowContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             WindowSearchField(
+                palette = palette,
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Search saved pages...",
+                placeholder = "ابحث في الصفحات المحفوظة...",
                 modifier = Modifier.weight(1f),
             )
             if (!isHomeTab) {
                 Surface(
-                    color = if (isCurrentBookmarked) PlasmaViolet.copy(alpha = 0.18f) else NeonCyan.copy(alpha = 0.15f),
+                    color = if (isCurrentBookmarked) palette.accentContainer else palette.surfaceElevated,
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(
-                        0.8.dp,
-                        if (isCurrentBookmarked) PlasmaViolet.copy(alpha = 0.6f) else NeonCyan.copy(alpha = 0.6f),
-                    ),
+                    border = BorderStroke(0.8.dp, palette.accent.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .height(40.dp)
                         .clip(RoundedCornerShape(14.dp))
@@ -796,14 +928,14 @@ private fun BookmarksWindowContent(
                         Icon(
                             imageVector = if (isCurrentBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.Add,
                             contentDescription = null,
-                            tint = if (isCurrentBookmarked) PlasmaViolet else NeonCyan,
+                            tint = palette.accent,
                             modifier = Modifier.size(16.dp),
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isCurrentBookmarked) "Saved" else "Save",
+                            text = if (isCurrentBookmarked) "محفوظة" else "حفظ",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ChromeSilver,
+                            color = palette.textPrimary,
                         )
                     }
                 }
@@ -814,8 +946,9 @@ private fun BookmarksWindowContent(
 
         if (filtered.isEmpty()) {
             WindowEmptyState(
+                palette = palette,
                 icon = Icons.Rounded.Bookmarks,
-                message = if (bookmarks.isEmpty()) "No saved pages yet." else "No matching saved pages.",
+                message = if (bookmarks.isEmpty()) "لا توجد صفحات محفوظة بعد." else "لا توجد صفحات محفوظة مطابقة.",
             )
         } else {
             LazyColumn(
@@ -826,9 +959,9 @@ private fun BookmarksWindowContent(
             ) {
                 items(filtered, key = { it.url }) { bm ->
                     Surface(
-                        color = Color(0xFF151D2C),
+                        color = palette.surfaceElevated,
                         shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.08f)),
+                        border = BorderStroke(0.6.dp, palette.outline.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
@@ -844,13 +977,13 @@ private fun BookmarksWindowContent(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(NeonCyan.copy(alpha = 0.14f)),
+                                    .background(palette.accentContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Bookmark,
                                     contentDescription = null,
-                                    tint = NeonCyan,
+                                    tint = palette.accent,
                                     modifier = Modifier.size(17.dp),
                                 )
                             }
@@ -859,26 +992,26 @@ private fun BookmarksWindowContent(
                                 Text(
                                     text = bm.title,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = ChromeSilver,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = bm.url,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MutedSlate,
+                                    color = palette.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             IconButton(
                                 onClick = { onRemoveBookmark(bm.url) },
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "Remove saved page",
-                                    tint = MutedSlate,
+                                    contentDescription = "حذف الصفحة المحفوظة",
+                                    tint = palette.textSecondary,
                                     modifier = Modifier.size(17.dp),
                                 )
                             }
@@ -892,6 +1025,7 @@ private fun BookmarksWindowContent(
 
 @Composable
 private fun AddPageToWindowContent(
+    palette: BrowserThemePalette,
     isHomeTab: Boolean,
     activePageUrl: String,
     activePageTitle: String,
@@ -912,58 +1046,63 @@ private fun AddPageToWindowContent(
     ) {
         if (isHomeTab) {
             WindowEmptyState(
+                palette = palette,
                 icon = Icons.Rounded.Add,
-                message = "Open a website first to add it to bookmarks or pin it to your start page.",
+                message = "افتح أي موقع أولاً لحفظه في الإشارات المرجعية أو تثبيته في الرئيسية.",
             )
         } else {
-            WindowSectionCard(title = "Current Page") {
+            WindowSectionCard(palette = palette, title = "الصفحة الحالية") {
                 Text(
                     text = activePageTitle.ifBlank { activePageUrl },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ChromeSilver,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = activePageUrl,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedSlate,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
 
             WindowActionTile(
+                palette = palette,
                 icon = Icons.Rounded.Bookmark,
-                title = if (isCurrentBookmarked) "Remove from Saved Pages" else "Save to Bookmarks",
-                subtitle = if (isCurrentBookmarked) "Currently saved in your browser bookmarks" else "Keep this page in Saved Pages",
-                accent = if (isCurrentBookmarked) PlasmaViolet else NeonCyan,
+                title = if (isCurrentBookmarked) "إزالة من الإشارات المرجعية" else "حفظ في الإشارات المرجعية",
+                subtitle = if (isCurrentBookmarked) "محفوظة حالياً في المفضلة" else "إضافة الصفحة إلى قائمة المفضلة",
+                accent = palette.accent,
                 onClick = onToggleBookmark,
             )
 
             if (enableEditableSpeedDials) {
                 WindowActionTile(
+                    palette = palette,
                     icon = Icons.Rounded.PushPin,
-                    title = if (isCurrentPinnedToHome) "Unpin from Start Page" else "Pin to Start Page",
-                    subtitle = if (isCurrentPinnedToHome) "Remove shortcut from your browser home grid" else "Add shortcut with automatic site logo",
+                    title = if (isCurrentPinnedToHome) "إزالة من الصفحة الرئيسية" else "تثبيت في الصفحة الرئيسية",
+                    subtitle = if (isCurrentPinnedToHome) "حذف الاختصار من شبكة المواقع" else "إضافة اختصار سريع مع الشعار تلقائياً",
                     accent = EmeraldPulse,
                     onClick = onTogglePinToHome,
                 )
             }
 
             WindowActionTile(
+                palette = palette,
                 icon = Icons.Rounded.ContentCopy,
-                title = "Copy Page Link",
-                subtitle = "Copy URL to system clipboard",
-                accent = ChromeSilver,
+                title = "نسخ رابط الصفحة",
+                subtitle = "نسخ الرابط إلى الحافظة",
+                accent = palette.textPrimary,
                 onClick = onCopyUrl,
             )
 
             WindowActionTile(
+                palette = palette,
                 icon = Icons.Rounded.Share,
-                title = "Share Link",
-                subtitle = "Send link via Android share sheet",
-                accent = ChromeSilver,
+                title = "مشاركة الرابط",
+                subtitle = "إرسال الرابط عبر تطبيقات المشاركة",
+                accent = palette.textPrimary,
                 onClick = onShareUrl,
             )
         }
@@ -972,8 +1111,11 @@ private fun AddPageToWindowContent(
 
 @Composable
 private fun SettingsWindowContent(
+    palette: BrowserThemePalette,
     searchEngine: BrowserSearchEngine,
     isDesktopMode: Boolean,
+    isForceDarkWeb: Boolean,
+    isBottomAddressBar: Boolean,
     zoomPercent: Int,
     adBlockEnabled: Boolean,
     blockedAdsCount: Int,
@@ -982,9 +1124,12 @@ private fun SettingsWindowContent(
     storedCookieCount: Int,
     bookmarksCount: Int,
     historyCount: Int,
+    downloadsCount: Int,
     enableEditableSpeedDials: Boolean,
     onOpenSubWindow: (BrowserFeatureWindow) -> Unit,
     onToggleDesktopMode: () -> Unit,
+    onSetForceDarkWeb: (Boolean) -> Unit,
+    onSetBottomAddressBar: (Boolean) -> Unit,
     onSetAdBlockEnabled: (Boolean) -> Unit,
     onToggleVpn: () -> Unit,
     onResetPinnedSites: () -> Unit,
@@ -998,80 +1143,115 @@ private fun SettingsWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        WindowSectionCard(title = "Browsing & Display") {
+        WindowSectionCard(palette = palette, title = "المظهر والتصفح") {
             WindowSettingNavRow(
+                palette = palette,
                 icon = Icons.Outlined.Public,
-                title = "Search engine",
+                title = "محرك البحث الافتراضي",
                 subtitle = searchEngine.label,
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.SEARCH_ENGINE) },
             )
-            WindowDivider()
+            WindowDivider(palette)
             WindowSettingSwitchRow(
+                palette = palette,
+                icon = Icons.Rounded.VerticalAlignBottom,
+                title = "شريط العنوان في الأسفل",
+                subtitle = if (isBottomAddressBar) "الشريط في أسفل الشاشة لسهولة الوصول" else "الشريط في أعلى الشاشة",
+                checked = isBottomAddressBar,
+                onCheckedChange = onSetBottomAddressBar,
+            )
+            WindowDivider(palette)
+            WindowSettingSwitchRow(
+                palette = palette,
+                icon = Icons.Rounded.DarkMode,
+                title = "فرض الوضع الداكن للمواقع",
+                subtitle = if (isForceDarkWeb) "تحويل الصفحات الفاتحة إلى الوضع الليلي" else "الوضع الأصلي للموقع",
+                checked = isForceDarkWeb,
+                onCheckedChange = onSetForceDarkWeb,
+            )
+            WindowDivider(palette)
+            WindowSettingSwitchRow(
+                palette = palette,
                 icon = Icons.Rounded.DesktopWindows,
-                title = "Desktop site view",
-                subtitle = if (isDesktopMode) "Requesting desktop pages" else "Mobile layout active",
+                title = "عرض إصدار سطح المكتب",
+                subtitle = if (isDesktopMode) "طلب صفحات الكمبيوتر مفعّل" else "وضع الهاتف نشط",
                 checked = isDesktopMode,
                 onCheckedChange = { onToggleDesktopMode() },
             )
-            WindowDivider()
+            WindowDivider(palette)
             WindowSettingNavRow(
+                palette = palette,
                 icon = Icons.Rounded.ZoomIn,
-                title = "Text size & page zoom",
-                subtitle = "$zoomPercent% scale",
+                title = "حجم النص وتكبير الصفحة",
+                subtitle = "المقياس الحالي: $zoomPercent%",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.TEXT_SIZE) },
             )
         }
 
-        WindowSectionCard(title = "Privacy & Protection") {
+        WindowSectionCard(palette = palette, title = "الخصوصية والحماية") {
             WindowSettingSwitchRow(
+                palette = palette,
                 icon = Icons.Rounded.Block,
-                title = "Ad blockers",
-                subtitle = if (adBlockEnabled) "$blockedAdsCount ads/trackers blocked" else "Paused",
+                title = "مانع الإعلانات والتتبع",
+                subtitle = if (adBlockEnabled) "تم حظر $blockedAdsCount إعلان/متتبع" else "معطّل",
                 checked = adBlockEnabled,
                 onCheckedChange = onSetAdBlockEnabled,
                 onRowClick = { onOpenSubWindow(BrowserFeatureWindow.AD_BLOCKERS) },
             )
-            WindowDivider()
+            WindowDivider(palette)
             WindowSettingSwitchRow(
+                palette = palette,
                 icon = Icons.Rounded.VpnLock,
-                title = "1.1.1.1 Cloudflare DNS VPN",
-                subtitle = if (isVpnActive) "Tunnel active" else "Disconnected",
+                title = "نفق 1.1.1.1 Cloudflare DNS VPN",
+                subtitle = if (isVpnActive) "النفق متصل ونشط" else "غير متصل",
                 checked = isVpnActive,
                 accent = EmeraldPulse,
                 onCheckedChange = { onToggleVpn() },
                 onRowClick = { onOpenSubWindow(BrowserFeatureWindow.VPN) },
             )
-            WindowDivider()
+            WindowDivider(palette)
             WindowSettingNavRow(
+                palette = palette,
                 icon = Icons.Rounded.VerifiedUser,
-                title = "Privacy & Cookie Vault",
-                subtitle = "${if (isPermanentCookieLock) "AES-256 Lock" else "Temp session"} · $storedCookieCount cookies",
+                title = "الخصوصية وخزنة الكوكيز",
+                subtitle = "${if (isPermanentCookieLock) "قفل مشفر AES-256" else "جلسة مؤقتة"} · $storedCookieCount ملف",
                 accent = EmeraldPulse,
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.PRIVACY) },
             )
         }
 
-        WindowSectionCard(title = "Saved Data & Start Page") {
+        WindowSectionCard(palette = palette, title = "البيانات والصفحة الرئيسية") {
             WindowSettingNavRow(
+                palette = palette,
+                icon = Icons.Rounded.Download,
+                title = "سجل التنزيلات",
+                subtitle = "$downloadsCount عنصر",
+                onClick = { onOpenSubWindow(BrowserFeatureWindow.DOWNLOADS) },
+            )
+            WindowDivider(palette)
+            WindowSettingNavRow(
+                palette = palette,
                 icon = Icons.Rounded.Bookmarks,
-                title = "Saved pages",
-                subtitle = "$bookmarksCount bookmarks",
+                title = "الإشارات المرجعية",
+                subtitle = "$bookmarksCount صفحة محفوظة",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.BOOKMARKS) },
             )
-            WindowDivider()
+            WindowDivider(palette)
             WindowSettingNavRow(
+                palette = palette,
                 icon = Icons.Rounded.History,
-                title = "History",
-                subtitle = "$historyCount visited pages",
+                title = "سجل التصفح",
+                subtitle = "$historyCount زيارة",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.HISTORY) },
             )
             if (enableEditableSpeedDials) {
-                WindowDivider()
+                WindowDivider(palette)
                 WindowSettingNavRow(
+                    palette = palette,
                     icon = Icons.Rounded.PushPin,
-                    title = if (confirmResetHome) "Tap again to restore defaults" else "Restore default pinned sites",
-                    subtitle = "Reset home shortcuts to built-in sites",
-                    accent = if (confirmResetHome) AmberWarning else MutedSlate,
+                    title = if (confirmResetHome) "اضغط مجدداً لاستعادة الافتراضي" else "استعادة المواقع المثبتة الافتراضية",
+                    subtitle = "إعادة ضبط اختصارات الصفحة الرئيسية",
+                    accent = if (confirmResetHome) AmberWarning else palette.textSecondary,
                     onClick = {
                         if (confirmResetHome) {
                             confirmResetHome = false
@@ -1088,6 +1268,7 @@ private fun SettingsWindowContent(
 
 @Composable
 private fun AdBlockersWindowContent(
+    palette: BrowserThemePalette,
     adBlockEnabled: Boolean,
     blockedAdsCount: Int,
     isHomeTab: Boolean,
@@ -1102,11 +1283,11 @@ private fun AdBlockersWindowContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            color = if (adBlockEnabled) NeonCyan.copy(alpha = 0.1f) else Color(0xFF151D2C),
+            color = if (adBlockEnabled) palette.accentContainer.copy(alpha = 0.45f) else palette.surfaceElevated,
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(
-                0.9.dp,
-                if (adBlockEnabled) NeonCyan.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.1f),
+                0.85.dp,
+                if (adBlockEnabled) palette.accent.copy(alpha = 0.5f) else palette.outline.copy(alpha = 0.35f),
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -1118,61 +1299,59 @@ private fun AdBlockersWindowContent(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (adBlockEnabled) NeonCyan.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f),
-                        ),
+                        .background(if (adBlockEnabled) palette.accentContainer else palette.bg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
                         contentDescription = null,
-                        tint = if (adBlockEnabled) NeonCyan else MutedSlate,
+                        tint = if (adBlockEnabled) palette.accent else palette.textSecondary,
                         modifier = Modifier.size(26.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (adBlockEnabled) "Protection Active" else "Protection Paused",
+                        text = if (adBlockEnabled) "الحماية نشطة" else "الحماية متوقفة",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ChromeSilver,
+                        color = palette.textPrimary,
                     )
                     Text(
-                        text = "$blockedAdsCount ads & tracker requests blocked",
+                        text = "تم حظر $blockedAdsCount طلب إعلان وتتبع",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (adBlockEnabled) NeonCyan else MutedSlate,
+                        color = if (adBlockEnabled) palette.accent else palette.textSecondary,
                     )
                 }
                 Switch(
                     checked = adBlockEnabled,
                     onCheckedChange = onSetAdBlockEnabled,
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = ObsidianVoid,
-                        checkedTrackColor = NeonCyan,
+                        checkedThumbColor = palette.onAccent,
+                        checkedTrackColor = palette.accent,
                     ),
                 )
             }
         }
 
-        WindowSectionCard(title = "Filtered Networks & Video Ad Rules") {
+        WindowSectionCard(palette = palette, title = "الشبكات والقواعد المحظورة") {
             Text(
-                text = "Automatically intercepts ad servers, tracking pixels, pre-roll VAST/VMAP calls, DoubleClick, GoogleAds, Taboola, Outbrain, and IMA SDK overlays before they load.",
+                text = "يقوم مانع الإعلانات باعتراض خوادم الإعلانات وبكسلات التتبع وطلبات الفيديو الدعائية (VAST/VMAP) و DoubleClick و Taboola و Outbrain قبل تحميلها.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MutedSlate,
-                lineHeight = 19.sp,
+                color = palette.textSecondary,
+                lineHeight = 20.sp,
             )
         }
 
         if (!isHomeTab) {
             OutlinedButton(
                 onClick = onReloadCurrentPage,
-                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f)),
+                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.55f)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Reload Page to Apply", color = NeonCyan, fontWeight = FontWeight.SemiBold)
+                Text("إعادة تحميل الصفحة لتطبيق التغيير", color = palette.accent, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1180,6 +1359,7 @@ private fun AdBlockersWindowContent(
 
 @Composable
 private fun PrivacyWindowContent(
+    palette: BrowserThemePalette,
     isHomeTab: Boolean,
     isPermanentCookieLock: Boolean,
     syncedDomains: List<String>,
@@ -1199,44 +1379,39 @@ private fun PrivacyWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        WindowSectionCard(title = "Cookie Vault & Session Lock") {
+        WindowSectionCard(palette = palette, title = "خزنة الكوكيز وقفل الجلسة") {
             WindowSettingSwitchRow(
+                palette = palette,
                 icon = Icons.Outlined.Lock,
-                title = "AES-256 Privacy Lock",
-                subtitle = if (isPermanentCookieLock) "Sessions persist encrypted across restarts" else "Temporary session cookies only",
+                title = "حفظ الكوكيز بتشفير AES-256",
+                subtitle = if (isPermanentCookieLock) "تبقى الجلسات محفوظة ومشفرة محلياً" else "جلسة مؤقتة فقط بدون حفظ الكوكيز",
                 checked = isPermanentCookieLock,
                 accent = EmeraldPulse,
                 onCheckedChange = { onTogglePermanentCookieLock() },
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
+            Button(
+                onClick = onManualSyncCookies,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = EmeraldPulse,
+                    contentColor = palette.onAccent,
+                ),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Button(
-                    onClick = onManualSyncCookies,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPulse,
-                        contentColor = ObsidianVoid,
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isHomeTab) "Sync Cookies" else "Sync This Site",
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isHomeTab) "مزامنة الكوكيز" else "مزامنة كوكيز هذا الموقع",
+                    fontWeight = FontWeight.Bold,
+                )
             }
             if (syncedDomains.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Synced domains ($storedCookieCount cookies):",
+                    text = "النطاقات المتزامنة ($storedCookieCount ملف تعريف):",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedSlate,
+                    color = palette.textSecondary,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
@@ -1247,9 +1422,9 @@ private fun PrivacyWindowContent(
                 ) {
                     syncedDomains.forEach { domain ->
                         Surface(
-                            color = EmeraldPulse.copy(alpha = 0.12f),
+                            color = EmeraldPulse.copy(alpha = 0.14f),
                             shape = RoundedCornerShape(50),
-                            border = BorderStroke(0.6.dp, EmeraldPulse.copy(alpha = 0.4f)),
+                            border = BorderStroke(0.6.dp, EmeraldPulse.copy(alpha = 0.45f)),
                         ) {
                             Text(
                                 text = domain,
@@ -1264,26 +1439,29 @@ private fun PrivacyWindowContent(
         }
 
         WindowActionTile(
+            palette = palette,
             icon = Icons.Rounded.VisibilityOff,
-            title = "Open Private Incognito Tab",
-            subtitle = "Zero history & no-cache WebView session",
-            accent = PlasmaViolet,
+            title = "فتح تبويب خفي جديد",
+            subtitle = "جلسة معزولة بدون حفظ سجل أو كاش",
+            accent = BrowserIncognitoAccent,
             onClick = onOpenPrivateTab,
         )
 
         WindowActionTile(
+            palette = palette,
             icon = Icons.Rounded.DeleteSweep,
-            title = "Clear WebView Cache & History",
-            subtitle = "Remove cached page files and browsing history",
+            title = "مسح الذاكرة المؤقتة والسجل",
+            subtitle = "إزالة ملفات الكاش وسجل التصفح المخزن",
             accent = AmberWarning,
             onClick = onClearBrowserCache,
         )
 
         if (storedCookieCount > 0) {
             WindowActionTile(
+                palette = palette,
                 icon = Icons.Outlined.DeleteOutline,
-                title = if (confirmClearVault) "Tap Again to Confirm Clear" else "Clear Encrypted Cookie Vault",
-                subtitle = "Erase all $storedCookieCount stored session cookies",
+                title = if (confirmClearVault) "اضغط مجدداً لتأكيد المسح" else "مسح خزنة الكوكيز المشفرة",
+                subtitle = "حذف جميع ملفات الكوكيز المحفوظة ($storedCookieCount)",
                 accent = CrimsonAlert,
                 onClick = {
                     if (confirmClearVault) {
@@ -1300,6 +1478,7 @@ private fun PrivacyWindowContent(
 
 @Composable
 private fun SearchEngineWindowContent(
+    palette: BrowserThemePalette,
     selected: BrowserSearchEngine,
     onSelect: (BrowserSearchEngine) -> Unit,
 ) {
@@ -1311,18 +1490,18 @@ private fun SearchEngineWindowContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Choose the default search provider used when typing queries in the address bar.",
+            text = "اختر محرك البحث الافتراضي المستخدم عند الكتابة في شريط العنوان.",
             style = MaterialTheme.typography.bodySmall,
-            color = MutedSlate,
+            color = palette.textSecondary,
         )
         BrowserSearchEngine.entries.forEach { engine ->
             val isSelected = engine == selected
             Surface(
-                color = if (isSelected) NeonCyan.copy(alpha = 0.12f) else Color(0xFF151D2C),
+                color = if (isSelected) palette.accentContainer.copy(alpha = 0.45f) else palette.surfaceElevated,
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(
-                    width = if (isSelected) 1.2.dp else 0.75.dp,
-                    color = if (isSelected) NeonCyan.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.08f),
+                    width = if (isSelected) 1.2.dp else 0.7.dp,
+                    color = if (isSelected) palette.accent.copy(alpha = 0.75f) else palette.outline.copy(alpha = 0.35f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1339,19 +1518,19 @@ private fun SearchEngineWindowContent(
                     Icon(
                         imageVector = if (isSelected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
                         contentDescription = null,
-                        tint = if (isSelected) NeonCyan else MutedSlate,
+                        tint = if (isSelected) palette.accent else palette.textSecondary,
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = engine.label,
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isSelected) NeonCyan else ChromeSilver,
+                            color = if (isSelected) palette.accent else palette.textPrimary,
                         )
                         Text(
                             text = engine.searchTemplate.substringAfter("://").substringBefore("/"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSlate,
+                            color = palette.textSecondary,
                         )
                     }
                 }
@@ -1362,6 +1541,7 @@ private fun SearchEngineWindowContent(
 
 @Composable
 private fun TextSizeWindowContent(
+    palette: BrowserThemePalette,
     isHomeTab: Boolean,
     zoomPercent: Int,
     onSetZoomPercent: (Int) -> Unit,
@@ -1374,33 +1554,32 @@ private fun TextSizeWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Live scaled text preview
         Surface(
-            color = Color(0xFF141C2B),
+            color = palette.surfaceElevated,
             shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(0.8.dp, GlassStrokeBright.copy(alpha = 0.2f)),
+            border = BorderStroke(0.75.dp, palette.outline.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth(),
         ) {
             val scaleFactor = (zoomPercent / 100f).coerceIn(0.65f, 1.85f)
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Live Text Preview ($zoomPercent%)",
+                    text = "معاينة فورية للنص ($zoomPercent%)",
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan,
+                    color = palette.accent,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Webpage typography scales smoothly to match your reading preference.",
+                    text = "يتغير حجم نصوص صفحات الويب بسلاسة ليناسب راحتك أثناء القراءة والتصفح.",
                     fontSize = (14f * scaleFactor).sp,
-                    lineHeight = (20f * scaleFactor).sp,
-                    color = ChromeSilver,
+                    lineHeight = (21f * scaleFactor).sp,
+                    color = palette.textPrimary,
                 )
             }
         }
 
         if (isHomeTab) {
             Text(
-                text = "Open any webpage to apply live zoom scaling.",
+                text = "افتح أي صفحة موقع لتطبيق نسبة التكبير مباشرة.",
                 style = MaterialTheme.typography.labelSmall,
                 color = AmberWarning,
             )
@@ -1415,11 +1594,12 @@ private fun TextSizeWindowContent(
                 onClick = { onSetZoomPercent((zoomPercent - 20).coerceIn(50, 250)) },
                 enabled = !isHomeTab,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(palette.surfaceElevated)
+                    .testTag("browser_zoom_out_button"),
             ) {
-                Icon(Icons.Rounded.ZoomOut, contentDescription = "Decrease text size", tint = ChromeSilver)
+                Icon(Icons.Rounded.ZoomOut, contentDescription = "تصغير النص", tint = palette.textPrimary)
             }
 
             Slider(
@@ -1429,9 +1609,9 @@ private fun TextSizeWindowContent(
                 steps = 9,
                 enabled = !isHomeTab,
                 colors = SliderDefaults.colors(
-                    thumbColor = NeonCyan,
-                    activeTrackColor = NeonCyan,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.14f),
+                    thumbColor = palette.accent,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = palette.outline.copy(alpha = 0.35f),
                 ),
                 modifier = Modifier.weight(1f),
             )
@@ -1440,11 +1620,12 @@ private fun TextSizeWindowContent(
                 onClick = { onSetZoomPercent((zoomPercent + 20).coerceIn(50, 250)) },
                 enabled = !isHomeTab,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(palette.surfaceElevated)
+                    .testTag("browser_zoom_in_button"),
             ) {
-                Icon(Icons.Rounded.ZoomIn, contentDescription = "Increase text size", tint = NeonCyan)
+                Icon(Icons.Rounded.ZoomIn, contentDescription = "تكبير النص", tint = palette.accent)
             }
         }
 
@@ -1457,11 +1638,11 @@ private fun TextSizeWindowContent(
             listOf(75, 100, 125, 150, 200).forEach { preset ->
                 val active = zoomPercent == preset
                 Surface(
-                    color = if (active) NeonCyan.copy(alpha = 0.18f) else Color(0xFF161F30),
+                    color = if (active) palette.accentContainer else palette.surfaceElevated,
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(
                         0.8.dp,
-                        if (active) NeonCyan else GlassStrokeBright.copy(alpha = 0.2f),
+                        if (active) palette.accent else palette.outline.copy(alpha = 0.4f),
                     ),
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -1470,7 +1651,7 @@ private fun TextSizeWindowContent(
                     Text(
                         text = "$preset%",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (active) NeonCyan else ChromeSilver,
+                        color = if (active) palette.accent else palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
@@ -1480,17 +1661,20 @@ private fun TextSizeWindowContent(
         OutlinedButton(
             onClick = onResetZoom,
             enabled = !isHomeTab && zoomPercent != 100,
-            border = BorderStroke(0.9.dp, GlassStrokeBright.copy(alpha = 0.3f)),
+            border = BorderStroke(0.9.dp, palette.outline),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("browser_zoom_reset_button"),
         ) {
-            Text("Reset to 100%", color = ChromeSilver)
+            Text("إعادة ضبط إلى 100%", color = palette.textPrimary)
         }
     }
 }
 
 @Composable
 private fun VpnWindowContent(
+    palette: BrowserThemePalette,
     isVpnActive: Boolean,
     onToggleVpn: () -> Unit,
 ) {
@@ -1502,11 +1686,11 @@ private fun VpnWindowContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Surface(
-            color = if (isVpnActive) EmeraldPulse.copy(alpha = 0.12f) else Color(0xFF151D2C),
+            color = if (isVpnActive) EmeraldPulse.copy(alpha = 0.14f) else palette.surfaceElevated,
             shape = RoundedCornerShape(20.dp),
             border = BorderStroke(
                 0.9.dp,
-                if (isVpnActive) EmeraldPulse.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.1f),
+                if (isVpnActive) EmeraldPulse.copy(alpha = 0.55f) else palette.outline.copy(alpha = 0.4f),
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -1518,33 +1702,31 @@ private fun VpnWindowContent(
                     modifier = Modifier
                         .size(50.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (isVpnActive) EmeraldPulse.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.06f),
-                        ),
+                        .background(if (isVpnActive) EmeraldPulse.copy(alpha = 0.2f) else palette.bg),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (isVpnActive) Icons.Rounded.CheckCircle else Icons.Rounded.VpnLock,
                         contentDescription = null,
-                        tint = if (isVpnActive) EmeraldPulse else ChromeSilver,
+                        tint = if (isVpnActive) EmeraldPulse else palette.textPrimary,
                         modifier = Modifier.size(28.dp),
                     )
                 }
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isVpnActive) "1.1.1.1 DNS Connected" else "1.1.1.1 DNS Disconnected",
+                        text = if (isVpnActive) "متصل بـ 1.1.1.1 DNS" else "غير متصل بـ 1.1.1.1 DNS",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ChromeSilver,
+                        color = palette.textPrimary,
                     )
                     Text(
                         text = if (isVpnActive) {
-                            "Encrypted Cloudflare 1.1.1.1 DNS tunnel protecting browser lookups"
+                            "نفق Cloudflare 1.1.1.1 المشفر يحمي استعلامات التصفح على جهازك"
                         } else {
-                            "Enable encrypted 1.1.1.1 DNS resolution inside this device"
+                            "فعّل التشفير عبر Cloudflare 1.1.1.1 DNS لخصوصية وسرعة أفضل"
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isVpnActive) EmeraldPulse else MutedSlate,
+                        color = if (isVpnActive) EmeraldPulse else palette.textSecondary,
                     )
                 }
             }
@@ -1554,7 +1736,7 @@ private fun VpnWindowContent(
             onClick = onToggleVpn,
             colors = ButtonDefaults.buttonColors(
                 containerColor = if (isVpnActive) CrimsonAlert else EmeraldPulse,
-                contentColor = if (isVpnActive) Color.White else ObsidianVoid,
+                contentColor = if (isVpnActive) Color.White else palette.onAccent,
             ),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier
@@ -1565,7 +1747,7 @@ private fun VpnWindowContent(
             Icon(Icons.Rounded.VpnLock, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (isVpnActive) "Disconnect 1.1.1.1 VPN" else "Connect 1.1.1.1 VPN",
+                text = if (isVpnActive) "قطع الاتصال بـ 1.1.1.1 VPN" else "الاتصال بـ 1.1.1.1 VPN",
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -1574,16 +1756,17 @@ private fun VpnWindowContent(
 
 @Composable
 private fun WindowSearchField(
+    palette: BrowserThemePalette,
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = Color(0xFF151D2C),
+        color = palette.surfaceElevated,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.8.dp, GlassStrokeBright.copy(alpha = 0.2f)),
-        modifier = modifier.height(40.dp),
+        border = BorderStroke(0.75.dp, palette.outline.copy(alpha = 0.45f)),
+        modifier = modifier.height(42.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1594,7 +1777,7 @@ private fun WindowSearchField(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MutedSlate,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(17.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -1602,12 +1785,12 @@ private fun WindowSearchField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                cursorBrush = SolidColor(NeonCyan),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = ChromeSilver),
+                cursorBrush = SolidColor(palette.accent),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary),
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     if (value.isEmpty()) {
-                        Text(placeholder, style = MaterialTheme.typography.bodySmall, color = DimSlate)
+                        Text(placeholder, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
                     }
                     inner()
                 },
@@ -1615,10 +1798,10 @@ private fun WindowSearchField(
             if (value.isNotEmpty()) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "Clear search",
-                    tint = MutedSlate,
+                    contentDescription = "مسح البحث",
+                    tint = palette.textSecondary,
                     modifier = Modifier
-                        .size(16.dp)
+                        .size(18.dp)
                         .clickable { onValueChange("") },
                 )
             }
@@ -1628,20 +1811,21 @@ private fun WindowSearchField(
 
 @Composable
 private fun WindowSectionCard(
+    palette: BrowserThemePalette,
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        color = Color(0xFF141B29),
+        color = palette.surfaceElevated,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(0.65.dp, palette.outline.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = NeonCyan,
+                color = palette.accent,
             )
             Spacer(modifier = Modifier.height(10.dp))
             content()
@@ -1651,6 +1835,7 @@ private fun WindowSectionCard(
 
 @Composable
 private fun WindowActionTile(
+    palette: BrowserThemePalette,
     icon: ImageVector,
     title: String,
     subtitle: String,
@@ -1658,9 +1843,9 @@ private fun WindowActionTile(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = Color(0xFF151D2C),
+        color = palette.surfaceElevated,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(0.65.dp, palette.outline.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
@@ -1674,7 +1859,7 @@ private fun WindowActionTile(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
+                    .background(accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
@@ -1684,12 +1869,12 @@ private fun WindowActionTile(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ChromeSilver,
+                    color = palette.textPrimary,
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedSlate,
+                    color = palette.textSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1697,7 +1882,7 @@ private fun WindowActionTile(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MutedSlate,
+                tint = palette.textSecondary,
             )
         }
     }
@@ -1705,15 +1890,17 @@ private fun WindowActionTile(
 
 @Composable
 private fun WindowSettingNavRow(
+    palette: BrowserThemePalette,
     icon: ImageVector,
     title: String,
     subtitle: String,
-    accent: Color = NeonCyan,
+    accent: Color = palette.accent,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
@@ -1725,18 +1912,18 @@ private fun WindowSettingNavRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = ChromeSilver,
+                color = palette.textPrimary,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedSlate,
+                color = palette.textSecondary,
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MutedSlate,
+            tint = palette.textSecondary,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -1744,17 +1931,19 @@ private fun WindowSettingNavRow(
 
 @Composable
 private fun WindowSettingSwitchRow(
+    palette: BrowserThemePalette,
     icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
-    accent: Color = NeonCyan,
+    accent: Color = palette.accent,
     onCheckedChange: (Boolean) -> Unit,
     onRowClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .clickable {
                 if (onRowClick != null) onRowClick() else onCheckedChange(!checked)
@@ -1762,25 +1951,25 @@ private fun WindowSettingSwitchRow(
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = if (checked) accent else ChromeSilver, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = if (checked) accent else palette.textPrimary, modifier = Modifier.size(20.dp))
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = ChromeSilver,
+                color = palette.textPrimary,
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = MutedSlate,
+                color = palette.textSecondary,
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = ObsidianVoid,
+                checkedThumbColor = palette.onAccent,
                 checkedTrackColor = accent,
             ),
         )
@@ -1788,9 +1977,9 @@ private fun WindowSettingSwitchRow(
 }
 
 @Composable
-private fun WindowDivider() {
+private fun WindowDivider(palette: BrowserThemePalette) {
     HorizontalDivider(
-        color = Color.White.copy(alpha = 0.06f),
+        color = palette.outline.copy(alpha = 0.25f),
         thickness = 0.7.dp,
         modifier = Modifier.padding(vertical = 4.dp),
     )
@@ -1798,6 +1987,7 @@ private fun WindowDivider() {
 
 @Composable
 private fun WindowEmptyState(
+    palette: BrowserThemePalette,
     icon: ImageVector,
     message: String,
 ) {
@@ -1810,14 +2000,14 @@ private fun WindowEmptyState(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MutedSlate,
+            tint = palette.textSecondary,
             modifier = Modifier.size(36.dp),
         )
         Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
-            color = MutedSlate,
+            color = palette.textSecondary,
         )
     }
 }
