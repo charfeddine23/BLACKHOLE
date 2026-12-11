@@ -66,8 +66,7 @@ class VaultEncryptedMediaDataSource(
             val activeReader = reader ?: return -1L
             val activeHeader = header
             return if (activeHeader != null) {
-                val available = (activeReader.totalLength - activeHeader.payloadStartOffset).coerceAtLeast(0L)
-                if (activeHeader.plaintextSize > 0L) minOf(activeHeader.plaintextSize, available) else available
+                cipher.resolvePlaintextLength(activeReader.totalLength, activeHeader)
             } else {
                 activeReader.totalLength
             }
@@ -132,8 +131,7 @@ class VaultEncryptedExoDataSource(
         }
 
         val totalPlainSize: Long = header?.let { hdr ->
-            val available = (activeReader.totalLength - hdr.payloadStartOffset).coerceAtLeast(0L)
-            if (hdr.plaintextSize > 0L) minOf(hdr.plaintextSize, available) else available
+            cipher.resolvePlaintextLength(activeReader.totalLength, hdr)
         } ?: activeReader.totalLength
 
         if (dataSpec.position > totalPlainSize) {
@@ -220,8 +218,13 @@ object VaultTempShareHelper {
             if (!exists()) mkdirs()
         }
         val safeName = desiredName.replace(Regex("""[/\\:*?"<>|]"""), "_").ifBlank { "vault_file.bin" }
-        val targetFile = File(cacheFolder, safeName)
-        if (targetFile.exists()) targetFile.delete()
+        val uniqueFile = File(cacheFolder, "${System.currentTimeMillis()}_$safeName")
+        cacheFolder.listFiles()?.forEach { old ->
+            if (old.isFile && old.absolutePath != uniqueFile.absolutePath) {
+                runCatching { old.delete() }
+            }
+        }
+        val targetFile = uniqueFile
 
         val decryptedStream = if (localFile != null && localFile.exists()) {
             cipher.openDecryptedInputStream(localFile)

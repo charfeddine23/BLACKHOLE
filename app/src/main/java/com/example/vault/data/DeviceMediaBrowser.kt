@@ -125,13 +125,12 @@ class DeviceMediaBrowser(context: Context) {
             }
             .sortedBy { it.name.lowercase() }
             .map { dir ->
-                val childCount = dir.listFiles()?.count { !it.name.startsWith(".") } ?: 0
                 DeviceMediaItem(
                     id = "dir_${dir.absolutePath.hashCode()}",
                     uriString = Uri.fromFile(dir).toString(),
                     filePath = dir.absolutePath,
                     displayName = dir.name,
-                    folderName = "$childCount عنصر",
+                    folderName = "مجلد",
                     sizeBytes = 0L,
                     dateModifiedMs = dir.lastModified(),
                     mimeType = "vnd.android.document/directory",
@@ -193,7 +192,7 @@ class DeviceMediaBrowser(context: Context) {
             resolver.query(
                 collection,
                 projection,
-                null,
+                "${MediaStore.Images.Media.SIZE} > 0",
                 null,
                 "${MediaStore.Images.Media.DATE_MODIFIED} DESC",
             )?.use { cursor ->
@@ -208,13 +207,12 @@ class DeviceMediaBrowser(context: Context) {
                 while (cursor.moveToNext() && results.size < limit) {
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) else null
                     if (!path.isNullOrBlank() && isInsideVaultPath(path)) continue
-                    if (!path.isNullOrBlank() && isConfirmedMissingOnDisk(path)) continue
                     val id = cursor.getLong(idIdx)
                     val uri = ContentUris.withAppendedId(collection, id)
                     val name = (if (nameIdx >= 0) cursor.getString(nameIdx) else null)
                         ?.takeIf { it.isNotBlank() } ?: "photo_$id.jpg"
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                    if (size <= 0L && path != null && File(path).length() <= 0L) continue
+                    if (size <= 0L) continue
                     val modified = if (dateIdx >= 0) cursor.getLong(dateIdx) * 1000L else 0L
                     val mime = (if (mimeIdx >= 0) cursor.getString(mimeIdx) else null)
                         ?.takeIf { it.isNotBlank() }
@@ -230,7 +228,7 @@ class DeviceMediaBrowser(context: Context) {
                             filePath = path,
                             displayName = name,
                             folderName = folder,
-                            sizeBytes = if (size > 0L) size else (path?.let { File(it).length() } ?: 0L),
+                            sizeBytes = size,
                             dateModifiedMs = modified,
                             mimeType = mime,
                             category = VaultCategory.PHOTOS,
@@ -266,7 +264,7 @@ class DeviceMediaBrowser(context: Context) {
             resolver.query(
                 collection,
                 projection,
-                null,
+                "${MediaStore.Video.Media.SIZE} > 0",
                 null,
                 "${MediaStore.Video.Media.DATE_MODIFIED} DESC",
             )?.use { cursor ->
@@ -282,13 +280,12 @@ class DeviceMediaBrowser(context: Context) {
                 while (cursor.moveToNext() && results.size < limit) {
                     val path = if (dataIdx >= 0) cursor.getString(dataIdx) else null
                     if (!path.isNullOrBlank() && isInsideVaultPath(path)) continue
-                    if (!path.isNullOrBlank() && isConfirmedMissingOnDisk(path)) continue
                     val id = cursor.getLong(idIdx)
                     val uri = ContentUris.withAppendedId(collection, id)
                     val name = (if (nameIdx >= 0) cursor.getString(nameIdx) else null)
                         ?.takeIf { it.isNotBlank() } ?: "video_$id.mp4"
                     val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                    if (size <= 0L && path != null && File(path).length() <= 0L) continue
+                    if (size <= 0L) continue
                     val modified = if (dateIdx >= 0) cursor.getLong(dateIdx) * 1000L else 0L
                     val duration = if (durIdx >= 0) cursor.getLong(durIdx) else 0L
                     val mime = (if (mimeIdx >= 0) cursor.getString(mimeIdx) else null)
@@ -305,7 +302,7 @@ class DeviceMediaBrowser(context: Context) {
                             filePath = path,
                             displayName = name,
                             folderName = folder,
-                            sizeBytes = if (size > 0L) size else (path?.let { File(it).length() } ?: 0L),
+                            sizeBytes = size,
                             dateModifiedMs = modified,
                             durationMs = duration,
                             mimeType = mime,
@@ -320,10 +317,15 @@ class DeviceMediaBrowser(context: Context) {
 
     private fun queryMediaStoreDocuments(limit: Int): List<DeviceMediaItem> {
         val resolver = appContext.contentResolver
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val collections = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            listOf(
+                MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL) to "Download",
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL) to "Documents",
+            )
         } else {
-            MediaStore.Files.getContentUri("external")
+            listOf(
+                MediaStore.Files.getContentUri("external") to "Files",
+            )
         }
         @Suppress("DEPRECATION")
         val projection = arrayOf(
@@ -335,53 +337,64 @@ class DeviceMediaBrowser(context: Context) {
             MediaStore.MediaColumns.DATA,
         )
         val results = ArrayList<DeviceMediaItem>()
-        runCatching {
-            resolver.query(
-                collection,
-                projection,
-                null,
-                null,
-                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
-            )?.use { cursor ->
-                val idIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
-                val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
-                val mimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
-                val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
-                val dateIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
-                val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
+        val seenKeys = HashSet<String>()
+        for ((collection, defaultFolder) in collections) {
+            if (results.size >= limit) break
+            val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && defaultFolder == "Documents") {
+                "${MediaStore.MediaColumns.SIZE} > 0 AND ${MediaStore.Files.FileColumns.MEDIA_TYPE} = ${MediaStore.Files.FileColumns.MEDIA_TYPE_NONE}"
+            } else {
+                "${MediaStore.MediaColumns.SIZE} > 0"
+            }
+            runCatching {
+                resolver.query(
+                    collection,
+                    projection,
+                    selection,
+                    null,
+                    "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+                )?.use { cursor ->
+                    val idIdx = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                    val nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                    val mimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE)
+                    val sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE)
+                    val dateIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED)
+                    val dataIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATA)
 
-                while (cursor.moveToNext() && results.size < limit) {
-                    val path = if (dataIdx >= 0) cursor.getString(dataIdx) else null
-                    if (!path.isNullOrBlank() && isInsideVaultPath(path)) continue
-                    val name = (if (nameIdx >= 0) cursor.getString(nameIdx) else null).orEmpty()
-                    if (name.isBlank() || name.startsWith(".")) continue
-                    val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
-                    if (size <= 0L) continue
-                    val id = cursor.getLong(idIdx)
-                    val uri = ContentUris.withAppendedId(collection, id)
-                    val modified = if (dateIdx >= 0) cursor.getLong(dateIdx) * 1000L else 0L
-                    val mime = (if (mimeIdx >= 0) cursor.getString(mimeIdx) else null)
-                        ?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
-                        ?: SafVaultRepository.inferMimeFromFileName(name)
-                        ?: "application/octet-stream"
+                    while (cursor.moveToNext() && results.size < limit) {
+                        val path = if (dataIdx >= 0) cursor.getString(dataIdx) else null
+                        if (!path.isNullOrBlank() && isInsideVaultPath(path)) continue
+                        val name = (if (nameIdx >= 0) cursor.getString(nameIdx) else null).orEmpty()
+                        if (name.isBlank() || name.startsWith(".")) continue
+                        val size = if (sizeIdx >= 0) cursor.getLong(sizeIdx) else 0L
+                        if (size <= 0L) continue
+                        val dedupKey = path ?: "$name:$size"
+                        if (!seenKeys.add(dedupKey)) continue
+                        val id = cursor.getLong(idIdx)
+                        val uri = ContentUris.withAppendedId(collection, id)
+                        val modified = if (dateIdx >= 0) cursor.getLong(dateIdx) * 1000L else 0L
+                        val mime = (if (mimeIdx >= 0) cursor.getString(mimeIdx) else null)
+                            ?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+                            ?: SafVaultRepository.inferMimeFromFileName(name)
+                            ?: "application/octet-stream"
 
-                    results.add(
-                        DeviceMediaItem(
-                            id = "doc_$id",
-                            uriString = uri.toString(),
-                            filePath = path,
-                            displayName = name,
-                            folderName = "Download",
-                            sizeBytes = size,
-                            dateModifiedMs = modified,
-                            mimeType = mime,
-                            category = SafVaultRepository.classifyCategory(name, mime),
-                        ),
-                    )
+                        results.add(
+                            DeviceMediaItem(
+                                id = "doc_${defaultFolder}_$id",
+                                uriString = uri.toString(),
+                                filePath = path,
+                                displayName = name,
+                                folderName = defaultFolder,
+                                sizeBytes = size,
+                                dateModifiedMs = modified,
+                                mimeType = mime,
+                                category = SafVaultRepository.classifyCategory(name, mime),
+                            ),
+                        )
+                    }
                 }
             }
         }
-        return results
+        return results.sortedByDescending { it.dateModifiedMs }.take(limit)
     }
 
     private fun isInsideVaultPath(path: String): Boolean {
@@ -389,11 +402,5 @@ class DeviceMediaBrowser(context: Context) {
             path.contains("/BlackholeVault/", ignoreCase = true) ||
             path.contains("/blackhole_vault/", ignoreCase = true) ||
             path.endsWith(VaultCipher.ENCRYPTED_VAULT_EXT, ignoreCase = true)
-    }
-
-    private fun isConfirmedMissingOnDisk(path: String): Boolean {
-        val file = File(path)
-        val parent = file.parentFile ?: return false
-        return parent.canRead() && !file.exists()
     }
 }

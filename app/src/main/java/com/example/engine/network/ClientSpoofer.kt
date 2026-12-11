@@ -1,7 +1,6 @@
 package com.example.engine.network
 
 import java.net.URI
-import java.util.concurrent.atomic.AtomicInteger
 
 data class SpoofedClientProfile(
     val id: String,
@@ -23,8 +22,6 @@ object ClientSpoofer {
     const val INSTAGRAM_ANDROID_USER_AGENT =
         "Instagram 317.0.0.34.109 Android (34/14; 420dpi; 1080x2400; Google/google; Pixel 8; shiba; shiba; en_US; 562413684)"
 
-    private val rotationIndex = AtomicInteger(0)
-
     val profiles: List<SpoofedClientProfile> = listOf(
         SpoofedClientProfile(
             id = "ANDROID_CHROME",
@@ -38,10 +35,6 @@ object ClientSpoofer {
             ),
         ),
     )
-
-    fun nextRotatedUserAgent(@Suppress("UNUSED_PARAMETER") targetUrl: String): String {
-        return ANDROID_CHROME_USER_AGENT
-    }
 
     fun refererForUrl(targetUrl: String): String {
         val lower = targetUrl.lowercase()

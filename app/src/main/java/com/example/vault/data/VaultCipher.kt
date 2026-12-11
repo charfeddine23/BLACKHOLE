@@ -10,10 +10,11 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
-import java.io.EOFException
 import java.io.File
-import java.io.FilterInputStream
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
@@ -23,7 +24,6 @@ import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
-import javax.crypto.CipherOutputStream
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -42,6 +42,7 @@ data class VaultEncryptedHeader(
     val payloadIv: ByteArray,
     val payloadStartOffset: Long,
     val metadata: VaultHeaderMetadata,
+    val formatVersion: Byte = 1,
 )
 
 interface VaultRandomAccessReader : AutoCloseable {
@@ -141,14 +142,20 @@ class VaultCipher(
                 val raw = cipher.doFinal(ct)
                 SecretKeySpec(raw, "AES")
             }.getOrNull()
-            if (decrypted != null) return decrypted
+            if (decrypted != null) {
+                if (prefs.contains(KEY_FALLBACK_DEK)) {
+                    prefs.edit().remove(KEY_FALLBACK_DEK).apply()
+                }
+                return decrypted
+            }
         }
 
-        // Per-install random fallback only when AndroidKeyStore is unavailable (e.g., restricted environments)
+        // Migrate any legacy fallback key into KeyStore-wrapped storage immediately
         val rawFallbackB64 = prefs.getString(KEY_FALLBACK_DEK, null)
         if (!rawFallbackB64.isNullOrBlank()) {
             val raw = runCatching { Base64.decode(rawFallbackB64, Base64.NO_WRAP) }.getOrNull()
             if (raw != null && raw.size == AES_KEY_SIZE_BYTES) {
+                storeDataKey(prefs, raw)
                 return SecretKeySpec(raw, "AES")
             }
         }
@@ -170,9 +177,7 @@ class VaultCipher(
         }.getOrDefault(false)
 
         if (!keystoreWrapped) {
-            prefs.edit()
-                .putString(KEY_FALLBACK_DEK, Base64.encodeToString(rawDek, Base64.NO_WRAP))
-                .commit()
+            throw IllegalStateException("تعذر تأمين مفتاح التشفير عبر Android KeyStore.")
         }
     }
 
@@ -219,7 +224,7 @@ class VaultCipher(
 
         val prefix = ByteBuffer.allocate(FIXED_PREFIX_BYTES).order(ByteOrder.BIG_ENDIAN).apply {
             put(MAGIC_BYTES)
-            put(FORMAT_VERSION)
+            put(FORMAT_VERSION_V2)
             put(category.ordinal.toByte())
             putLong(expectedPlaintextSize)
             put(payloadIv)
@@ -229,22 +234,48 @@ class VaultCipher(
         outputStream.write(prefix)
         outputStream.write(metaBlob)
 
-        val payloadCipher = Cipher.getInstance(CTR_TRANSFORM).apply {
-            init(Cipher.ENCRYPT_MODE, dek, IvParameterSpec(payloadIv))
+        val baseNonce = payloadIv.copyOfRange(0, GCM_IV_BYTES)
+        val chunkBuffer = ByteArray(CHUNK_PLAIN_BYTES)
+        var filled = 0
+        var chunkIndex = 0L
+        var totalProcessed = 0L
+        val gcmCipher = Cipher.getInstance(GCM_TRANSFORM)
+
+        fun flushChunk(length: Int, isFinal: Boolean) {
+            val nonce = incrementNonce12(baseNonce, chunkIndex)
+            val aad = buildChunkAad(FORMAT_VERSION_V2, category, chunkIndex, isFinal)
+            gcmCipher.init(Cipher.ENCRYPT_MODE, dek, GCMParameterSpec(GCM_TAG_BITS, nonce))
+            gcmCipher.updateAAD(aad)
+            val encrypted = gcmCipher.doFinal(chunkBuffer, 0, length)
+            outputStream.write(encrypted)
+            chunkIndex++
         }
 
-        val buffer = ByteArray(128 * 1024)
-        var totalProcessed = 0L
-        val cipherOut = CipherOutputStream(NoCloseOutputStream(outputStream), payloadCipher)
         while (true) {
-            val read = inputStream.read(buffer)
-            if (read == -1) break
-            cipherOut.write(buffer, 0, read)
+            val read = inputStream.read(chunkBuffer, filled, CHUNK_PLAIN_BYTES - filled)
+            if (read == -1) {
+                flushChunk(filled, isFinal = true)
+                break
+            }
+            filled += read
             totalProcessed += read
             onBytesRead(totalProcessed)
+            if (filled == CHUNK_PLAIN_BYTES) {
+                // Peek one byte to know if this full chunk is also the final chunk
+                val peek = inputStream.read()
+                if (peek == -1) {
+                    flushChunk(filled, isFinal = true)
+                    break
+                } else {
+                    flushChunk(filled, isFinal = false)
+                    chunkBuffer[0] = peek.toByte()
+                    filled = 1
+                    totalProcessed += 1L
+                    onBytesRead(totalProcessed)
+                }
+            }
         }
-        cipherOut.flush()
-        cipherOut.close()
+
         outputStream.flush()
         return totalProcessed
     }
@@ -255,6 +286,21 @@ class VaultCipher(
                 if (raf.length() >= FIXED_PREFIX_BYTES) {
                     raf.seek(6L)
                     raf.writeLong(actualSize)
+                }
+            }
+        }
+    }
+
+    fun patchPlaintextSizeInUri(uri: Uri, actualSize: Long) {
+        runCatching {
+            appContext.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                FileOutputStream(pfd.fileDescriptor).channel.use { channel ->
+                    if (channel.size() >= FIXED_PREFIX_BYTES) {
+                        val bb = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN).putLong(actualSize)
+                        bb.flip()
+                        channel.write(bb, 6L)
+                        channel.force(true)
+                    }
                 }
             }
         }
@@ -304,7 +350,7 @@ class VaultCipher(
         val bb = ByteBuffer.wrap(prefix).order(ByteOrder.BIG_ENDIAN)
         bb.position(4)
         val version = bb.get()
-        if (version != FORMAT_VERSION) return null
+        if (version != FORMAT_VERSION_V1 && version != FORMAT_VERSION_V2) return null
         val catOrdinal = bb.get().toInt() and 0xFF
         val category = VaultCategory.entries.getOrElse(catOrdinal) { VaultCategory.FILES }
         val storedSize = bb.long
@@ -324,18 +370,67 @@ class VaultCipher(
         }
         val metadata = json.decodeFromString<VaultHeaderMetadata>(metaPlain.toString(Charsets.UTF_8))
         val payloadStartOffset = FIXED_PREFIX_BYTES.toLong() + metaBlobLen.toLong()
-        val resolvedSize = when {
-            storedSize > 0L -> storedSize
-            totalContainerLength >= payloadStartOffset -> totalContainerLength - payloadStartOffset
-            else -> storedSize.coerceAtLeast(0L)
-        }
+        val resolvedSize = computePlaintextSizeFromContainer(
+            version = version,
+            storedSize = storedSize,
+            totalContainerLength = totalContainerLength,
+            payloadStartOffset = payloadStartOffset,
+        )
         return VaultEncryptedHeader(
             category = category,
             plaintextSize = resolvedSize,
             payloadIv = payloadIv,
             payloadStartOffset = payloadStartOffset,
             metadata = metadata,
+            formatVersion = version,
         )
+    }
+
+    fun resolvePlaintextLength(
+        totalContainerLength: Long,
+        header: VaultEncryptedHeader,
+    ): Long {
+        return computePlaintextSizeFromContainer(
+            version = header.formatVersion,
+            storedSize = header.plaintextSize,
+            totalContainerLength = totalContainerLength,
+            payloadStartOffset = header.payloadStartOffset,
+        )
+    }
+
+    private fun computePlaintextSizeFromContainer(
+        version: Byte,
+        storedSize: Long,
+        totalContainerLength: Long,
+        payloadStartOffset: Long,
+    ): Long {
+        if (totalContainerLength < payloadStartOffset) {
+            return storedSize.coerceAtLeast(0L)
+        }
+        val encodedPayload = (totalContainerLength - payloadStartOffset).coerceAtLeast(0L)
+        if (version == FORMAT_VERSION_V1) {
+            return if (storedSize > 0L) minOf(storedSize, encodedPayload) else encodedPayload
+        }
+        val maxPossibleFromContainer = deriveV2PlaintextSizeFromEncoded(encodedPayload)
+        return if (storedSize >= 0L) {
+            minOf(storedSize, maxPossibleFromContainer)
+        } else {
+            maxPossibleFromContainer
+        }
+    }
+
+    private fun deriveV2PlaintextSizeFromEncoded(encodedLen: Long): Long {
+        if (encodedLen <= GCM_TAG_BYTES.toLong()) return 0L
+        val fullEncChunkSize = (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES).toLong()
+        val fullChunks = encodedLen / fullEncChunkSize
+        val remainder = encodedLen % fullEncChunkSize
+        return when {
+            remainder >= GCM_TAG_BYTES.toLong() -> {
+                fullChunks * CHUNK_PLAIN_BYTES.toLong() + (remainder - GCM_TAG_BYTES.toLong())
+            }
+            fullChunks > 0L -> fullChunks * CHUNK_PLAIN_BYTES.toLong()
+            else -> 0L
+        }
     }
 
     fun openDecryptedInputStream(file: File): InputStream {
@@ -349,11 +444,7 @@ class VaultCipher(
         }
         val header = readHeaderFromStream(raw, file.length())
             ?: throw IllegalStateException("فشل قراءة ترويسة الملف المشفر.")
-        val dek = getOrCreateDataKey()
-        val cipher = Cipher.getInstance(CTR_TRANSFORM).apply {
-            init(Cipher.DECRYPT_MODE, dek, IvParameterSpec(header.payloadIv))
-        }
-        return CipherInputStream(raw, cipher)
+        return wrapDecryptedStream(raw, header)
     }
 
     fun openDecryptedInputStream(uri: Uri): InputStream {
@@ -369,11 +460,19 @@ class VaultCipher(
         }
         val header = readHeaderFromStream(buffered, -1L)
             ?: throw IllegalStateException("فشل فك ترويسة الملف المشفر.")
+        return wrapDecryptedStream(buffered, header)
+    }
+
+    private fun wrapDecryptedStream(payloadStream: InputStream, header: VaultEncryptedHeader): InputStream {
         val dek = getOrCreateDataKey()
-        val cipher = Cipher.getInstance(CTR_TRANSFORM).apply {
-            init(Cipher.DECRYPT_MODE, dek, IvParameterSpec(header.payloadIv))
+        return if (header.formatVersion == FORMAT_VERSION_V1) {
+            val cipher = Cipher.getInstance(CTR_TRANSFORM).apply {
+                init(Cipher.DECRYPT_MODE, dek, IvParameterSpec(header.payloadIv))
+            }
+            CipherInputStream(payloadStream, cipher)
+        } else {
+            ChunkedGcmInputStream(payloadStream, dek, header)
         }
-        return CipherInputStream(buffered, cipher)
     }
 
     fun decryptRange(
@@ -385,6 +484,20 @@ class VaultCipher(
         length: Int,
     ): Int {
         if (length <= 0) return 0
+        if (header.formatVersion == FORMAT_VERSION_V1) {
+            return decryptRangeLegacyV1(reader, header, plaintextOffset, dest, destOffset, length)
+        }
+        return decryptRangeGcmV2(reader, header, plaintextOffset, dest, destOffset, length)
+    }
+
+    private fun decryptRangeLegacyV1(
+        reader: VaultRandomAccessReader,
+        header: VaultEncryptedHeader,
+        plaintextOffset: Long,
+        dest: ByteArray,
+        destOffset: Int,
+        length: Int,
+    ): Int {
         val payloadAvailable = (reader.totalLength - header.payloadStartOffset).coerceAtLeast(0L)
         val effectivePayloadLength = if (header.plaintextSize > 0L) {
             minOf(header.plaintextSize, payloadAvailable)
@@ -427,6 +540,145 @@ class VaultCipher(
         return validPlainLen
     }
 
+    private fun decryptRangeGcmV2(
+        reader: VaultRandomAccessReader,
+        header: VaultEncryptedHeader,
+        plaintextOffset: Long,
+        dest: ByteArray,
+        destOffset: Int,
+        length: Int,
+    ): Int {
+        val effectivePlainLen = resolvePlaintextLength(reader.totalLength, header)
+        if (plaintextOffset < 0L || plaintextOffset >= effectivePlainLen) return -1
+
+        val totalToCopy = minOf(length.toLong(), effectivePlainLen - plaintextOffset).toInt()
+        if (totalToCopy <= 0) return -1
+
+        val encChunkStride = (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES).toLong()
+        val lastChunkIndex = if (effectivePlainLen == 0L) 0L else (effectivePlainLen - 1L) / CHUNK_PLAIN_BYTES.toLong()
+        val dek = getOrCreateDataKey()
+        val baseNonce = header.payloadIv.copyOfRange(0, GCM_IV_BYTES)
+        val cipher = Cipher.getInstance(GCM_TRANSFORM)
+
+        var copied = 0
+        var currPlainOffset = plaintextOffset
+        while (copied < totalToCopy) {
+            val chunkIndex = currPlainOffset / CHUNK_PLAIN_BYTES.toLong()
+            val intraChunkOffset = (currPlainOffset % CHUNK_PLAIN_BYTES.toLong()).toInt()
+            val isFinal = chunkIndex == lastChunkIndex
+            val encChunkStart = header.payloadStartOffset + chunkIndex * encChunkStride
+            val encExpectedLen = if (!isFinal) {
+                (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES)
+            } else {
+                (reader.totalLength - encChunkStart)
+                    .coerceIn(0L, (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES).toLong())
+                    .toInt()
+            }
+            if (encExpectedLen < GCM_TAG_BYTES) return if (copied > 0) copied else -1
+
+            val encBuf = ByteArray(encExpectedLen)
+            var encRead = 0
+            while (encRead < encExpectedLen) {
+                val r = reader.readAt(encChunkStart + encRead, encBuf, encRead, encExpectedLen - encRead)
+                if (r <= 0) break
+                encRead += r
+            }
+            if (encRead != encExpectedLen) {
+                throw IOException("Corrupt or truncated encrypted vault chunk at index $chunkIndex.")
+            }
+
+            val nonce = incrementNonce12(baseNonce, chunkIndex)
+            val aad = buildChunkAad(FORMAT_VERSION_V2, header.category, chunkIndex, isFinal)
+            cipher.init(Cipher.DECRYPT_MODE, dek, GCMParameterSpec(GCM_TAG_BITS, nonce))
+            cipher.updateAAD(aad)
+            val plainChunk = cipher.doFinal(encBuf, 0, encRead)
+            val availInChunk = plainChunk.size - intraChunkOffset
+            if (availInChunk <= 0) break
+            val copyLen = minOf(availInChunk, totalToCopy - copied)
+            System.arraycopy(plainChunk, intraChunkOffset, dest, destOffset + copied, copyLen)
+            copied += copyLen
+            currPlainOffset += copyLen
+        }
+        return if (copied > 0) copied else -1
+    }
+
+    private inner class ChunkedGcmInputStream(
+        private val source: InputStream,
+        private val dek: SecretKey,
+        private val header: VaultEncryptedHeader,
+    ) : InputStream() {
+        private val encChunkMax = CHUNK_PLAIN_BYTES + GCM_TAG_BYTES
+        private val baseNonce = header.payloadIv.copyOfRange(0, GCM_IV_BYTES)
+        private val cipher = Cipher.getInstance(GCM_TRANSFORM)
+        private val encBuf = ByteArray(encChunkMax)
+        private var currentPlain: ByteArray = ByteArray(0)
+        private var plainPos = 0
+        private var plainLen = 0
+        private var chunkIndex = 0L
+        private var eofReached = false
+        private var lookaheadByte: Int = source.read()
+
+        override fun read(): Int {
+            val single = ByteArray(1)
+            val r = read(single, 0, 1)
+            return if (r <= 0) -1 else (single[0].toInt() and 0xFF)
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len <= 0) return 0
+            if (plainPos >= plainLen && !decodeNextChunk()) {
+                return -1
+            }
+            val available = plainLen - plainPos
+            val toCopy = minOf(len, available)
+            System.arraycopy(currentPlain, plainPos, b, off, toCopy)
+            plainPos += toCopy
+            return toCopy
+        }
+
+        private fun decodeNextChunk(): Boolean {
+            if (eofReached) return false
+            if (lookaheadByte == -1) {
+                if (chunkIndex == 0L) {
+                    throw IOException("Empty encrypted payload in v2 vault stream.")
+                }
+                eofReached = true
+                return false
+            }
+
+            encBuf[0] = lookaheadByte.toByte()
+            var encFilled = 1
+            while (encFilled < encChunkMax) {
+                val r = source.read(encBuf, encFilled, encChunkMax - encFilled)
+                if (r == -1) break
+                encFilled += r
+            }
+
+            lookaheadByte = source.read()
+            val isFinal = lookaheadByte == -1
+            if (encFilled < GCM_TAG_BYTES) {
+                throw IOException("Truncated encrypted vault chunk at index $chunkIndex.")
+            }
+
+            val nonce = incrementNonce12(baseNonce, chunkIndex)
+            val aad = buildChunkAad(FORMAT_VERSION_V2, header.category, chunkIndex, isFinal)
+            cipher.init(Cipher.DECRYPT_MODE, dek, GCMParameterSpec(GCM_TAG_BITS, nonce))
+            cipher.updateAAD(aad)
+            currentPlain = cipher.doFinal(encBuf, 0, encFilled)
+            plainPos = 0
+            plainLen = currentPlain.size
+            chunkIndex++
+            if (isFinal) {
+                eofReached = true
+            }
+            return plainLen > 0
+        }
+
+        override fun close() {
+            source.close()
+        }
+    }
+
     private fun readExact(stream: InputStream, dest: ByteArray): Boolean {
         var offset = 0
         while (offset < dest.size) {
@@ -435,16 +687,6 @@ class VaultCipher(
             offset += read
         }
         return true
-    }
-
-    private class NoCloseOutputStream(private val delegate: OutputStream) : OutputStream() {
-        override fun write(b: Int) = delegate.write(b)
-        override fun write(b: ByteArray) = delegate.write(b)
-        override fun write(b: ByteArray, off: Int, len: Int) = delegate.write(b, off, len)
-        override fun flush() = delegate.flush()
-        override fun close() {
-            // Preserve caller control over underlying stream closing
-        }
     }
 
     companion object {
@@ -458,12 +700,46 @@ class VaultCipher(
         private const val GCM_TRANSFORM = "AES/GCM/NoPadding"
         private const val CTR_TRANSFORM = "AES/CTR/NoPadding"
         private const val GCM_TAG_BITS = 128
+        private const val GCM_TAG_BYTES = 16
         private const val GCM_IV_BYTES = 12
+        private const val CHUNK_PLAIN_BYTES = 64 * 1024
         private const val AES_KEY_SIZE_BYTES = 32
         private const val AES_BLOCK_SIZE = 16
         private const val FIXED_PREFIX_BYTES = 32
-        private const val FORMAT_VERSION: Byte = 1
+        private const val FORMAT_VERSION_V1: Byte = 1
+        private const val FORMAT_VERSION_V2: Byte = 2
         private val MAGIC_BYTES = byteArrayOf(0x42, 0x48, 0x4C, 0x4B) // "BHLK"
+
+        internal fun buildChunkAad(
+            version: Byte,
+            category: VaultCategory,
+            chunkIndex: Long,
+            isFinal: Boolean,
+        ): ByteArray {
+            return ByteBuffer.allocate(15).order(ByteOrder.BIG_ENDIAN).apply {
+                put(MAGIC_BYTES)
+                put(version)
+                put(category.ordinal.toByte())
+                putLong(chunkIndex)
+                put(if (isFinal) 1.toByte() else 0.toByte())
+            }.array()
+        }
+
+        internal fun incrementNonce12(baseNonce: ByteArray, chunkIndex: Long): ByteArray {
+            require(baseNonce.size == GCM_IV_BYTES)
+            val result = baseNonce.copyOf()
+            if (chunkIndex == 0L) return result
+            var carry = chunkIndex
+            for (i in GCM_IV_BYTES - 1 downTo 0) {
+                if (carry == 0L) break
+                val byteVal = result[i].toInt() and 0xFF
+                val add = carry and 0xFFL
+                val sum = byteVal.toLong() + add
+                result[i] = (sum and 0xFFL).toByte()
+                carry = (carry ushr 8) + (sum ushr 8)
+            }
+            return result
+        }
 
         fun incrementCounterIv(baseIv: ByteArray, blockOffset: Long): ByteArray {
             require(baseIv.size == AES_BLOCK_SIZE)

@@ -1,7 +1,5 @@
 package com.example.vault.browser
 
-import android.annotation.SuppressLint
-import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import com.example.engine.extractor.MetaVideoPowerExtractor
@@ -17,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
 enum class InterceptedMediaKind {
@@ -106,38 +105,26 @@ class VaultWebViewMonitor {
     val trackedVideos: StateFlow<List<VideoElementTelemetry>> = _trackedVideos.asStateFlow()
 
     private val interceptedByTab = ConcurrentHashMap<String, CopyOnWriteArrayList<InterceptedMediaRequest>>()
+    private val activeTabIdRef = AtomicReference<String?>(null)
 
-    @SuppressLint("JavascriptInterface")
-    fun attachTo(webView: WebView) {
-        runCatching {
-            webView.removeJavascriptInterface(JS_BRIDGE_NAME)
-        }
-        runCatching {
-            webView.addJavascriptInterface(this, JS_BRIDGE_NAME)
-        }
-    }
-
-    fun detachFrom(webView: WebView) {
-        runCatching {
-            webView.removeJavascriptInterface(JS_BRIDGE_NAME)
-        }
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    fun injectMonitor(webView: WebView?) {
-        // Privacy & platform-compliance policy: never auto-inject background scripts on page load.
+    fun setActiveTab(tabId: String?) {
+        activeTabIdRef.set(tabId)
     }
 
     fun clearTab(tabId: String) {
         interceptedByTab.remove(tabId)
-        _activeVideoTelemetry.value = null
-        _trackedVideos.value = emptyList()
+        if (activeTabIdRef.get() == tabId || activeTabIdRef.get() == null) {
+            _activeVideoTelemetry.value = null
+            _trackedVideos.value = emptyList()
+        }
     }
 
     fun resetForNavigation(tabId: String) {
         interceptedByTab.remove(tabId)
-        _activeVideoTelemetry.value = null
-        _trackedVideos.value = emptyList()
+        if (activeTabIdRef.get() == tabId || activeTabIdRef.get() == null) {
+            _activeVideoTelemetry.value = null
+            _trackedVideos.value = emptyList()
+        }
         android.util.Log.d(VaultWebViewInspector.TAG, "Cleared stale intercepted & video telemetry for tab=$tabId")
     }
 
@@ -189,22 +176,16 @@ class VaultWebViewMonitor {
         return interceptedByTab[tabId]?.toList().orEmpty()
     }
 
-    @JavascriptInterface
-    fun onVideoTelemetry(payloadJson: String) {
-        val parsed = parseTelemetryPayload(payloadJson) ?: return
-        _trackedVideos.value = parsed.allVideos
-        _activeVideoTelemetry.value = parsed.activeVideo
-    }
-
     suspend fun captureFreshSnapshot(
         webView: WebView?,
         fallbackPageUrl: String,
+        allowStaleFallback: Boolean = false,
     ): VaultWebSnapshot {
         if (webView == null) {
             return VaultWebSnapshot(
                 pageUrl = fallbackPageUrl,
-                activeVideo = _activeVideoTelemetry.value,
-                allVideos = _trackedVideos.value,
+                activeVideo = if (allowStaleFallback) _activeVideoTelemetry.value else null,
+                allVideos = if (allowStaleFallback) _trackedVideos.value else emptyList(),
             )
         }
 
@@ -229,8 +210,8 @@ class VaultWebViewMonitor {
 
         return liveSnapshot ?: VaultWebSnapshot(
             pageUrl = fallbackPageUrl,
-            activeVideo = _activeVideoTelemetry.value,
-            allVideos = _trackedVideos.value,
+            activeVideo = if (allowStaleFallback) _activeVideoTelemetry.value else null,
+            allVideos = if (allowStaleFallback) _trackedVideos.value else emptyList(),
         )
     }
 
@@ -322,7 +303,6 @@ class VaultWebViewMonitor {
     }.getOrNull()
 
     companion object {
-        const val JS_BRIDGE_NAME = "BlackholeVaultMonitor"
         private const val MAX_INTERCEPTED_PER_TAB = 64
         private const val SNAPSHOT_TIMEOUT_MS = 750L
 

@@ -260,7 +260,18 @@ class SafVaultRepository(
     }
 
     private fun getActiveStorageModeBlocking(): VaultStorageMode {
-        return VaultStorageMode.INTERNAL
+        val raw = getPrefs().getString(KEY_STORAGE_MODE, VaultStorageMode.INTERNAL.name)
+        val stored = runCatching { VaultStorageMode.valueOf(raw ?: VaultStorageMode.INTERNAL.name) }
+            .getOrDefault(VaultStorageMode.INTERNAL)
+        return when (stored) {
+            VaultStorageMode.SAF_EXTERNAL -> {
+                if (getSafTreeUriBlocking() != null) VaultStorageMode.SAF_EXTERNAL else VaultStorageMode.INTERNAL
+            }
+            VaultStorageMode.PHONE_DOWNLOADS -> {
+                if (hasAllFilesAccess()) VaultStorageMode.PHONE_DOWNLOADS else VaultStorageMode.INTERNAL
+            }
+            VaultStorageMode.INTERNAL -> VaultStorageMode.INTERNAL
+        }
     }
 
     suspend fun getActiveStorageMode(): VaultStorageMode = withContext(Dispatchers.IO) {
@@ -514,7 +525,8 @@ class SafVaultRepository(
                         runCatching { inputStream.close() }
                         throw IllegalStateException("تعذر فتح المجلد الخارجي للكتابة.")
                     }
-                commitAction = { _ ->
+                commitAction = { actualPlainBytes ->
+                    cipher.patchPlaintextSizeInUri(stagingDoc.uri, actualPlainBytes)
                     val renamed = runCatching { stagingDoc.renameTo(encryptedFileName) }.getOrDefault(false)
                     if (!renamed) {
                         val committedDoc = tree.createFile("application/octet-stream", encryptedFileName)
@@ -525,6 +537,7 @@ class SafVaultRepository(
                                 dst.flush()
                             }
                         }
+                        cipher.patchPlaintextSizeInUri(committedDoc.uri, actualPlainBytes)
                         runCatching { stagingDoc.delete() }
                     }
                 }
@@ -580,7 +593,7 @@ class SafVaultRepository(
                         outputStream = bufferedOut,
                         metadata = headerMeta,
                         category = resolvedCategory,
-                        expectedPlaintextSize = meta.originalSizeBytes,
+                        expectedPlaintextSize = meta.originalSizeBytes.takeIf { it > 0L } ?: -1L,
                         onBytesRead = { processed ->
                             if (processed - lastEmittedBytes >= 256 * 1024 || processed >= totalBytes) {
                                 lastEmittedBytes = processed
@@ -728,7 +741,10 @@ class SafVaultRepository(
         if (restoredPath != null) {
             MediaScannerConnection.scanFile(appContext, arrayOf(restoredPath), arrayOf(entry.mimeType), null)
         }
-        deleteEntry(entry)
+        val deletedFromVault = deleteEntry(entry)
+        if (!deletedFromVault) {
+            android.util.Log.w("SafVaultRepository", "Restored ${entry.displayTitle}, but failed to remove vault copy.")
+        }
         true
     }
 
@@ -901,6 +917,8 @@ class SafVaultRepository(
                     dao.deleteVideoById(entity.id)
                 }
             }
+        }.onFailure { err ->
+            android.util.Log.w("SafVaultRepository", "Failed to clean linked download metadata", err)
         }
         return discoveredGalleryUris
     }

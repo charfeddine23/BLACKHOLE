@@ -45,12 +45,12 @@ object SafeWebViewConfig {
 
     fun configure(
         webView: WebView,
-        @Suppress("UNUSED_PARAMETER") isEphemeralSession: Boolean = true,
+        isEphemeralSession: Boolean = true,
     ) {
         val cookieManager = runCatching { CookieManager.getInstance() }.getOrNull()
         runCatching {
             // Allow cookies inside the isolated WebView sandbox so video CDNs & HTML5 players stream properly;
-            // EphemeralSessionManager still wipes cookies/storage on exit, and cookies are NEVER forwarded externally.
+            // EphemeralSessionManager wipes cookies/storage on exit when ephemeral mode is enabled.
             cookieManager?.setAcceptCookie(true)
             cookieManager?.setAcceptThirdPartyCookies(webView, true)
         }
@@ -62,12 +62,12 @@ object SafeWebViewConfig {
         webView.settings.apply {
             javaScriptEnabled = true
             javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
+            setSupportMultipleWindows(true)
             domStorageEnabled = true
-            databaseEnabled = true
+            databaseEnabled = !isEphemeralSession
             @Suppress("DEPRECATION")
             saveFormData = false
-            cacheMode = WebSettings.LOAD_DEFAULT
+            cacheMode = if (isEphemeralSession) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(true)

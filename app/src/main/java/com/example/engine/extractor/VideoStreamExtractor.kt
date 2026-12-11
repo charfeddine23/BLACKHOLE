@@ -1050,7 +1050,11 @@ class VideoStreamExtractor(
                     authChallenge = false,
                 )
             }
-            html = response.body?.string().orEmpty()
+            html = response.body?.source()?.let { source ->
+                source.request(MAX_HTML_BYTES)
+                val snapshot = source.buffer.clone()
+                snapshot.readUtf8(minOf(snapshot.size, MAX_HTML_BYTES))
+            }.orEmpty()
         }
 
         if (html.isBlank()) return HtmlProbeOutcome(emptyList(), authChallenge)
@@ -1089,10 +1093,11 @@ class VideoStreamExtractor(
             .findAll(unescapedHtml)
             .forEach { m -> audioPool.add(m.groupValues[1]) }
 
-        Regex("""<BaseURL[^>]*>\s*(https?://[^<\s]+)\s*</BaseURL>""", RegexOption.IGNORE_CASE)
+        Regex("""<BaseURL[^>]*>\s*([^<\s]+)\s*</BaseURL>""", RegexOption.IGNORE_CASE)
             .findAll(unescapedHtml)
             .forEach { m ->
-                addCandidateIfMedia(m.groupValues[1], pageTitle, platform, streamHeaders, candidates, audioPool)
+                val resolved = resolveRelativeUrl(finalPageUrl, m.groupValues[1])
+                addCandidateIfMedia(resolved, pageTitle, platform, streamHeaders, candidates, audioPool)
             }
 
         val jsonStreamPatterns = listOf(
@@ -1279,15 +1284,16 @@ class VideoStreamExtractor(
     }
 
     companion object {
-        fun defaultOkHttpClient(cookieJar: CookieJar = CookieJar.NO_COOKIES): OkHttpClient {
+        private const val MAX_HTML_BYTES = 1_048_576L
+
+        private val sharedBaseClient: OkHttpClient by lazy {
             val dispatcher = Dispatcher().apply {
                 maxRequests = 64
                 maxRequestsPerHost = 24
             }
-            return OkHttpClient.Builder()
+            OkHttpClient.Builder()
                 .dispatcher(dispatcher)
                 .connectionPool(ConnectionPool(24, 5, TimeUnit.MINUTES))
-                .cookieJar(cookieJar)
                 .followRedirects(true)
                 .followSslRedirects(true)
                 .retryOnConnectionFailure(true)
@@ -1295,6 +1301,16 @@ class VideoStreamExtractor(
                 .readTimeout(45, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
                 .build()
+        }
+
+        fun defaultOkHttpClient(cookieJar: CookieJar = CookieJar.NO_COOKIES): OkHttpClient {
+            return if (cookieJar === CookieJar.NO_COOKIES) {
+                sharedBaseClient
+            } else {
+                sharedBaseClient.newBuilder()
+                    .cookieJar(cookieJar)
+                    .build()
+            }
         }
 
         fun createWithVault(cookieVault: CookieVaultManager): OkHttpClient {

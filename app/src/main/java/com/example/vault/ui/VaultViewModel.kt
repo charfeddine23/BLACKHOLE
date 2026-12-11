@@ -29,6 +29,7 @@ import com.example.vault.browser.VaultWebSnapshot
 import com.example.vault.data.VaultTempShareHelper
 import com.example.vault.data.VaultTransferStage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,7 +137,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private var awaitingExternalSystemFlow: Boolean = false
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            VaultTempShareHelper.clearTempShareCache(getApplication())
             refreshStorageAndPermissionState()
         }
     }
@@ -224,51 +226,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePrivateBrowser() {
         _uiState.update { it.copy(isPrivateBrowserOpen = false) }
-    }
-
-    fun downloadPageVideoToVault(
-        pageUrl: String,
-        pageTitle: String? = null,
-        domVideoUrls: List<String> = emptyList(),
-        sniffedVideoUrls: List<String> = emptyList(),
-        sniffedAudioUrls: List<String> = emptyList(),
-        snapshot: VaultWebSnapshot? = null,
-        interceptedMedia: List<InterceptedMediaRequest> = emptyList(),
-    ) {
-        if (_uiState.value.isLocked || browserDownloadJob?.isActive == true) return
-        browserDownloadCancelled.set(false)
-        browserDownloadJob = viewModelScope.launch {
-            try {
-                val ok = browserDownloadEngine.downloadPageVideoToVault(
-                    pageUrl = pageUrl,
-                    pageTitle = pageTitle,
-                    domVideoUrls = domVideoUrls,
-                    sniffedVideoUrls = sniffedVideoUrls,
-                    sniffedAudioUrls = sniffedAudioUrls,
-                    snapshot = snapshot,
-                    interceptedMedia = interceptedMedia,
-                    isCancelled = { browserDownloadCancelled.get() },
-                    onState = { dlState ->
-                        _uiState.update { it.copy(browserDownloadState = dlState) }
-                    },
-                )
-                if (ok) {
-                    refreshEntries()
-                    delay(4_000L)
-                    if (_uiState.value.browserDownloadState.phase == VaultBrowserDownloadPhase.COMPLETED) {
-                        _uiState.update { it.copy(browserDownloadState = VaultBrowserDownloadState()) }
-                    }
-                }
-            } catch (_: CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        browserDownloadState = VaultBrowserDownloadState(
-                            phase = VaultBrowserDownloadPhase.IDLE,
-                        ),
-                    )
-                }
-            }
-        }
     }
 
     fun downloadSelectedCandidate(candidate: ResolvedMediaCandidate) {
@@ -428,7 +385,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     pageUrl = meta.pageUrl,
                     pageTitle = meta.title,
                     sessionReferer = sanitizedOrigin,
-                    sessionCookies = null,
                     isCancelled = { browserDownloadCancelled.get() },
                     onState = { dlState ->
                         _uiState.update { it.copy(browserDownloadState = dlState) }
@@ -1204,6 +1160,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         browserInspectJob?.cancel()
         browserDownloadCancelled.set(true)
         browserDownloadJob?.cancel()
+        requestRateLimiter.close()
         VaultTempShareHelper.clearTempShareCache(getApplication())
     }
 }

@@ -5,15 +5,29 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="sharedpref" path="blackhole_vault_keystore_prefs.xml" />
+        <exclude domain="sharedpref" path="blackhole_vault_saf_prefs.xml" />
+        <exclude domain="sharedpref" path="blackhole_secure_vault.xml" />
+        <exclude domain="sharedpref" path="blackhole_app_settings.xml" />
+        <exclude domain="sharedpref" path="blackhole_browser_prefs.xml" />
+        <exclude domain="file" path="blackhole_eternal_vault.enc" />
+        <exclude domain="file" path="blackhole_cookies_vault.json" />
+        <exclude domain="file" path="blackhole_vault" />
+        <exclude domain="file" path="blackhole_videos" />
+        <exclude domain="file" path="blackhole_thumbs" />
+        <exclude domain="database" path="blackhole_vault.db" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="sharedpref" path="blackhole_vault_keystore_prefs.xml" />
+        <exclude domain="sharedpref" path="blackhole_vault_saf_prefs.xml" />
+        <exclude domain="sharedpref" path="blackhole_secure_vault.xml" />
+        <exclude domain="sharedpref" path="blackhole_app_settings.xml" />
+        <exclude domain="sharedpref" path="blackhole_browser_prefs.xml" />
+        <exclude domain="file" path="blackhole_eternal_vault.enc" />
+        <exclude domain="file" path="blackhole_cookies_vault.json" />
+        <exclude domain="file" path="blackhole_vault" />
+        <exclude domain="file" path="blackhole_videos" />
+        <exclude domain="file" path="blackhole_thumbs" />
+        <exclude domain="database" path="blackhole_vault.db" />
     </device-transfer>
-    -->
 </data-extraction-rules>

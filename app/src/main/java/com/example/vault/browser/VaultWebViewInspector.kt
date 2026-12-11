@@ -55,14 +55,6 @@ class VaultWebViewInspector(
     val activeVideoTelemetry: StateFlow<VideoElementTelemetry?> = monitor.activeVideoTelemetry
     val trackedVideos: StateFlow<List<VideoElementTelemetry>> = monitor.trackedVideos
 
-    fun attachTo(webView: WebView) {
-        monitor.attachTo(webView)
-    }
-
-    fun detachFrom(webView: WebView) {
-        monitor.detachFrom(webView)
-    }
-
     fun resetOnNavigation(tabId: String, nextUrl: String?) {
         monitor.resetForNavigation(tabId)
         val cleanNext = UrlSanitizer.sanitizePublicUrl(nextUrl.orEmpty()).sanitizedUrl
@@ -73,9 +65,11 @@ class VaultWebViewInspector(
         webView: WebView?,
         currentPageUrl: String,
     ): VaultCaptureSnapshot {
-        monitor.clearActiveTelemetry()
-
-        val live = monitor.captureFreshSnapshot(webView, currentPageUrl)
+        val live = monitor.captureFreshSnapshot(
+            webView = webView,
+            fallbackPageUrl = currentPageUrl,
+            allowStaleFallback = false,
+        )
         val rawPageUrl = live.pageUrl.ifBlank { currentPageUrl }.trim()
         val sanitized = UrlSanitizer.sanitizePublicUrl(rawPageUrl)
         val safePageUrl = if (sanitized.isValidPublicHttpUrl) sanitized.sanitizedUrl else rawPageUrl

@@ -3,9 +3,9 @@ package com.example.data.local
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.example.engine.extractor.VideoStreamExtractor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
@@ -23,11 +24,10 @@ import java.util.regex.Pattern
  */
 object SiteLogoFetcher {
 
-    private val fetchMutex = Mutex()
-    private val inFlight = mutableMapOf<String, String?>()
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<String?>>()
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        VideoStreamExtractor.defaultOkHttpClient().newBuilder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
             .followRedirects(true)
@@ -96,20 +96,22 @@ object SiteLogoFetcher {
         if (existing != null) return existing.absolutePath
         val key = cacheKeyForUrl(siteUrl) ?: return null
 
-        val alreadyResolved = fetchMutex.withLock {
-            if (inFlight.containsKey(key)) inFlight[key] else null
-        }
-        if (alreadyResolved != null && File(alreadyResolved).exists()) {
-            return alreadyResolved
+        val newDeferred = CompletableDeferred<String?>()
+        val activeDeferred = inFlight.putIfAbsent(key, newDeferred)
+        if (activeDeferred != null) {
+            return activeDeferred.await()
         }
 
-        val result = fetchAndCacheLogo(context, siteUrl)
-        fetchMutex.withLock {
-            if (result != null) {
-                inFlight[key] = result
-            }
+        return try {
+            val result = fetchAndCacheLogo(context, siteUrl)
+            newDeferred.complete(result)
+            result
+        } catch (t: Throwable) {
+            newDeferred.completeExceptionally(t)
+            throw t
+        } finally {
+            inFlight.remove(key, newDeferred)
         }
-        return result
     }
 
     internal fun collectCandidateIconUrls(pageUrl: String): List<String> {

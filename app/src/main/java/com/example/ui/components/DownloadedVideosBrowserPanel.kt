@@ -126,6 +126,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,6 +200,7 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 private const val HOME_TAB_URL = "about:blackhole-home"
@@ -365,7 +367,6 @@ fun collectLiveWebViewMediaCandidates(
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun DownloadedVideosBrowserPanel(
     syncedDomains: List<String>,
@@ -387,7 +388,9 @@ fun DownloadedVideosBrowserPanel(
     onBeforeExternalFlow: () -> Unit = {},
     onDirectDownloadIntercepted: ((url: String, mimeType: String?) -> Boolean)? = null,
     webViewMonitor: VaultWebViewMonitor = remember { VaultWebViewMonitor() },
-    ephemeralSessionManager: EphemeralSessionManager = remember { EphemeralSessionManager(initialEphemeralMode = true) },
+    ephemeralSessionManager: EphemeralSessionManager = remember {
+        EphemeralSessionManager(initialEphemeralMode = !isPermanentCookieLock)
+    },
     rateLimiterStatus: RateLimiterUiStatus = RateLimiterUiStatus(),
     onPullCurrentPageWithMedia: ((
         pageUrl: String,
@@ -417,8 +420,11 @@ fun DownloadedVideosBrowserPanel(
     val pinnedSites by browserPrefs.pinnedSites.collectAsStateWithLifecycle()
     val isVpnActive by CloudflareDnsVpnService.isVpnActive.collectAsStateWithLifecycle()
     val isEphemeralSession by ephemeralSessionManager.isEphemeralMode.collectAsStateWithLifecycle()
+    val latestPermanentCookieLock by rememberUpdatedState(isPermanentCookieLock)
+    val latestOnAutoSyncCookies by rememberUpdatedState(onAutoSyncCookies)
 
-    val tabs = remember { mutableStateListOf(BrowserTabState(isIncognito = true)) }
+    val tabs = remember { mutableStateListOf(BrowserTabState(isIncognito = !isPermanentCookieLock)) }
+    val tabUrlsById = remember { ConcurrentHashMap<String, String>() }
     var activeTabIndex by remember { mutableIntStateOf(0) }
     val activeTab = tabs.getOrElse(activeTabIndex) { tabs.first() }
 
@@ -531,7 +537,16 @@ fun DownloadedVideosBrowserPanel(
         }
     }
 
+    LaunchedEffect(isPermanentCookieLock) {
+        ephemeralSessionManager.setEphemeralMode(!isPermanentCookieLock, activeWebView)
+        if (isPermanentCookieLock) {
+            onRestoreCookiesToBrowser()
+        }
+    }
+
     LaunchedEffect(activeTab.id, activeTab.url, activeWebView) {
+        webViewMonitor.setActiveTab(activeTab.id)
+        tabUrlsById[activeTab.id] = activeTab.url
         onBindWebViewRef(if (activeTab.isHome) null else activeWebView)
         if (!isUrlFocused) {
             addressText = if (activeTab.isHome) "" else activeTab.url
@@ -550,15 +565,22 @@ fun DownloadedVideosBrowserPanel(
             customFullscreenView = null
             customViewCallback = null
             onBindWebViewRef(null)
+            if (latestPermanentCookieLock) {
+                tabUrlsById.values.lastOrNull { it.startsWith("http", ignoreCase = true) }?.let { url ->
+                    latestOnAutoSyncCookies(url)
+                }
+            }
             webViews.forEach { (id, wv) ->
                 runCatching {
-                    webViewMonitor.detachFrom(wv)
                     webViewMonitor.clearTab(id)
                     ephemeralSessionManager.disposeWebView(wv)
                 }
             }
-            ephemeralSessionManager.clearSessionData(null)
+            if (!latestPermanentCookieLock) {
+                ephemeralSessionManager.clearSessionData(null)
+            }
             webViews.clear()
+            tabUrlsById.clear()
             tabThumbnails.clear()
             tabFavicons.clear()
         }
@@ -617,7 +639,9 @@ fun DownloadedVideosBrowserPanel(
     fun updateTabById(tabId: String, transform: (BrowserTabState) -> BrowserTabState) {
         val idx = tabs.indexOfFirst { it.id == tabId }
         if (idx >= 0) {
-            tabs[idx] = transform(tabs[idx])
+            val updated = transform(tabs[idx])
+            tabs[idx] = updated
+            tabUrlsById[tabId] = updated.url
         }
     }
 
@@ -806,6 +830,7 @@ fun DownloadedVideosBrowserPanel(
     fun closeTab(index: Int) {
         if (index !in tabs.indices) return
         val removed = tabs[index]
+        tabUrlsById.remove(removed.id)
         sniffedVideoUrlsByTab.remove(removed.id)
         sniffedAudioUrlsByTab.remove(removed.id)
         tabThumbnails.remove(removed.id)
@@ -813,12 +838,12 @@ fun DownloadedVideosBrowserPanel(
         webViewMonitor.clearTab(removed.id)
         webViews.remove(removed.id)?.let { wv ->
             runCatching {
-                webViewMonitor.detachFrom(wv)
                 ephemeralSessionManager.disposeWebView(wv)
             }
         }
         if (tabs.size == 1) {
-            tabs[0] = BrowserTabState(isIncognito = true)
+            tabs[0] = BrowserTabState(isIncognito = !latestPermanentCookieLock)
+            tabUrlsById[tabs[0].id] = tabs[0].url
             activeTabIndex = 0
             addressText = ""
             zoomPercent = 100
@@ -840,6 +865,7 @@ fun DownloadedVideosBrowserPanel(
             tabs.toList()
         }
         toRemove.forEach { removed ->
+            tabUrlsById.remove(removed.id)
             sniffedVideoUrlsByTab.remove(removed.id)
             sniffedAudioUrlsByTab.remove(removed.id)
             tabThumbnails.remove(removed.id)
@@ -847,7 +873,6 @@ fun DownloadedVideosBrowserPanel(
             webViewMonitor.clearTab(removed.id)
             webViews.remove(removed.id)?.let { wv ->
                 runCatching {
-                    webViewMonitor.detachFrom(wv)
                     ephemeralSessionManager.disposeWebView(wv)
                 }
             }
@@ -855,7 +880,9 @@ fun DownloadedVideosBrowserPanel(
         if (incognitoOnly) {
             tabs.removeAll { it.isIncognito }
             if (tabs.isEmpty()) {
-                tabs.add(BrowserTabState())
+                val fresh = BrowserTabState(isIncognito = !latestPermanentCookieLock)
+                tabs.add(fresh)
+                tabUrlsById[fresh.id] = fresh.url
                 activeTabIndex = 0
                 addressText = ""
             } else if (activeTabIndex >= tabs.size) {
@@ -863,7 +890,9 @@ fun DownloadedVideosBrowserPanel(
             }
         } else {
             tabs.clear()
-            tabs.add(BrowserTabState())
+            val fresh = BrowserTabState(isIncognito = !latestPermanentCookieLock)
+            tabs.add(fresh)
+            tabUrlsById[fresh.id] = fresh.url
             activeTabIndex = 0
             addressText = ""
             zoomPercent = 100
@@ -1177,17 +1206,21 @@ fun DownloadedVideosBrowserPanel(
                                 }
                                 .testTag("browser_address_input"),
                         ) { innerTextField ->
-                            if (addressText.isEmpty()) {
-                                Text(
-                                    text = "Search or URL",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 12.5.sp,
-                                        color = MutedSlate,
-                                    ),
-                                    textAlign = if (!isUrlFocused && activeTab.isHome) TextAlign.Center else TextAlign.Start,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            } else {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (addressText.isEmpty()) {
+                                    Text(
+                                        text = "Search or URL",
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            fontSize = 12.5.sp,
+                                            color = MutedSlate,
+                                        ),
+                                        textAlign = if (!isUrlFocused && activeTab.isHome) TextAlign.Center else TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                                 innerTextField()
                             }
                         }
@@ -1528,7 +1561,7 @@ fun DownloadedVideosBrowserPanel(
                                         val reqUrl = request?.url?.toString().orEmpty()
                                         if (reqUrl.isNotBlank()) {
                                             val cleanMediaUrl = stripPartialRangeQueryParams(reqUrl)
-                                            val activePage = tabs.firstOrNull { it.id == tabId }?.url.orEmpty()
+                                            val activePage = tabUrlsById[tabId].orEmpty()
                                             webViewMonitor.recordInterceptedRequest(tabId, request, activePage)
                                             when {
                                                 isInterceptableAudioStream(cleanMediaUrl) ||
@@ -1673,6 +1706,9 @@ fun DownloadedVideosBrowserPanel(
                                             }
                                             if (!isPrivate) {
                                                 browserPrefs.recordHistory(loaded, pageTitle)
+                                                if (latestPermanentCookieLock) {
+                                                    latestOnAutoSyncCookies(loaded)
+                                                }
                                             }
                                         }
                                         view?.evaluateJavascript(
@@ -1716,7 +1752,12 @@ fun DownloadedVideosBrowserPanel(
                                     ): Boolean {
                                         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                                         val isPrivate = tabs.firstOrNull { it.id == tabId }?.isIncognito == true
-                                        val popupCatcher = WebView(ctx)
+                                        val popupCatcher = WebView(ctx).apply {
+                                            SafeWebViewConfig.configure(
+                                                webView = this,
+                                                isEphemeralSession = isPrivate || isEphemeralSession,
+                                            )
+                                        }
                                         popupCatcher.webViewClient = object : WebViewClient() {
                                             override fun shouldOverrideUrlLoading(
                                                 v: WebView?,
@@ -1730,6 +1771,9 @@ fun DownloadedVideosBrowserPanel(
                                                 return true
                                             }
                                         }
+                                        popupCatcher.postDelayed({
+                                            runCatching { popupCatcher.destroy() }
+                                        }, 10_000L)
                                         transport.webView = popupCatcher
                                         resultMsg.sendToTarget()
                                         return true
@@ -1767,7 +1811,7 @@ fun DownloadedVideosBrowserPanel(
                                 }
 
                                 webViews[tabId] = this
-                                webViewMonitor.attachTo(this)
+                                tabUrlsById[tabId] = activeTab.url
                                 onBindWebViewRef(this)
                                 onResume()
                                 resumeTimers()
@@ -1777,13 +1821,6 @@ fun DownloadedVideosBrowserPanel(
                         update = { wv ->
                             wv.onResume()
                             wv.resumeTimers()
-                            updateTabById(tabId) {
-                                if (it.canGoBack != wv.canGoBack() || it.canGoForward != wv.canGoForward()) {
-                                    it.copy(canGoBack = wv.canGoBack(), canGoForward = wv.canGoForward())
-                                } else {
-                                    it
-                                }
-                            }
                         },
                         modifier = Modifier
                             .fillMaxSize()

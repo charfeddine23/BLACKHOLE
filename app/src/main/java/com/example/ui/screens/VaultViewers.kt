@@ -268,9 +268,15 @@ fun VaultProtectedFileViewer(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    var launchedMessage by remember { mutableStateOf<String?>(null) }
+    var preparingExternalOpen by remember { mutableStateOf(false) }
+    var launchedExternalViewer by remember(session.uriString) { mutableStateOf(false) }
+
     DisposableEffect(session.uriString) {
         onDispose {
-            VaultTempShareHelper.clearTempShareCache(context.applicationContext)
+            if (!launchedExternalViewer) {
+                VaultTempShareHelper.clearTempShareCache(context.applicationContext)
+            }
         }
     }
 
@@ -295,9 +301,6 @@ fun VaultProtectedFileViewer(
             }
         }
     }
-
-    var launchedMessage by remember { mutableStateOf<String?>(null) }
-    var preparingExternalOpen by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -410,6 +413,7 @@ fun VaultProtectedFileViewer(
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                         onBeforeExternalOpen()
+                                        launchedExternalViewer = true
                                         context.startActivity(
                                             Intent.createChooser(viewIntent, session.displayTitle),
                                         )

@@ -50,6 +50,7 @@ class BrowserPreferencesStore private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
         appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val stateLock = Any()
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -73,8 +74,8 @@ class BrowserPreferencesStore private constructor(context: Context) {
         return _bookmarks.value.any { it.url.trimEnd('/').equals(normalized, ignoreCase = true) }
     }
 
-    fun toggleBookmark(url: String, title: String): Boolean {
-        if (!url.startsWith("http", ignoreCase = true)) return false
+    fun toggleBookmark(url: String, title: String): Boolean = synchronized(stateLock) {
+        if (!url.startsWith("http", ignoreCase = true)) return@synchronized false
         val normalized = url.trimEnd('/')
         val current = _bookmarks.value
         val existingIdx = current.indexOfFirst { it.url.trimEnd('/').equals(normalized, ignoreCase = true) }
@@ -88,17 +89,17 @@ class BrowserPreferencesStore private constructor(context: Context) {
         }
         _bookmarks.value = updated
         prefs.edit().putString(KEY_BOOKMARKS_JSON, json.encodeToString(updated)).apply()
-        return added
+        added
     }
 
-    fun removeBookmark(url: String) {
+    fun removeBookmark(url: String) = synchronized(stateLock) {
         val updated = _bookmarks.value.filterNot { it.url.equals(url, ignoreCase = true) }
         _bookmarks.value = updated
         prefs.edit().putString(KEY_BOOKMARKS_JSON, json.encodeToString(updated)).apply()
     }
 
-    fun recordHistory(url: String, title: String) {
-        if (!url.startsWith("http", ignoreCase = true)) return
+    fun recordHistory(url: String, title: String) = synchronized(stateLock) {
+        if (!url.startsWith("http", ignoreCase = true)) return@synchronized
         val filtered = _history.value.filterNot { it.url.equals(url, ignoreCase = true) }
         val updated = (listOf(BrowserHistoryEntry(url = url, title = title.ifBlank { url })) + filtered)
             .take(MAX_HISTORY_ITEMS)
@@ -106,32 +107,32 @@ class BrowserPreferencesStore private constructor(context: Context) {
         prefs.edit().putString(KEY_HISTORY_JSON, json.encodeToString(updated)).apply()
     }
 
-    fun removeHistoryEntry(url: String) {
+    fun removeHistoryEntry(url: String) = synchronized(stateLock) {
         val updated = _history.value.filterNot { it.url.equals(url, ignoreCase = true) }
         _history.value = updated
         prefs.edit().putString(KEY_HISTORY_JSON, json.encodeToString(updated)).apply()
     }
 
-    fun clearHistory() {
+    fun clearHistory() = synchronized(stateLock) {
         _history.value = emptyList()
         prefs.edit().remove(KEY_HISTORY_JSON).apply()
     }
 
-    fun setAdBlockEnabled(enabled: Boolean) {
+    fun setAdBlockEnabled(enabled: Boolean) = synchronized(stateLock) {
         _adBlockEnabled.value = enabled
         prefs.edit().putBoolean(KEY_AD_BLOCK_ENABLED, enabled).apply()
     }
 
-    fun setSearchEngine(engine: BrowserSearchEngine) {
+    fun setSearchEngine(engine: BrowserSearchEngine) = synchronized(stateLock) {
         _searchEngine.value = engine
         prefs.edit().putString(KEY_SEARCH_ENGINE, engine.name).apply()
     }
 
-    fun cycleSearchEngine(): BrowserSearchEngine {
+    fun cycleSearchEngine(): BrowserSearchEngine = synchronized(stateLock) {
         val entries = BrowserSearchEngine.entries
         val next = entries[(entries.indexOf(_searchEngine.value) + 1) % entries.size]
         setSearchEngine(next)
-        return next
+        next
     }
 
     fun isPinnedSite(url: String): Boolean {
@@ -143,8 +144,8 @@ class BrowserPreferencesStore private constructor(context: Context) {
         label: String,
         rawUrl: String,
         logoPath: String? = null,
-    ): BrowserPinnedSite? {
-        val normalizedUrl = normalizePinnedUrl(rawUrl) ?: return null
+    ): BrowserPinnedSite? = synchronized(stateLock) {
+        val normalizedUrl = normalizePinnedUrl(rawUrl) ?: return@synchronized null
         val cleanLabel = label.trim().ifBlank { deriveShortLabelFromUrl(normalizedUrl) }
         val palette = PINNED_ACCENT_PALETTES[
             kotlin.math.abs((cleanLabel + normalizedUrl).hashCode()) % PINNED_ACCENT_PALETTES.size
@@ -163,7 +164,7 @@ class BrowserPreferencesStore private constructor(context: Context) {
         )
         val updated = _pinnedSites.value + entry
         savePinnedSites(updated)
-        return entry
+        entry
     }
 
     fun updatePinnedSite(
@@ -171,12 +172,12 @@ class BrowserPreferencesStore private constructor(context: Context) {
         label: String,
         rawUrl: String,
         logoPath: String? = null,
-    ): Boolean {
-        val normalizedUrl = normalizePinnedUrl(rawUrl) ?: return false
+    ): Boolean = synchronized(stateLock) {
+        val normalizedUrl = normalizePinnedUrl(rawUrl) ?: return@synchronized false
         val cleanLabel = label.trim().ifBlank { deriveShortLabelFromUrl(normalizedUrl) }
         val current = _pinnedSites.value
         val index = current.indexOfFirst { it.id == id }
-        if (index < 0) return false
+        if (index < 0) return@synchronized false
         val existing = current[index]
         val urlChanged = !existing.url.trimEnd('/').equals(normalizedUrl.trimEnd('/'), ignoreCase = true)
         val resolvedLogoPath = when {
@@ -201,31 +202,31 @@ class BrowserPreferencesStore private constructor(context: Context) {
             )
         }
         savePinnedSites(updated)
-        return true
+        true
     }
 
-    fun updatePinnedSiteLogo(id: String, logoPath: String): Boolean {
+    fun updatePinnedSiteLogo(id: String, logoPath: String): Boolean = synchronized(stateLock) {
         val current = _pinnedSites.value
         val index = current.indexOfFirst { it.id == id }
-        if (index < 0) return false
+        if (index < 0) return@synchronized false
         val existing = current[index]
-        if (existing.logoPath == logoPath) return true
+        if (existing.logoPath == logoPath) return@synchronized true
         val updated = current.toMutableList().apply {
             set(index, existing.copy(logoPath = logoPath))
         }
         savePinnedSites(updated)
-        return true
+        true
     }
 
-    fun deletePinnedSite(id: String): Boolean {
+    fun deletePinnedSite(id: String): Boolean = synchronized(stateLock) {
         val current = _pinnedSites.value
         val updated = current.filterNot { it.id == id }
-        if (updated.size == current.size) return false
+        if (updated.size == current.size) return@synchronized false
         savePinnedSites(updated)
-        return true
+        true
     }
 
-    fun resetPinnedSitesToDefault() {
+    fun resetPinnedSitesToDefault() = synchronized(stateLock) {
         savePinnedSites(DEFAULT_PINNED_SITES)
     }
 

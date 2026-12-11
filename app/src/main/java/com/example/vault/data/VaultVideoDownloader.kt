@@ -2,6 +2,7 @@ package com.example.vault.data
 
 import android.content.Context
 import android.net.Uri
+import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.media.LocalMediaMuxer
 import com.example.engine.media.TurboHttpDownloader
 import com.example.engine.network.ClientSpoofer
@@ -413,7 +414,7 @@ class VaultVideoDownloader(
         private const val MIN_VALID_VIDEO_BYTES = 1024L
 
         fun createDefaultClient(): OkHttpClient {
-            return OkHttpClient.Builder()
+            return VideoStreamExtractor.defaultOkHttpClient().newBuilder()
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)

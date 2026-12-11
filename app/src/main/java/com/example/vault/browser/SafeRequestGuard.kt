@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -233,6 +234,11 @@ class RequestRateLimiter(
             nextAllowedAtMs = maxOf(nextAllowedAtMs, backoffActiveUntilMs)
             startCountdownTicker()
         }
+    }
+
+    fun close() {
+        countdownJob?.cancel()
+        tickerScope.cancel()
     }
 
     fun resetCooldownForTestsOnly() {

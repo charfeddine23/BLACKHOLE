@@ -1,4 +1,5 @@
 import asyncio
+import os
 import re
 import time
 from collections import defaultdict, deque
@@ -93,18 +94,39 @@ def normalize_instagram_url(raw_url: str) -> tuple[str, Optional[str]]:
 
 
 class CooldownRateLimiter:
-    """Per-IP minimum cooldown + sliding-window rate limiter."""
+    """Per-IP minimum cooldown + sliding-window rate limiter with bounded memory."""
 
-    def __init__(self, cooldown_sec: float, max_per_minute: int) -> None:
+    def __init__(
+        self,
+        cooldown_sec: float,
+        max_per_minute: int,
+        stale_ttl_sec: float = 600.0,
+    ) -> None:
         self.cooldown_sec = cooldown_sec
         self.max_per_minute = max_per_minute
+        self.stale_ttl_sec = stale_ttl_sec
         self._last_seen: dict[str, float] = {}
         self._history: dict[str, deque[float]] = defaultdict(deque)
         self._lock = asyncio.Lock()
+        self._ops = 0
+
+    def _prune_stale(self, now: float) -> None:
+        stale_keys = [
+            key
+            for key, seen_at in self._last_seen.items()
+            if (now - seen_at) > self.stale_ttl_sec
+        ]
+        for key in stale_keys:
+            self._last_seen.pop(key, None)
+            self._history.pop(key, None)
 
     async def check_and_record(self, client_key: str) -> None:
         async with self._lock:
             now = time.monotonic()
+            self._ops += 1
+            if self._ops % 128 == 0 or len(self._last_seen) > 2048:
+                self._prune_stale(now)
+
             last = self._last_seen.get(client_key)
             if last is not None:
                 elapsed = now - last
@@ -136,6 +158,17 @@ class InstagramResolveRequest(BaseModel):
     page_url: str = Field(..., min_length=10, max_length=2048)
 
 
+class InstagramCarouselMediaItem(BaseModel):
+    title: str
+    thumbnail: Optional[str] = None
+    duration: float = 0.0
+    stream_url: str
+    ext: str = "mp4"
+    quality_label: str = "HD"
+    width: int = 0
+    height: int = 0
+
+
 class InstagramResolveResponse(BaseModel):
     normalized_url: str
     shortcode: Optional[str] = None
@@ -147,6 +180,7 @@ class InstagramResolveResponse(BaseModel):
     quality_label: str = "HD"
     width: int = 0
     height: int = 0
+    carousel_items: list[InstagramCarouselMediaItem] = Field(default_factory=list)
 
 
 rate_limiter = CooldownRateLimiter(
@@ -240,6 +274,7 @@ def _extract_with_ytdlp(clean_url: str, shortcode: Optional[str]) -> InstagramRe
     if not isinstance(info, dict):
         raise ValueError("Empty extractor metadata.")
 
+    carousel_items: list[InstagramCarouselMediaItem] = []
     if info.get("_type") == "playlist" or "entries" in info:
         entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
         video_entries = [
@@ -249,6 +284,26 @@ def _extract_with_ytdlp(clean_url: str, shortcode: Optional[str]) -> InstagramRe
         ]
         if not video_entries:
             raise ValueError("This Instagram post does not contain a downloadable video.")
+        for idx, entry in enumerate(video_entries):
+            try:
+                entry_chosen = _select_best_combined_mp4(entry)
+            except ValueError:
+                continue
+            e_height = int(entry_chosen.get("height") or entry.get("height") or 0)
+            e_width = int(entry_chosen.get("width") or entry.get("width") or 0)
+            e_title = (entry.get("title") or entry.get("description") or "").strip()
+            carousel_items.append(
+                InstagramCarouselMediaItem(
+                    title=e_title[:80] if e_title else f"Instagram_{shortcode or 'Item'}_{idx + 1}",
+                    thumbnail=entry.get("thumbnail"),
+                    duration=float(entry.get("duration") or 0.0),
+                    stream_url=entry_chosen["url"],
+                    ext=str(entry_chosen.get("ext") or "mp4"),
+                    quality_label=f"{e_height}p" if e_height > 0 else "HD",
+                    width=e_width,
+                    height=e_height,
+                )
+            )
         info = video_entries[0]
 
     chosen = _select_best_combined_mp4(info)
@@ -271,6 +326,7 @@ def _extract_with_ytdlp(clean_url: str, shortcode: Optional[str]) -> InstagramRe
         quality_label=quality,
         width=width,
         height=height,
+        carousel_items=carousel_items,
     )
 
 
@@ -304,12 +360,26 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "blackhole-instagram-resolver"}
 
 
+def _resolve_client_ip(request: Request) -> str:
+    trust_proxy = os.environ.get("BLACKHOLE_TRUST_PROXY", "0").strip() in ("1", "true", "yes")
+    if trust_proxy:
+        forwarded_for = request.headers.get("x-forwarded-for", "").strip()
+        if forwarded_for:
+            first_hop = forwarded_for.split(",")[0].strip()
+            if first_hop:
+                return first_hop
+        real_ip = request.headers.get("x-real-ip", "").strip()
+        if real_ip:
+            return real_ip
+    return request.client.host if request.client else "unknown"
+
+
 @app.post("/api/instagram/resolve", response_model=InstagramResolveResponse)
 async def resolve_instagram_video(
     payload: InstagramResolveRequest,
     request: Request,
 ) -> InstagramResolveResponse:
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _resolve_client_ip(request)
     await rate_limiter.check_and_record(client_ip)
 
     normalized_url, shortcode = normalize_instagram_url(payload.page_url)

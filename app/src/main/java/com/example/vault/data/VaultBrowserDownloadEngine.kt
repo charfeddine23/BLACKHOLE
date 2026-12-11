@@ -93,7 +93,6 @@ class VaultBrowserDownloadEngine(
         okHttpClient = okHttpClient,
         extractor = extractor,
         universalDownloader = universalDownloader,
-        cookieVault = cookieVault,
         rateLimiter = rateLimiter,
     ),
     private val backendBaseUrlProvider: () -> String = { "" },
@@ -232,7 +231,6 @@ class VaultBrowserDownloadEngine(
         pageTitle: String? = null,
         fallbackAudioUrl: String? = null,
         sessionReferer: String? = null,
-        @Suppress("UNUSED_PARAMETER") sessionCookies: String? = null,
         isCancelled: () -> Boolean,
         onState: (VaultBrowserDownloadState) -> Unit,
     ): Boolean = withContext(Dispatchers.IO) {

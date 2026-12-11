@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import com.example.engine.extractor.VideoStreamExtractor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -182,6 +185,8 @@ class CloudflareDnsVpnService : VpnService() {
     @Volatile
     private var vpnInterface: ParcelFileDescriptor? = null
 
+    private val queryConcurrencyLimit = Semaphore(16)
+
     private var tunnelJob: Job? = null
 
     private val protectedDohClient: OkHttpClient by lazy {
@@ -198,7 +203,7 @@ class CloudflareDnsVpnService : VpnService() {
             override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
                 delegate.createSocket(address, port, localAddress, localPort).also { protect(it) }
         }
-        OkHttpClient.Builder()
+        VideoStreamExtractor.defaultOkHttpClient().newBuilder()
             .socketFactory(protectedFactory)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
@@ -275,12 +280,14 @@ class CloudflareDnsVpnService : VpnService() {
                     val packetCopy = buffer.copyOf(length)
                     val parsed = DnsPacketCodec.parseIpv4UdpDnsPacket(packetCopy, length) ?: continue
                     launch {
-                        val responseDns = resolveOverCloudflare1111(parsed.dnsPayload) ?: return@launch
-                        val responsePacket = DnsPacketCodec.buildIpv4UdpDnsResponse(parsed, responseDns)
-                        synchronized(writeLock) {
-                            runCatching { output.write(responsePacket) }
+                        queryConcurrencyLimit.withPermit {
+                            val responseDns = resolveOverCloudflare1111(parsed.dnsPayload) ?: return@withPermit
+                            val responsePacket = DnsPacketCodec.buildIpv4UdpDnsResponse(parsed, responseDns)
+                            synchronized(writeLock) {
+                                runCatching { output.write(responsePacket) }
+                            }
+                            _dnsQueriesResolved.value = _dnsQueriesResolved.value + 1L
                         }
-                        _dnsQueriesResolved.value = _dnsQueriesResolved.value + 1L
                     }
                 }
             } finally {

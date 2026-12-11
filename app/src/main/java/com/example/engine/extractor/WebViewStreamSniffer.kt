@@ -10,7 +10,9 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.engine.cookies.CookieVaultManager
 import com.example.engine.network.ClientSpoofer
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -18,6 +20,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
 data class SniffedMediaResult(
@@ -42,7 +45,7 @@ class WebViewStreamSniffer(
                 val capturedVideos = CopyOnWriteArrayList<String>()
                 val capturedAudios = CopyOnWriteArrayList<String>()
                 var resolvedTitle: String? = null
-                var resumed = false
+                val resumed = AtomicBoolean(false)
 
                 val webView = WebView(context.applicationContext)
                 val cookieManager = CookieManager.getInstance()
@@ -75,8 +78,7 @@ class WebViewStreamSniffer(
                 }
 
                 fun finish(loginGate: Boolean) {
-                    if (resumed) return
-                    resumed = true
+                    if (!resumed.compareAndSet(false, true)) return
                     runCatching {
                         webView.stopLoading()
                         webView.destroy()
@@ -107,13 +109,17 @@ class WebViewStreamSniffer(
                 }
 
                 var triedIgEmbedFallback = false
-                val igShortcode = Regex(
-                    """(?:instagram\.com|instagr\.am)/(?:[^/]+/)?(?:share/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
+                val igMatch = Regex(
+                    """(?:instagram\.com|instagr\.am)/(?:[^/]+/)?(?:share/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
                     RegexOption.IGNORE_CASE,
-                ).find(targetUrl)?.groupValues?.getOrNull(1)
+                ).find(targetUrl)
+                val igKind = igMatch?.groupValues?.getOrNull(1)?.lowercase()?.let {
+                    if (it == "reels") "reel" else it
+                }
+                val igShortcode = igMatch?.groupValues?.getOrNull(2)
 
                 fun probeDomMedia(view: WebView?, attempt: Int, looksLikeLogin: Boolean) {
-                    if (resumed || view == null) return
+                    if (resumed.get() || view == null) return
                     view.evaluateJavascript(
                         """
                         (function() {
@@ -226,10 +232,11 @@ class WebViewStreamSniffer(
                         if (capturedVideos.isNotEmpty()) {
                             view.postDelayed({ finish(loginGate = false) }, 1_200L)
                         } else if (!triedIgEmbedFallback && !igShortcode.isNullOrBlank() &&
+                            !igKind.isNullOrBlank() &&
                             (looksLikeLogin || attempt >= 1)
                         ) {
                             triedIgEmbedFallback = true
-                            view.loadUrl("https://www.instagram.com/reel/$igShortcode/embed/")
+                            view.loadUrl("https://www.instagram.com/$igKind/$igShortcode/embed/")
                         } else if (attempt < 2) {
                             view.postDelayed({ probeDomMedia(view, attempt + 1, looksLikeLogin) }, 1_800L)
                         } else {
@@ -277,9 +284,9 @@ class WebViewStreamSniffer(
                             currentUrl.contains("/signin") ||
                             currentUrl.contains("accounts/login")
 
-                        if (looksLikeLogin && !triedIgEmbedFallback && !igShortcode.isNullOrBlank()) {
+                        if (looksLikeLogin && !triedIgEmbedFallback && !igShortcode.isNullOrBlank() && !igKind.isNullOrBlank()) {
                             triedIgEmbedFallback = true
-                            view?.loadUrl("https://www.instagram.com/reel/$igShortcode/embed/")
+                            view?.loadUrl("https://www.instagram.com/$igKind/$igShortcode/embed/")
                             return
                         }
 
@@ -288,9 +295,13 @@ class WebViewStreamSniffer(
                 }
 
                 continuation.invokeOnCancellation {
-                    runCatching {
-                        webView.stopLoading()
-                        webView.destroy()
+                    if (resumed.compareAndSet(false, true)) {
+                        CoroutineScope(Dispatchers.Main.immediate).launch {
+                            runCatching {
+                                webView.stopLoading()
+                                webView.destroy()
+                            }
+                        }
                     }
                 }
 

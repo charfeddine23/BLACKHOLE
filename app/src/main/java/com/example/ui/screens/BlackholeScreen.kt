@@ -38,12 +38,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -105,7 +108,6 @@ import com.example.util.formatTransferSpeed
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun BlackholeScreen(
     viewModel: BlackholeViewModel,
@@ -184,6 +186,7 @@ fun BlackholeScreen(
             )
         },
         onHoldVault = onNavigateToVault,
+        onOpenSettings = onNavigateToSettings,
         onDeleteVideo = viewModel::deleteVideo,
         onAutoSyncCookies = { url -> viewModel.syncWebViewSession(url, silent = true) },
         onManualSyncCookies = { url -> viewModel.syncWebViewSession(url, silent = false) },
@@ -217,6 +220,7 @@ private fun BlackholeScreenContent(
     onTapBlackhole: () -> Unit,
     onOpenInstagramResolver: () -> Unit,
     onHoldVault: () -> Unit,
+    onOpenSettings: () -> Unit,
     onDeleteVideo: (DownloadedVideoEntity) -> Unit,
     onAutoSyncCookies: (String) -> Unit,
     onManualSyncCookies: (String) -> Unit,
@@ -467,6 +471,20 @@ private fun BlackholeScreenContent(
                                     )
                                 }
                             }
+                        }
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .minimumInteractiveComponentSize()
+                                .testTag("open_settings_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "الإعدادات",
+                                tint = ChromeSilver.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
                     }
 

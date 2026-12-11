@@ -2,7 +2,6 @@ package com.example.vault.browser
 
 import android.net.Uri
 import com.example.engine.UniversalDownloader
-import com.example.engine.cookies.CookieVaultManager
 import com.example.engine.extractor.MetaVideoPowerExtractor
 import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.model.ExtractedStream
@@ -54,12 +53,10 @@ sealed interface CandidateResolutionOutcome {
  * - Detects genuine multi-video ambiguity and surfaces CandidatePicker only when distinct
  *   non-ad streams compete without a locked active playback match.
  */
-@Suppress("UNUSED_PARAMETER")
 class MediaCandidateResolver(
     private val okHttpClient: OkHttpClient,
     private val extractor: VideoStreamExtractor,
     private val universalDownloader: UniversalDownloader,
-    private val cookieVault: CookieVaultManager,
     private val rateLimiter: RequestRateLimiter? = null,
 ) {
 

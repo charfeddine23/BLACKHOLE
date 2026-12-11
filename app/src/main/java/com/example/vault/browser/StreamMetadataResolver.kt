@@ -607,7 +607,16 @@ class StreamMetadataResolver(
                 .header("Accept-Language", "en-US,en;q=0.9")
                 .build()
             okHttpClient.newCall(req).execute().use { resp ->
-                val text = if (resp.isSuccessful) resp.body?.string()?.take(96_000).orEmpty() else ""
+                val text = if (resp.isSuccessful) {
+                    resp.body?.source()?.let { source ->
+                        val maxBytes = 96_000L
+                        source.request(maxBytes)
+                        val snap = source.buffer.clone()
+                        snap.readUtf8(minOf(snap.size, maxBytes))
+                    }.orEmpty()
+                } else {
+                    ""
+                }
                 CleanHttpResponse(statusCode = resp.code, body = text)
             }
         }.getOrElse {
@@ -642,7 +651,7 @@ class StreamMetadataResolver(
         )
         val raw = p1.find(html)?.groupValues?.getOrNull(1)
             ?: p2.find(html)?.groupValues?.getOrNull(1)
-        return raw?.trim()?.takeIf { it.isNotBlank() }
+        return raw?.trim()?.let(::unescapeHtmlEntities)?.takeIf { it.isNotBlank() }
     }
 
     private fun extractHtmlTitle(html: String): String? {
@@ -652,7 +661,20 @@ class StreamMetadataResolver(
             ?.groupValues
             ?.getOrNull(1)
             ?.trim()
+            ?.let(::unescapeHtmlEntities)
             ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun unescapeHtmlEntities(raw: String): String {
+        return raw
+            .replace("&amp;", "&", ignoreCase = true)
+            .replace("&quot;", "\"", ignoreCase = true)
+            .replace("&#39;", "'")
+            .replace("&#x27;", "'", ignoreCase = true)
+            .replace("&apos;", "'", ignoreCase = true)
+            .replace("&#x2F;", "/", ignoreCase = true)
+            .replace("&lt;", "<", ignoreCase = true)
+            .replace("&gt;", ">", ignoreCase = true)
     }
 
     private data class DrmHit(val scheme: String, val detectedUrl: String)
@@ -687,7 +709,16 @@ class StreamMetadataResolver(
                 .build()
             okHttpClient.newCall(req).execute().use { resp ->
                 rateLimiter?.recordHttpStatus(resp.code)
-                if (resp.isSuccessful) resp.body?.string()?.take(24_000).orEmpty() else ""
+                if (resp.isSuccessful) {
+                    resp.body?.source()?.let { source ->
+                        val maxBytes = 24_000L
+                        source.request(maxBytes)
+                        val snap = source.buffer.clone()
+                        snap.readUtf8(minOf(snap.size, maxBytes))
+                    }.orEmpty()
+                } else {
+                    ""
+                }
             }
         }.getOrDefault("")
 

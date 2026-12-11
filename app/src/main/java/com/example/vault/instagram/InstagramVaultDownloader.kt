@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.extractor.MetaVideoPowerExtractor
+import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.media.LocalMediaMuxer
 import com.example.engine.media.TurboHttpDownloader
 import com.example.engine.network.ClientSpoofer
@@ -120,8 +121,9 @@ class InstagramVaultDownloader(
         encodeDefaults = true
     }
 
-    // Strictly isolated OkHttpClient: ZERO cookies stored or forwarded.
-    private val cookieFreeClient: OkHttpClient = OkHttpClient.Builder()
+    // Strictly isolated OkHttpClient: ZERO cookies stored or forwarded, sharing underlying thread pool.
+    private val cookieFreeClient: OkHttpClient = VideoStreamExtractor.defaultOkHttpClient(CookieJar.NO_COOKIES)
+        .newBuilder()
         .cookieJar(CookieJar.NO_COOKIES)
         .followRedirects(true)
         .followSslRedirects(true)

@@ -177,7 +177,10 @@ class BlackholeDownloadService : Service() {
                         if (backupFile.exists() && backupFile.length() > 4_096L) {
                             finalizeDownloadedFile(routed.canonicalUrl, backupStream, backupFile)
                             completed = true
+                        } else {
+                            runCatching { backupFile.delete() }
                         }
+                        silentBackup = null
                     }
                     if (!completed && DownloadStateCoordinator.telemetry.value.phase !=
                         com.example.engine.model.DownloadPhase.ERROR
@@ -323,7 +326,7 @@ class BlackholeDownloadService : Service() {
             platform = stream.platform.label,
             qualityLabel = stream.qualityLabel,
             resolution = metadata.resolution,
-            mimeType = "video/mp4",
+            mimeType = stream.mimeType.ifBlank { "video/mp4" },
             fileSizeBytes = localFile.length(),
             durationMs = metadata.durationMs,
             contentUri = contentUri.toString(),
@@ -596,28 +599,30 @@ class BlackholeDownloadService : Service() {
         mimeType: String,
     ): Uri? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val resolver = applicationContext.contentResolver
+        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Video.Media.MIME_TYPE, mimeType.ifBlank { "video/mp4" })
+            put(
+                MediaStore.Video.Media.RELATIVE_PATH,
+                "${Environment.DIRECTORY_MOVIES}/Blackhole",
+            )
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val itemUri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return null
         return runCatching {
-            val values = ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
-                put(MediaStore.Video.Media.MIME_TYPE, mimeType)
-                put(
-                    MediaStore.Video.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_MOVIES}/Blackhole",
-                )
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-            val resolver = applicationContext.contentResolver
-            val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            val itemUri = resolver.insert(collection, values) ?: return null
             resolver.openOutputStream(itemUri)?.use { out: OutputStream ->
                 sourceFile.inputStream().use { input ->
                     input.copyTo(out)
                 }
-            }
+            } ?: error("MediaStore output stream null")
             values.clear()
             values.put(MediaStore.Video.Media.IS_PENDING, 0)
             resolver.update(itemUri, values, null, null)
             itemUri
+        }.onFailure {
+            runCatching { resolver.delete(itemUri, null, null) }
         }.getOrNull()
     }
 

@@ -74,14 +74,15 @@ class VaultEncryptionAndMoveTest {
 
         val header = cipher.readHeader(encFile)
         assertNotNull(header)
-        assertEquals("secret_clip.mp4", header!!.metadata.n)
+        assertEquals(2.toByte(), header!!.formatVersion)
+        assertEquals("secret_clip.mp4", header.metadata.n)
         assertEquals("video/mp4", header.metadata.m)
         assertEquals(plainBytes.size.toLong(), header.plaintextSize)
 
         val fullDecrypted = cipher.openDecryptedInputStream(encFile).use { it.readBytes() }
         assertArrayEquals(plainBytes, fullDecrypted)
 
-        val testOffsets = listOf(0, 1, 15, 16, 17, 1023, 4096, 65_537, 99_990)
+        val testOffsets = listOf(0, 1, 15, 16, 17, 1023, 4096, 65_535, 65_536, 65_537, 99_990)
         FileVaultRandomAccessReader(encFile).use { reader ->
             for (offset in testOffsets) {
                 val len = minOf(513, plainBytes.size - offset)
@@ -96,6 +97,50 @@ class VaultEncryptionAndMoveTest {
             }
         }
         encFile.delete()
+    }
+
+    @Test
+    fun `cipher v2 rejects tampered ciphertext and truncated files`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cipher = testCipher(context)
+        val plainBytes = ByteArray(140_000).apply { SecureRandom().nextBytes(this) }
+
+        val encFile = File(context.cacheDir, "test_tamper_v2.bhlock")
+        encFile.outputStream().use { out ->
+            cipher.encryptStreamToOutput(
+                inputStream = ByteArrayInputStream(plainBytes),
+                outputStream = out,
+                metadata = VaultHeaderMetadata(n = "clip_tamper.mp4", m = "video/mp4"),
+                category = VaultCategory.VIDEOS,
+                expectedPlaintextSize = plainBytes.size.toLong(),
+            )
+        }
+        val header = cipher.readHeader(encFile)!!
+        assertEquals(2.toByte(), header.formatVersion)
+
+        // Tamper a byte inside chunk 0 ciphertext
+        val tamperedFile = File(context.cacheDir, "test_tampered_copy.bhlock")
+        val bytes = encFile.readBytes()
+        val targetIndex = header.payloadStartOffset.toInt() + 128
+        bytes[targetIndex] = (bytes[targetIndex].toInt() xor 0xFF).toByte()
+        tamperedFile.writeBytes(bytes)
+
+        val tamperFailed = runCatching {
+            cipher.openDecryptedInputStream(tamperedFile).use { it.readBytes() }
+        }.isFailure
+        assertTrue("Tampered v2 ciphertext must fail authentication", tamperFailed)
+
+        // Truncate the last chunk so final-chunk AAD flag fails verification
+        val truncatedFile = File(context.cacheDir, "test_truncated_copy.bhlock")
+        truncatedFile.writeBytes(encFile.readBytes().copyOf(header.payloadStartOffset.toInt() + 65_552))
+        val truncateFailed = runCatching {
+            cipher.openDecryptedInputStream(truncatedFile).use { it.readBytes() }
+        }.isFailure
+        assertTrue("Truncated v2 file must fail authentication", truncateFailed)
+
+        encFile.delete()
+        tamperedFile.delete()
+        truncatedFile.delete()
     }
 
     @Test
