@@ -1,0 +1,692 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.util.LruCache
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.UnfoldMore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosAccentBlueContainer
+import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosOnAccentBlue
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
+import com.example.util.formatDurationMs
+import com.example.vault.data.VaultCategory
+import com.example.vault.data.VaultCipher
+import com.example.vault.data.VaultEncryptedMediaDataSource
+import com.example.vault.data.VaultFileEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class VaultCachedThumb(
+    val bitmap: ImageBitmap?,
+    val durationMs: Long,
+)
+
+private object VaultThumbCache {
+    private val cache = object : LruCache<String, VaultCachedThumb>(180) {}
+
+    private fun buildKey(entry: VaultFileEntry): String =
+        "${entry.uriString}|${entry.localFilePath.orEmpty()}|${entry.lastModifiedMs}|${entry.sizeBytes}"
+
+    fun get(entry: VaultFileEntry): VaultCachedThumb? = synchronized(cache) {
+        cache.get(buildKey(entry))
+    }
+
+    fun put(entry: VaultFileEntry, value: VaultCachedThumb) {
+        if (value.bitmap != null) {
+            synchronized(cache) {
+                cache.put(buildKey(entry), value)
+            }
+        }
+    }
+}
+
+sealed interface VaultTimelineItem {
+    data class Header(
+        val dayKey: Long,
+        val title: String,
+        val bubbleLabel: String,
+        val entries: List<VaultFileEntry>,
+    ) : VaultTimelineItem
+
+    data class MediaItem(
+        val entry: VaultFileEntry,
+        val dayKey: Long,
+    ) : VaultTimelineItem
+}
+
+internal fun buildVaultTimelineSections(
+    entries: List<VaultFileEntry>,
+    nowMs: Long = System.currentTimeMillis(),
+): List<VaultTimelineItem> {
+    if (entries.isEmpty()) return emptyList()
+
+    val sorted = entries.sortedWith(
+        compareByDescending<VaultFileEntry> { it.lastModifiedMs }
+            .thenBy { it.displayTitle },
+    )
+
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = nowMs
+    val todayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+    cal.add(Calendar.DAY_OF_YEAR, -1)
+    val yesterdayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+
+    val arabicLocale = Locale("ar")
+    val dayMonthYearFmt = SimpleDateFormat("d MMMM yyyy", arabicLocale)
+    val monthYearFmt = SimpleDateFormat("MMMM yyyy", arabicLocale)
+
+    val grouped = LinkedHashMap<Long, MutableList<VaultFileEntry>>()
+    val dayCal = Calendar.getInstance()
+    for (entry in sorted) {
+        val ts = entry.lastModifiedMs
+        val dayKey = if (ts > 0L) {
+            dayCal.timeInMillis = ts
+            dayCal.get(Calendar.YEAR) * 1000L + dayCal.get(Calendar.DAY_OF_YEAR)
+        } else {
+            -1L
+        }
+        grouped.getOrPut(dayKey) { mutableListOf() }.add(entry)
+    }
+
+    val result = ArrayList<VaultTimelineItem>(grouped.size + sorted.size)
+    for ((dayKey, sectionEntries) in grouped) {
+        val sampleTs = sectionEntries.first().lastModifiedMs
+        val title = when {
+            dayKey < 0L || sampleTs <= 0L -> "تاريخ غير معروف"
+            dayKey == todayKey -> "اليوم"
+            dayKey == yesterdayKey -> "الأمس"
+            else -> dayMonthYearFmt.format(Date(sampleTs))
+        }
+        val bubbleLabel = when {
+            dayKey < 0L || sampleTs <= 0L -> "غير معروف"
+            dayKey == todayKey -> "اليوم"
+            else -> monthYearFmt.format(Date(sampleTs))
+        }
+        result += VaultTimelineItem.Header(
+            dayKey = dayKey,
+            title = title,
+            bubbleLabel = bubbleLabel,
+            entries = sectionEntries,
+        )
+        for (entry in sectionEntries) {
+            result += VaultTimelineItem.MediaItem(entry = entry, dayKey = dayKey)
+        }
+    }
+    return result
+}
+
+@Composable
+fun VaultPhotosTimelineGrid(
+    entries: List<VaultFileEntry>,
+    cipher: VaultCipher,
+    selectedUris: Set<String>,
+    onToggleSelection: (VaultFileEntry) -> Unit,
+    onToggleGroupSelection: (List<VaultFileEntry>) -> Unit,
+    onOpenEntry: (VaultFileEntry) -> Unit,
+    emptyStateContent: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    contentBottomPadding: Dp = 16.dp,
+) {
+    if (entries.isEmpty()) {
+        Box(
+            modifier = modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            emptyStateContent()
+        }
+        return
+    }
+
+    val timelineItems = remember(entries) { buildVaultTimelineSections(entries) }
+    val isSelectionMode = selectedUris.isNotEmpty()
+    val gridState = rememberLazyGridState()
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    var trackHeightPx by remember { mutableIntStateOf(0) }
+    var isDraggingFastScroll by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val scrollFraction by remember(timelineItems.size) {
+        derivedStateOf {
+            val total = (timelineItems.size - 1).coerceAtLeast(1)
+            val visibleCount = gridState.layoutInfo.visibleItemsInfo.size
+            val maxFirst = (timelineItems.size - visibleCount).coerceAtLeast(1)
+            (gridState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat())
+                .coerceIn(0f, 1f)
+                .takeIf { total > 0 } ?: 0f
+        }
+    }
+
+    val activeBubbleLabel by remember(timelineItems) {
+        derivedStateOf {
+            val firstIdx = gridState.firstVisibleItemIndex.coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
+            var label = ""
+            for (i in firstIdx downTo 0) {
+                val item = timelineItems[i]
+                if (item is VaultTimelineItem.Header) {
+                    label = item.bubbleLabel
+                    break
+                }
+            }
+            if (label.isBlank()) {
+                (timelineItems.firstOrNull() as? VaultTimelineItem.Header)?.bubbleLabel.orEmpty()
+            } else {
+                label
+            }
+        }
+    }
+
+    val showFastScroller = entries.size > 12 && timelineItems.isNotEmpty()
+    val showFastScrollOverlay = showFastScroller && (gridState.isScrollInProgress || isDraggingFastScroll)
+    val thumbFraction = if (isDraggingFastScroll) dragFraction else scrollFraction
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(PhotosBgDark),
+    ) {
+        val columnCount = when {
+            maxWidth >= 840.dp -> 5
+            maxWidth >= 600.dp -> 4
+            else -> 3
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columnCount),
+            state = gridState,
+            contentPadding = PaddingValues(top = 4.dp, bottom = contentBottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("vault_gallery_grid"),
+        ) {
+            items(
+                items = timelineItems,
+                key = { item ->
+                    when (item) {
+                        is VaultTimelineItem.Header -> "hdr_${item.dayKey}"
+                        is VaultTimelineItem.MediaItem -> "media_${item.entry.uriString}"
+                    }
+                },
+                span = { item ->
+                    when (item) {
+                        is VaultTimelineItem.Header -> GridItemSpan(maxLineSpan)
+                        is VaultTimelineItem.MediaItem -> GridItemSpan(1)
+                    }
+                },
+            ) { item ->
+                when (item) {
+                    is VaultTimelineItem.Header -> {
+                        val allGroupSelected = item.entries.isNotEmpty() &&
+                            item.entries.all { it.uriString in selectedUris }
+                        VaultDateSectionHeader(
+                            title = item.title,
+                            isSelectionMode = isSelectionMode,
+                            allSelected = allGroupSelected,
+                            onToggleGroupSelection = { onToggleGroupSelection(item.entries) },
+                        )
+                    }
+                    is VaultTimelineItem.MediaItem -> {
+                        val entry = item.entry
+                        val isSelected = entry.uriString in selectedUris
+                        VaultPhotosMediaTile(
+                            entry = entry,
+                            cipher = cipher,
+                            isSelectionMode = isSelectionMode,
+                            isSelected = isSelected,
+                            onClick = {
+                                if (isSelectionMode) {
+                                    onToggleSelection(entry)
+                                } else {
+                                    onOpenEntry(entry)
+                                }
+                            },
+                            onLongClick = { onToggleSelection(entry) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showFastScroller) {
+            val thumbHeightPx = with(density) { 48.dp.toPx() }
+            val usableTrackPx = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+            val thumbOffsetYPx = (thumbFraction * usableTrackPx).roundToInt()
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(48.dp)
+                    .padding(top = 12.dp, bottom = contentBottomPadding + 12.dp)
+                    .onSizeChanged { trackHeightPx = it.height }
+                    .pointerInput(timelineItems.size, trackHeightPx) {
+                        detectVerticalDragGestures(
+                            onDragStart = { offset ->
+                                isDraggingFastScroll = true
+                                val frac = (offset.y / trackHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                                dragFraction = frac
+                                val target = (frac * (timelineItems.size - 1)).roundToInt()
+                                    .coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
+                                coroutineScope.launch { gridState.scrollToItem(target) }
+                            },
+                            onVerticalDrag = { change, _ ->
+                                change.consume()
+                                val frac = (change.position.y / trackHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                                dragFraction = frac
+                                val target = (frac * (timelineItems.size - 1)).roundToInt()
+                                    .coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
+                                coroutineScope.launch { gridState.scrollToItem(target) }
+                            },
+                            onDragEnd = { isDraggingFastScroll = false },
+                            onDragCancel = { isDraggingFastScroll = false },
+                        )
+                    },
+            ) {
+                AnimatedVisibility(
+                    visible = showFastScrollOverlay,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset { IntOffset(0, thumbOffsetYPx) },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        if (activeBubbleLabel.isNotBlank()) {
+                            Surface(
+                                color = PhotosSurfaceElevated,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
+                                shadowElevation = 4.dp,
+                            ) {
+                                Text(
+                                    text = activeBubbleLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = PhotosTextPrimary,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+
+                        Surface(
+                            color = if (isDraggingFastScroll) PhotosAccentBlue else PhotosSurfaceElevated,
+                            shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                            border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(48.dp)
+                                .testTag("vault_fast_scroller_thumb"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.UnfoldMore,
+                                    contentDescription = "تمرير سريع",
+                                    tint = if (isDraggingFastScroll) PhotosOnAccentBlue else PhotosTextPrimary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VaultDateSectionHeader(
+    title: String,
+    isSelectionMode: Boolean,
+    allSelected: Boolean,
+    onToggleGroupSelection: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp,
+            ),
+            color = PhotosTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        if (isSelectionMode) {
+            IconButton(
+                onClick = onToggleGroupSelection,
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+                Icon(
+                    imageVector = if (allSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (allSelected) "إلغاء تحديد يوم $title" else "تحديد كل يوم $title",
+                    tint = if (allSelected) PhotosAccentBlue else PhotosTextSecondary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun VaultPhotosMediaTile(
+    entry: VaultFileEntry,
+    cipher: VaultCipher,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val isVideo = entry.category == VaultCategory.VIDEOS
+
+    val cachedInitial = remember(entry.uriString, entry.localFilePath, entry.lastModifiedMs, entry.sizeBytes) {
+        VaultThumbCache.get(entry)
+    }
+
+    val thumbResult by produceState<VaultCachedThumb?>(
+        initialValue = cachedInitial,
+        entry.uriString,
+        entry.localFilePath,
+        entry.category,
+    ) {
+        if (value == null) {
+            value = loadVaultMediaThumb(context, cipher, entry)
+        }
+    }
+
+    val tileScale by animateFloatAsState(
+        targetValue = if (isSelected) 0.85f else 1f,
+        label = "vault_tile_scale",
+    )
+    val tileCorner by animateDpAsState(
+        targetValue = if (isSelected) 12.dp else 1.dp,
+        label = "vault_tile_corner",
+    )
+
+    val bitmap = thumbResult?.bitmap
+    val durationMs = thumbResult?.durationMs ?: 0L
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .background(
+                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.28f) else PhotosSurfaceDark,
+            )
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .testTag("vault_entry_${entry.id}"),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = tileScale
+                    scaleY = tileScale
+                }
+                .clip(RoundedCornerShape(tileCorner))
+                .background(PhotosSurfaceDark),
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = entry.displayTitle,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(PhotosSurfaceDark),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isVideo) Icons.Rounded.PlayArrow else Icons.Rounded.Image,
+                        contentDescription = entry.displayTitle,
+                        tint = PhotosTextSecondary.copy(alpha = 0.65f),
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+
+            if (isVideo) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.58f),
+                    shape = RoundedCornerShape(6.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (durationMs > 0L) {
+                            Text(
+                                text = formatDurationMs(durationMs),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = Color.White,
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "فيديو ${entry.displayTitle}",
+                            tint = Color.White,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isSelectionMode) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected) PhotosOnAccentBlue else Color.Black.copy(alpha = 0.45f),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                    contentDescription = if (isSelected) "محدد" else "تحديد",
+                    tint = if (isSelected) PhotosAccentBlue else Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+private suspend fun loadVaultMediaThumb(
+    context: Context,
+    cipher: VaultCipher,
+    entry: VaultFileEntry,
+): VaultCachedThumb {
+    VaultThumbCache.get(entry)?.let { return it }
+    val loaded = withContext(Dispatchers.IO) {
+        if (entry.category == VaultCategory.VIDEOS) {
+            decodeVideoThumbAndDuration(context, cipher, entry)
+        } else {
+            VaultCachedThumb(
+                bitmap = decodePhotoThumb(cipher, entry, maxDim = 420),
+                durationMs = 0L,
+            )
+        }
+    }
+    VaultThumbCache.put(entry, loaded)
+    return loaded
+}
+
+private fun decodePhotoThumb(cipher: VaultCipher, entry: VaultFileEntry, maxDim: Int): ImageBitmap? {
+    val localFile = entry.localFilePath?.let(::File)?.takeIf { it.exists() }
+    val uri = Uri.parse(entry.uriString)
+    fun openStream() = if (localFile != null) {
+        cipher.openDecryptedInputStream(localFile)
+    } else {
+        cipher.openDecryptedInputStream(uri)
+    }
+
+    return runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        openStream().use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sampleSize = 1
+        while (longest / sampleSize > maxDim && sampleSize < 32) {
+            sampleSize *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        openStream().use { stream ->
+            BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+        }
+    }.getOrNull()
+}
+
+private fun decodeVideoThumbAndDuration(
+    context: Context,
+    cipher: VaultCipher,
+    entry: VaultFileEntry,
+): VaultCachedThumb {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        val localFile = entry.localFilePath?.let(::File)?.takeIf { it.exists() }
+        val dataSource = VaultEncryptedMediaDataSource(
+            context = context.applicationContext,
+            cipher = cipher,
+            localFile = localFile,
+            uri = Uri.parse(entry.uriString),
+        )
+        retriever.setDataSource(dataSource)
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull()
+            ?.coerceAtLeast(0L)
+            ?: 0L
+        val frame = retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: retriever.getFrameAtTime(0L)
+        VaultCachedThumb(
+            bitmap = frame?.asImageBitmap(),
+            durationMs = durationMs,
+        )
+    } catch (_: Throwable) {
+        VaultCachedThumb(bitmap = null, durationMs = 0L)
+    } finally {
+        runCatching { retriever.release() }
+    }
+}

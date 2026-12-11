@@ -70,7 +70,6 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
         backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
     )
 
-    val noScreenshotEnabled: StateFlow<Boolean> = appPreferences.noScreenshotEnabled
     val ytDlpBackendUrl: StateFlow<String> = appPreferences.ytDlpBackendUrl
     val instagramDownloadState: StateFlow<InstagramDownloadUiState> = instagramVaultDownloader.state
     val instagramCooldownSec: StateFlow<Int> = instagramVaultDownloader.cooldownRemainingSec
@@ -404,10 +403,6 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun clearVaultStatusMessage() {
         _vaultStatusMessage.value = null
-    }
-
-    fun setNoScreenshotEnabled(enabled: Boolean) {
-        appPreferences.setNoScreenshotEnabled(enabled)
     }
 
     companion object {

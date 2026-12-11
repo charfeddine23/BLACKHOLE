@@ -92,6 +92,7 @@ import com.example.ui.theme.GlassStrokeBright
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.PhotosBgDark
 import com.example.ui.theme.PlasmaViolet
 import com.example.ui.viewmodel.BlackholeViewModel
 import com.example.vault.browser.EphemeralSessionManager
@@ -527,50 +528,68 @@ fun VaultScreen(
     val safeInsets = rememberSafeScreenInsets(cutoutExtraTop = 8.dp, minTop = 36.dp, minBottom = 16.dp)
     val activeCategory = uiState.selectedCategory
 
+    val containerBgColor = if (uiState.isLocked) ObsidianVoid else PhotosBgDark
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
             .testTag("vault_screen"),
-        containerColor = ObsidianVoid,
+        containerColor = containerBgColor,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { _ ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(ObsidianVoid)
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                PlasmaViolet.copy(alpha = 0.14f),
-                                NeonCyan.copy(alpha = 0.06f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.35f),
-                            radius = size.minDimension * 0.78f,
-                        ),
-                        radius = size.minDimension * 0.78f,
-                        center = Offset(size.width * 0.5f, size.height * 0.35f),
-                    )
-                }
-                .padding(top = safeInsets.top, bottom = safeInsets.bottom),
+                .background(containerBgColor),
         ) {
-            when {
-                uiState.isLocked -> {
-                    VaultLockedGate(
-                        uiState = uiState,
-                        noScreenshotEnabled = noScreenshotEnabled,
-                        biometricMessage = biometricError,
-                        onBack = {
-                            vaultViewModel.lockVaultNow()
-                            onBack()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        if (uiState.isLocked) {
+                            Modifier.drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            PlasmaViolet.copy(alpha = 0.14f),
+                                            NeonCyan.copy(alpha = 0.06f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(size.width * 0.5f, size.height * 0.35f),
+                                        radius = size.minDimension * 0.78f,
+                                    ),
+                                    radius = size.minDimension * 0.78f,
+                                    center = Offset(size.width * 0.5f, size.height * 0.35f),
+                                )
+                            }
+                        } else {
+                            Modifier
                         },
-                        onTriggerBiometric = triggerBiometricAuth,
-                        onDismissStatus = vaultViewModel::dismissStatus,
                     )
-                }
-                uiState.isPrivateBrowserOpen -> {
-                    DownloadedVideosBrowserPanel(
+                    .padding(top = safeInsets.top),
+            ) {
+                when {
+                    uiState.isLocked -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(bottom = safeInsets.bottom),
+                        ) {
+                            VaultLockedGate(
+                                uiState = uiState,
+                                noScreenshotEnabled = noScreenshotEnabled,
+                                biometricMessage = biometricError,
+                                onBack = {
+                                    vaultViewModel.lockVaultNow()
+                                    onBack()
+                                },
+                                onTriggerBiometric = triggerBiometricAuth,
+                                onDismissStatus = vaultViewModel::dismissStatus,
+                            )
+                        }
+                    }
+                    uiState.isPrivateBrowserOpen -> {
+                        DownloadedVideosBrowserPanel(
                         syncedDomains = blackholeUiState.syncedDomains,
                         storedCookieCount = blackholeUiState.storedCookieCount,
                         isPermanentCookieLock = blackholeUiState.isPermanentCookieLock,
@@ -707,19 +726,26 @@ fun VaultScreen(
                         },
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(bottom = safeInsets.bottom)
                             .testTag("vault_private_browser_panel"),
                     )
                 }
                 activeCategory == null -> {
                     VaultHomeCategoriesDashboard(
                         uiState = uiState,
+                        cipher = vaultViewModel.getCipher(),
                         onBack = {
                             vaultViewModel.lockVaultNow()
                             onBack()
                         },
                         onOpenSettings = { showVaultSettings = true },
+                        onLockVaultNow = vaultViewModel::lockVaultNow,
                         onOpenCategory = { cat -> vaultViewModel.selectCategory(cat) },
                         onOpenPrivateBrowser = vaultViewModel::openPrivateBrowser,
+                        onQuickImport = openInAppDevicePicker,
+                        onOpenEntry = vaultViewModel::openEntry,
+                        onRestoreEntries = vaultViewModel::restoreEntries,
+                        onDeleteEntries = vaultViewModel::deleteEntries,
                         onRequestAllFilesAccess = requestAllFilesAccess,
                         onRetryDeletePendingOriginals = vaultViewModel::retryDeletePendingOriginals,
                         onDismissPendingOriginals = vaultViewModel::dismissPendingUnremovedOriginals,
@@ -775,57 +801,45 @@ fun VaultScreen(
             }
 
             if (!uiState.isLocked && uiState.devicePicker.isOpen) {
-                VaultDevicePickerSheet(
-                    pickerState = uiState.devicePicker,
-                    hasMediaAccess = uiState.hasMediaAccess,
-                    hasAllFilesAccess = uiState.hasAllFilesAccess,
-                    onClose = vaultViewModel::closeDevicePicker,
-                    onNavigateUpDirectory = { vaultViewModel.navigateUpDeviceDirectory() },
-                    onOpenDirectory = vaultViewModel::navigateToDeviceDirectory,
-                    onSwitchBrowseMode = vaultViewModel::setDevicePickerBrowseMode,
-                    onToggleSelect = vaultViewModel::togglePickerSelection,
-                    onClearSelection = vaultViewModel::clearPickerSelection,
-                    onConfirmMoveSelected = vaultViewModel::moveSelectedDeviceItemsToVault,
-                    onRequestMediaPermission = requestMediaAccessPermission,
-                    onRequestAllFilesAccess = requestAllFilesAccess,
-                    onOpenSystemPickerFallback = {
-                        launchSystemPickerFallback(
-                            uiState.devicePicker.category,
-                            uiState.devicePicker.browseFoldersMode,
-                        )
-                    },
-                )
-            }
-
-            uiState.activePlayback?.let { session ->
-                when (session.category) {
-                    VaultCategory.PHOTOS -> VaultProtectedPhotoViewer(
-                        session = session,
-                        cipher = vaultViewModel.getCipher(),
-                        noScreenshotEnabled = noScreenshotEnabled,
-                        onRestore = vaultViewModel::restoreActivePlayback,
-                        onDelete = vaultViewModel::deleteActivePlayback,
-                        onClose = vaultViewModel::closePlayer,
-                    )
-                    VaultCategory.VIDEOS -> VaultProtectedVideoPlayer(
-                        session = session,
-                        cipher = vaultViewModel.getCipher(),
-                        noScreenshotEnabled = noScreenshotEnabled,
-                        onRestore = vaultViewModel::restoreActivePlayback,
-                        onDelete = vaultViewModel::deleteActivePlayback,
-                        onClose = vaultViewModel::closePlayer,
-                    )
-                    VaultCategory.FILES -> VaultProtectedFileViewer(
-                        session = session,
-                        cipher = vaultViewModel.getCipher(),
-                        noScreenshotEnabled = noScreenshotEnabled,
-                        onBeforeExternalOpen = vaultViewModel::beginExternalSystemFlow,
-                        onReportOpenError = vaultViewModel::reportStatusError,
-                        onRestore = vaultViewModel::restoreActivePlayback,
-                        onDelete = vaultViewModel::deleteActivePlayback,
-                        onClose = vaultViewModel::closePlayer,
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = safeInsets.bottom),
+                ) {
+                    VaultDevicePickerSheet(
+                        pickerState = uiState.devicePicker,
+                        hasMediaAccess = uiState.hasMediaAccess,
+                        hasAllFilesAccess = uiState.hasAllFilesAccess,
+                        onClose = vaultViewModel::closeDevicePicker,
+                        onNavigateUpDirectory = { vaultViewModel.navigateUpDeviceDirectory() },
+                        onOpenDirectory = vaultViewModel::navigateToDeviceDirectory,
+                        onSwitchBrowseMode = vaultViewModel::setDevicePickerBrowseMode,
+                        onToggleSelect = vaultViewModel::togglePickerSelection,
+                        onClearSelection = vaultViewModel::clearPickerSelection,
+                        onConfirmMoveSelected = vaultViewModel::moveSelectedDeviceItemsToVault,
+                        onRequestMediaPermission = requestMediaAccessPermission,
+                        onRequestAllFilesAccess = requestAllFilesAccess,
+                        onOpenSystemPickerFallback = {
+                            launchSystemPickerFallback(
+                                uiState.devicePicker.category,
+                                uiState.devicePicker.browseFoldersMode,
+                            )
+                        },
                     )
                 }
+            }
+
+            if (uiState.activePlayback?.category == VaultCategory.FILES) {
+                VaultProtectedFileViewer(
+                    session = uiState.activePlayback!!,
+                    cipher = vaultViewModel.getCipher(),
+                    noScreenshotEnabled = noScreenshotEnabled,
+                    onBeforeExternalOpen = vaultViewModel::beginExternalSystemFlow,
+                    onReportOpenError = vaultViewModel::reportStatusError,
+                    onRestore = vaultViewModel::restoreActivePlayback,
+                    onDelete = vaultViewModel::deleteActivePlayback,
+                    onClose = vaultViewModel::closePlayer,
+                )
             }
 
             if (inspectorState !is VaultInspectorUiState.Idle) {
@@ -853,6 +867,34 @@ fun VaultScreen(
                     onCancelDownload = viewModel::cancelInstagramDownload,
                     onSaveBackendBaseUrl = viewModel::setYtDlpBackendUrl,
                     onDismiss = viewModel::dismissInstagramResolverSheet,
+                )
+            }
+            }
+
+            // Fullscreen edge-to-edge swipeable Google Photos media pager for Photos & Videos
+            val playbackSession = uiState.activePlayback
+            if (playbackSession != null && playbackSession.category != VaultCategory.FILES) {
+                val pagerMediaEntries = remember(uiState.entries, activeCategory) {
+                    uiState.entries
+                        .filter { entry ->
+                            when (activeCategory) {
+                                VaultCategory.PHOTOS, VaultCategory.VIDEOS -> entry.category == activeCategory
+                                else -> entry.category == VaultCategory.PHOTOS || entry.category == VaultCategory.VIDEOS
+                            }
+                        }
+                        .sortedWith(
+                            compareByDescending<com.example.vault.data.VaultFileEntry> { it.lastModifiedMs }
+                                .thenBy { it.displayTitle },
+                        )
+                }
+                VaultProtectedMediaPagerViewer(
+                    mediaEntries = pagerMediaEntries,
+                    initialUri = playbackSession.uriString,
+                    cipher = vaultViewModel.getCipher(),
+                    noScreenshotEnabled = noScreenshotEnabled,
+                    onRestoreEntry = { entry -> vaultViewModel.restoreEntry(entry) },
+                    onDeleteEntry = { entry -> vaultViewModel.deleteEntry(entry) },
+                    onClose = vaultViewModel::closePlayer,
                 )
             }
         }

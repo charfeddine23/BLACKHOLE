@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,13 +52,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassStrokeBright
-import com.example.ui.theme.MutedSlate
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.PlasmaViolet
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosAccentBlueContainer
+import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosOnAccentBlue
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
 import com.example.vault.data.VaultStorageMode
 import com.example.vault.ui.VaultUiState
 
@@ -76,13 +80,15 @@ fun VaultSettingsOverlay(
     onClose: () -> Unit,
 ) {
     Surface(
-        color = ObsidianVoid,
+        color = PhotosBgDark,
         modifier = Modifier
             .fillMaxSize()
             .testTag("vault_settings_overlay"),
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(
@@ -106,7 +112,7 @@ fun VaultSettingsOverlay(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "رجوع إلى الخزنة",
-                        tint = ChromeSilver,
+                        tint = PhotosTextPrimary,
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
@@ -114,12 +120,12 @@ fun VaultSettingsOverlay(
                     Text(
                         text = "إعدادات الخزنة",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ChromeSilver,
+                        color = PhotosTextPrimary,
                     )
                     Text(
                         text = "الأمان، الصلاحيات وموقع التخزين",
                         style = MaterialTheme.typography.labelSmall,
-                        color = NeonCyan,
+                        color = PhotosAccentBlue,
                     )
                 }
             }
@@ -157,12 +163,12 @@ fun VaultSettingsOverlay(
 
                 val screenshotAccent = if (noScreenshotEnabled) EmeraldPulse else AmberWarning
                 Surface(
-                    color = Color(0xFF0E1522),
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(0.95.dp, screenshotAccent.copy(alpha = 0.45f)),
+                    color = PhotosSurfaceDark,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable { onToggleNoScreenshot(!noScreenshotEnabled) }
                         .testTag("vault_no_screenshot_card"),
                 ) {
@@ -180,7 +186,6 @@ fun VaultSettingsOverlay(
                             Surface(
                                 color = screenshotAccent.copy(alpha = 0.15f),
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(0.8.dp, screenshotAccent.copy(alpha = 0.5f)),
                                 modifier = Modifier.size(44.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -201,7 +206,7 @@ fun VaultSettingsOverlay(
                                 Text(
                                     text = "منع التقاط الشاشة (No Screenshot)",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = ChromeSilver,
+                                    color = PhotosTextPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
@@ -211,7 +216,7 @@ fun VaultSettingsOverlay(
                                         "معطّل — يسمح بالتقاط وتسجيل الشاشة داخل الخزنة."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSlate,
+                                    color = PhotosTextSecondary,
                                 )
                             }
                         }
@@ -220,11 +225,11 @@ fun VaultSettingsOverlay(
                             checked = noScreenshotEnabled,
                             onCheckedChange = onToggleNoScreenshot,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = ObsidianVoid,
-                                checkedTrackColor = EmeraldPulse,
-                                uncheckedThumbColor = ChromeSilver,
-                                uncheckedTrackColor = Color(0xFF1E283A),
-                                uncheckedBorderColor = GlassStrokeBright.copy(alpha = 0.35f),
+                                checkedThumbColor = PhotosOnAccentBlue,
+                                checkedTrackColor = PhotosAccentBlue,
+                                uncheckedThumbColor = PhotosTextSecondary,
+                                uncheckedTrackColor = PhotosSurfaceElevated,
+                                uncheckedBorderColor = PhotosOutlineSubtle,
                             ),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
@@ -233,14 +238,14 @@ fun VaultSettingsOverlay(
                     }
                 }
 
-                // Lock Vault Now Action (moved from header into Vault Settings)
+                // Lock Vault Now Action
                 Surface(
-                    color = Color(0xFF0E1522),
-                    shape = RoundedCornerShape(20.dp),
-                    border = BorderStroke(0.9.dp, PlasmaViolet.copy(alpha = 0.5f)),
+                    color = PhotosSurfaceDark,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable {
                             onClose()
                             onLockVaultNow()
@@ -260,16 +265,15 @@ fun VaultSettingsOverlay(
                             modifier = Modifier.weight(1f),
                         ) {
                             Surface(
-                                color = PlasmaViolet.copy(alpha = 0.16f),
+                                color = PhotosAccentBlueContainer,
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(0.8.dp, PlasmaViolet.copy(alpha = 0.55f)),
                                 modifier = Modifier.size(44.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.Lock,
                                         contentDescription = "قفل الخزنة الآن",
-                                        tint = PlasmaViolet,
+                                        tint = PhotosAccentBlue,
                                         modifier = Modifier.size(21.dp),
                                     )
                                 }
@@ -279,24 +283,24 @@ fun VaultSettingsOverlay(
                                 Text(
                                     text = "قفل الخزنة الآن",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = ChromeSilver,
+                                    color = PhotosTextPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "إغلاق الخزنة فوراً وتأمينها بالبصمة",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MutedSlate,
+                                    color = PhotosTextSecondary,
                                 )
                             }
                         }
                         Surface(
-                            color = PlasmaViolet.copy(alpha = 0.18f),
+                            color = PhotosAccentBlueContainer,
                             shape = RoundedCornerShape(50),
                         ) {
                             Text(
                                 text = "قفل",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = PlasmaViolet,
+                                color = PhotosAccentBlue,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                             )
                         }
@@ -344,7 +348,7 @@ fun VaultSettingsOverlay(
                 Text(
                     text = "الوضع الحالي: ${uiState.storageLabel}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan,
+                    color = PhotosAccentBlue,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
 
@@ -352,7 +356,7 @@ fun VaultSettingsOverlay(
                     title = "الخزنة الداخلية المعزولة (موصى به)",
                     subtitle = "مخفية كلياً داخل مساحة التطبيق ومشفرة بـ AES-256.",
                     icon = Icons.Rounded.Lock,
-                    accent = NeonCyan,
+                    accent = PhotosAccentBlue,
                     selected = uiState.storageMode == VaultStorageMode.INTERNAL,
                     onClick = onSelectInternalStorage,
                     testTag = "vault_storage_internal",
@@ -362,7 +366,7 @@ fun VaultSettingsOverlay(
                     title = "مجلد خارجي مخصص (SAF)",
                     subtitle = "اختر مجلداً على ذاكرة الهاتف أو بطاقة SD مع بقاء الملفات مشفرة.",
                     icon = Icons.Outlined.CreateNewFolder,
-                    accent = PlasmaViolet,
+                    accent = PhotosAccentBlue,
                     selected = uiState.storageMode == VaultStorageMode.SAF_EXTERNAL,
                     onClick = onSelectSafFolder,
                     testTag = "vault_storage_saf_external",
@@ -400,7 +404,7 @@ private fun VaultSettingsSectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-        color = MutedSlate,
+        color = PhotosTextSecondary,
         modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
@@ -417,9 +421,9 @@ private fun VaultPermissionSettingRow(
 ) {
     val accent = if (granted) EmeraldPulse else AmberWarning
     Surface(
-        color = Color(0xFF0E1522),
+        color = PhotosSurfaceDark,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(0.85.dp, accent.copy(alpha = 0.42f)),
+        border = BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag),
@@ -454,7 +458,7 @@ private fun VaultPermissionSettingRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = ChromeSilver,
+                        color = PhotosTextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -462,7 +466,7 @@ private fun VaultPermissionSettingRow(
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedSlate,
+                        color = PhotosTextSecondary,
                     )
                 }
             }
@@ -470,7 +474,7 @@ private fun VaultPermissionSettingRow(
             if (granted) {
                 OutlinedButton(
                     onClick = onAction,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(50),
                     border = BorderStroke(0.85.dp, EmeraldPulse.copy(alpha = 0.55f)),
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
@@ -483,10 +487,10 @@ private fun VaultPermissionSettingRow(
             } else {
                 Button(
                     onClick = onAction,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = AmberWarning,
-                        contentColor = ObsidianVoid,
+                        contentColor = PhotosBgDark,
                     ),
                     modifier = Modifier.minimumInteractiveComponentSize(),
                 ) {
@@ -511,11 +515,11 @@ private fun VaultStorageOptionCard(
     testTag: String,
 ) {
     Surface(
-        color = if (selected) accent.copy(alpha = 0.14f) else Color(0xFF0E1522),
+        color = if (selected) PhotosAccentBlueContainer.copy(alpha = 0.45f) else PhotosSurfaceDark,
         shape = RoundedCornerShape(18.dp),
         border = BorderStroke(
-            width = if (selected) 1.3.dp else 0.8.dp,
-            color = if (selected) accent else GlassStrokeBright.copy(alpha = 0.24f),
+            width = if (selected) 1.3.dp else 0.7.dp,
+            color = if (selected) PhotosAccentBlue else PhotosOutlineSubtle.copy(alpha = 0.45f),
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -554,13 +558,13 @@ private fun VaultStorageOptionCard(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = ChromeSilver,
+                        color = PhotosTextPrimary,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MutedSlate,
+                        color = PhotosTextSecondary,
                     )
                 }
             }
@@ -568,7 +572,7 @@ private fun VaultStorageOptionCard(
             Icon(
                 imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = if (selected) "مختار" else "اختيار",
-                tint = if (selected) accent else MutedSlate,
+                tint = if (selected) PhotosAccentBlue else PhotosTextSecondary,
                 modifier = Modifier.size(22.dp),
             )
         }
