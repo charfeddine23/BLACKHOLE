@@ -1,9 +1,19 @@
 package com.example.engine.network
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.example.MainActivity
+import com.example.R
 import com.example.engine.extractor.VideoStreamExtractor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -242,6 +252,9 @@ class CloudflareDnsVpnService : VpnService() {
             return
         }
 
+        ensureNotificationChannel()
+        startForegroundTunnelNotification()
+
         val pfd = runCatching {
             Builder()
                 .setSession("Blackhole 1.1.1.1 VPN")
@@ -257,6 +270,7 @@ class CloudflareDnsVpnService : VpnService() {
 
         if (pfd == null) {
             _isVpnActive.value = false
+            stopForegroundCompat()
             stopSelf()
             return
         }
@@ -336,15 +350,71 @@ class CloudflareDnsVpnService : VpnService() {
         }.getOrNull()
     }
 
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                VPN_CHANNEL_ID,
+                "1.1.1.1 DNS Shield",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Encrypted DNS-over-HTTPS tunnel"
+            }
+            manager.createNotificationChannel(channel)
+        }
+    }
+
+    private fun startForegroundTunnelNotification() {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification: Notification = NotificationCompat.Builder(this, VPN_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Blackhole 1.1.1.1 DNS Shield")
+            .setContentText("Encrypted DNS-over-HTTPS tunnel active")
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openIntent)
+            .build()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    VPN_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(VPN_NOTIFICATION_ID, notification)
+            }
+        }
+    }
+
+    private fun stopForegroundCompat() {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        }
+    }
+
     private fun stopVpnTunnel() {
         tunnelJob?.cancel()
         tunnelJob = null
         runCatching { vpnInterface?.close() }
         vpnInterface = null
         _isVpnActive.value = false
+        stopForegroundCompat()
     }
 
     companion object {
+        private const val VPN_CHANNEL_ID = "blackhole_dns_vpn"
+        private const val VPN_NOTIFICATION_ID = 4099
         const val ACTION_START = "com.example.action.VPN_1111_START"
         const val ACTION_STOP = "com.example.action.VPN_1111_STOP"
 
@@ -358,14 +428,21 @@ class CloudflareDnsVpnService : VpnService() {
             val intent = Intent(context, CloudflareDnsVpnService::class.java).apply {
                 action = ACTION_START
             }
-            context.startService(intent)
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }
         }
 
         fun stop(context: Context) {
+            if (!_isVpnActive.value) return
             val intent = Intent(context, CloudflareDnsVpnService::class.java).apply {
                 action = ACTION_STOP
             }
-            context.startService(intent)
+            runCatching {
+                context.startService(intent)
+            }.onFailure {
+                _isVpnActive.value = false
+            }
         }
     }
 }

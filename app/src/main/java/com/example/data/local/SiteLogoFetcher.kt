@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.example.engine.extractor.VideoStreamExtractor
+import com.example.vault.browser.SafeWebViewConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -35,8 +36,7 @@ object SiteLogoFetcher {
             .build()
     }
 
-    private const val BROWSER_USER_AGENT =
-        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    private const val BROWSER_USER_AGENT = SafeWebViewConfig.STANDARD_ANDROID_CHROME_USER_AGENT
 
     private val LINK_TAG_REGEX = Pattern.compile(
         "<link\\b([^>]+)>",

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.extractor.MetaVideoPowerExtractor
 import com.example.engine.extractor.VideoStreamExtractor
+import com.example.engine.media.HlsSegmentDownloader
 import com.example.engine.media.LocalMediaMuxer
 import com.example.engine.media.TurboHttpDownloader
 import com.example.engine.network.ClientSpoofer
@@ -64,6 +65,9 @@ sealed interface InstagramDownloadUiState {
         val qualityLabel: String,
         val sourceLabel: String,
         val audioStreamUrl: String? = null,
+        val isHls: Boolean = false,
+        val carouselItems: List<InstagramCarouselMedia> = emptyList(),
+        val selectedCarouselIndex: Int = 0,
     ) : InstagramDownloadUiState
 
     data class Downloading(
@@ -88,6 +92,15 @@ sealed interface InstagramDownloadUiState {
         val cooldownRemainingSec: Int = 0,
     ) : InstagramDownloadUiState
 }
+
+data class InstagramCarouselMedia(
+    val title: String,
+    val thumbnailUrl: String?,
+    val durationSeconds: Double,
+    val streamUrl: String,
+    val qualityLabel: String,
+    val isHls: Boolean = false,
+)
 
 private data class PublicInstagramPreview(
     val title: String = "",
@@ -212,19 +225,49 @@ class InstagramVaultDownloader(
                         val response = backendApi.resolveInstagram(
                             InstagramResolveRequest(pageUrl = canonicalUrl),
                         )
+                        val carousel = response.carouselItems.mapIndexedNotNull { idx, dto ->
+                            val itemStream = dto.streamUrl.trim()
+                            if (!itemStream.startsWith("http", ignoreCase = true)) return@mapIndexedNotNull null
+                            InstagramCarouselMedia(
+                                title = dto.title.ifBlank {
+                                    response.title.ifBlank { "Instagram_${response.shortcode ?: "Media"}_${idx + 1}" }
+                                },
+                                thumbnailUrl = dto.thumbnail?.takeIf { it.startsWith("http", true) }
+                                    ?: response.thumbnail?.takeIf { it.startsWith("http", true) },
+                                durationSeconds = dto.duration.coerceAtLeast(0.0),
+                                streamUrl = itemStream,
+                                qualityLabel = dto.qualityLabel.ifBlank { "HD" },
+                                isHls = itemStream.contains(".m3u8", ignoreCase = true) ||
+                                    dto.ext.equals("m3u8", ignoreCase = true),
+                            )
+                        }
                         val streamUrl = response.streamUrl.trim()
+                            .takeIf { it.startsWith("http", ignoreCase = true) }
+                            ?: carousel.firstOrNull()?.streamUrl.orEmpty()
                         if (streamUrl.startsWith("http", ignoreCase = true)) {
                             consecutiveRateLimits = 0
+                            val firstCarousel = carousel.firstOrNull()
+                            val isHlsStream = streamUrl.contains(".m3u8", ignoreCase = true) ||
+                                response.ext.equals("m3u8", ignoreCase = true) ||
+                                (firstCarousel?.isHls == true && streamUrl == firstCarousel.streamUrl)
                             _state.value = InstagramDownloadUiState.PreviewReady(
                                 normalizedUrl = response.normalizedUrl.ifBlank { canonicalUrl },
-                                title = response.title.ifBlank {
+                                title = firstCarousel?.title ?: response.title.ifBlank {
                                     "Instagram_${response.shortcode ?: "Reel"}"
                                 },
-                                thumbnailUrl = response.thumbnail?.takeIf { it.startsWith("http", true) },
-                                durationSeconds = response.duration.coerceAtLeast(0.0),
+                                thumbnailUrl = firstCarousel?.thumbnailUrl
+                                    ?: response.thumbnail?.takeIf { it.startsWith("http", true) },
+                                durationSeconds = (firstCarousel?.durationSeconds ?: response.duration).coerceAtLeast(0.0),
                                 streamUrl = streamUrl,
-                                qualityLabel = response.qualityLabel.ifBlank { "HD" },
-                                sourceLabel = "FastAPI yt-dlp Backend",
+                                qualityLabel = firstCarousel?.qualityLabel ?: response.qualityLabel.ifBlank { "HD" },
+                                sourceLabel = if (carousel.size > 1) {
+                                    "FastAPI yt-dlp Backend (${carousel.size} items)"
+                                } else {
+                                    "FastAPI yt-dlp Backend"
+                                },
+                                isHls = isHlsStream,
+                                carouselItems = carousel,
+                                selectedCarouselIndex = 0,
                             )
                             return@launch
                         } else if (!response.error.isNullOrBlank()) {
@@ -250,15 +293,13 @@ class InstagramVaultDownloader(
                             )
                             return@launch
                         }
-                        if (code == 400 || code == 404 || code == 422 || code == 504) {
-                            _state.value = InstagramDownloadUiState.Error(
-                                message = detail ?: "Resolver returned HTTP $code for this Instagram link.",
-                                normalizedUrl = canonicalUrl,
-                                httpCode = code,
-                                cooldownRemainingSec = _cooldownRemainingSec.value,
-                            )
-                            return@launch
-                        }
+                        _state.value = InstagramDownloadUiState.Error(
+                            message = detail ?: "Resolver server returned HTTP $code for this Instagram link.",
+                            normalizedUrl = canonicalUrl,
+                            httpCode = code,
+                            cooldownRemainingSec = _cooldownRemainingSec.value,
+                        )
+                        return@launch
                     } catch (_: IOException) {
                         // Backend unreachable locally — fall through to cookie-free public extraction
                     }
@@ -274,10 +315,12 @@ class InstagramVaultDownloader(
                     fetchCookieFreePublicPreview(canonicalUrl)
                 }.getOrNull()
 
-                if (chosenStream != null && !chosenStream.isHls) {
+                if (chosenStream != null) {
                     consecutiveRateLimits = 0
                     val title = previewMeta?.title?.takeIf { it.isNotBlank() }
                         ?: chosenStream.title.ifBlank { "Instagram Reel" }
+                    val isHlsStream = chosenStream.isHls ||
+                        chosenStream.streamUrl.contains(".m3u8", ignoreCase = true)
                     _state.value = InstagramDownloadUiState.PreviewReady(
                         normalizedUrl = publicOutcome.canonicalUrl.ifBlank { canonicalUrl },
                         title = title,
@@ -291,6 +334,7 @@ class InstagramVaultDownloader(
                             "Cookie-Free Public Resolver"
                         },
                         audioStreamUrl = chosenStream.audioStreamUrl,
+                        isHls = isHlsStream,
                     )
                 } else {
                     val isAuthOrLimit = publicOutcome.authChallenge || previewMeta?.httpStatusCode in listOf(403, 429)
@@ -357,89 +401,122 @@ class InstagramVaultDownloader(
                         "Referer" to "https://www.instagram.com/",
                     ),
                 )
-                val request = Request.Builder()
-                    .url(current.streamUrl)
-                    .get()
-                    .apply { reqHeaders.forEach { (k, v) -> header(k, v) } }
-                    .build()
 
-                cookieFreeClient.newCall(request).execute().use { response ->
-                    val code = response.code
-                    if (code == 403 || code == 429 || code == 401) {
-                        val backoff = applyRateLimitBackoff()
-                        _state.value = InstagramDownloadUiState.Error(
-                            message = "Download rejected by CDN (HTTP $code). Wait ${backoff}s and re-resolve.",
-                            normalizedUrl = current.normalizedUrl,
-                            httpCode = code,
-                            cooldownRemainingSec = backoff,
-                        )
-                        return@launch
-                    }
-                    if (!response.isSuccessful) {
-                        _state.value = InstagramDownloadUiState.Error(
-                            message = "Video stream returned HTTP $code.",
-                            normalizedUrl = current.normalizedUrl,
-                            httpCode = code,
-                        )
-                        return@launch
-                    }
-
-                    val body = response.body
-                    if (body == null) {
-                        _state.value = InstagramDownloadUiState.Error(
-                            message = "Empty video response body.",
-                            normalizedUrl = current.normalizedUrl,
-                        )
-                        return@launch
-                    }
-
-                    val totalBytes = body.contentLength()
-                    var downloaded = 0L
-                    var lastUiEmitMs = 0L
-                    val buffer = ByteArray(16 * 1024)
-
-                    body.byteStream().use { input ->
-                        FileOutputStream(partFile).use { output ->
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read == -1) break
-                                output.write(buffer, 0, read)
-                                downloaded += read
-
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - lastUiEmitMs >= 90L || (totalBytes > 0L && downloaded >= totalBytes)) {
-                                    lastUiEmitMs = now
-                                    val fraction = if (totalBytes > 0L) {
-                                        (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.94f)
-                                    } else {
-                                        0.4f
-                                    }
-                                    _state.value = InstagramDownloadUiState.Downloading(
-                                        normalizedUrl = current.normalizedUrl,
-                                        title = current.title,
-                                        progress = fraction,
-                                        bytesDownloaded = downloaded,
-                                        totalBytes = totalBytes,
-                                    )
-                                }
+                if (current.isHls || current.streamUrl.contains(".m3u8", ignoreCase = true)) {
+                    val hlsOk = HlsSegmentDownloader(cookieFreeClient).downloadHlsToFile(
+                        playlistUrl = current.streamUrl,
+                        headers = reqHeaders,
+                        outputFile = readyFile,
+                        isCancelled = { activeJob?.isCancelled == true },
+                        onProgress = { downloaded, estTotal, _ ->
+                            val fraction = if (estTotal > 0L) {
+                                (downloaded.toFloat() / estTotal.toFloat()).coerceIn(0f, 0.94f)
+                            } else {
+                                0.35f
                             }
-                            output.flush()
+                            _state.value = InstagramDownloadUiState.Downloading(
+                                normalizedUrl = current.normalizedUrl,
+                                title = current.title,
+                                progress = fraction,
+                                bytesDownloaded = downloaded,
+                                totalBytes = estTotal,
+                            )
+                        },
+                        audioPlaylistUrl = current.audioStreamUrl,
+                    )
+                    if (!hlsOk || !readyFile.exists() || readyFile.length() < MIN_VIDEO_BYTES) {
+                        _state.value = InstagramDownloadUiState.Error(
+                            message = "Failed to download HLS Instagram stream.",
+                            normalizedUrl = current.normalizedUrl,
+                        )
+                        return@launch
+                    }
+                } else {
+                    val request = Request.Builder()
+                        .url(current.streamUrl)
+                        .get()
+                        .apply { reqHeaders.forEach { (k, v) -> header(k, v) } }
+                        .build()
+
+                    cookieFreeClient.newCall(request).execute().use { response ->
+                        val code = response.code
+                        if (code == 403 || code == 429 || code == 401) {
+                            val backoff = applyRateLimitBackoff()
+                            _state.value = InstagramDownloadUiState.Error(
+                                message = "Download rejected by CDN (HTTP $code). Wait ${backoff}s and re-resolve.",
+                                normalizedUrl = current.normalizedUrl,
+                                httpCode = code,
+                                cooldownRemainingSec = backoff,
+                            )
+                            return@launch
+                        }
+                        if (!response.isSuccessful) {
+                            _state.value = InstagramDownloadUiState.Error(
+                                message = "Video stream returned HTTP $code.",
+                                normalizedUrl = current.normalizedUrl,
+                                httpCode = code,
+                            )
+                            return@launch
+                        }
+
+                        val body = response.body
+                        if (body == null) {
+                            _state.value = InstagramDownloadUiState.Error(
+                                message = "Empty video response body.",
+                                normalizedUrl = current.normalizedUrl,
+                            )
+                            return@launch
+                        }
+
+                        val totalBytes = body.contentLength()
+                        var downloaded = 0L
+                        var lastUiEmitMs = 0L
+                        val buffer = ByteArray(16 * 1024)
+
+                        body.byteStream().use { input ->
+                            FileOutputStream(partFile).use { output ->
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = input.read(buffer)
+                                    if (read == -1) break
+                                    output.write(buffer, 0, read)
+                                    downloaded += read
+
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (now - lastUiEmitMs >= 90L || (totalBytes > 0L && downloaded >= totalBytes)) {
+                                        lastUiEmitMs = now
+                                        val fraction = if (totalBytes > 0L) {
+                                            (downloaded.toFloat() / totalBytes.toFloat()).coerceIn(0f, 0.94f)
+                                        } else {
+                                            0.4f
+                                        }
+                                        _state.value = InstagramDownloadUiState.Downloading(
+                                            normalizedUrl = current.normalizedUrl,
+                                            title = current.title,
+                                            progress = fraction,
+                                            bytesDownloaded = downloaded,
+                                            totalBytes = totalBytes,
+                                        )
+                                    }
+                                }
+                                output.flush()
+                            }
+                        }
+
+                        if (!partFile.exists() || downloaded < MIN_VIDEO_BYTES) {
+                            _state.value = InstagramDownloadUiState.Error(
+                                message = "Downloaded file was incomplete or invalid.",
+                                normalizedUrl = current.normalizedUrl,
+                            )
+                            return@launch
+                        }
+
+                        if (!partFile.renameTo(readyFile)) {
+                            partFile.copyTo(readyFile, overwrite = true)
+                            runCatching { partFile.delete() }
                         }
                     }
-
-                    if (!partFile.exists() || downloaded < MIN_VIDEO_BYTES) {
-                        _state.value = InstagramDownloadUiState.Error(
-                            message = "Downloaded file was incomplete or invalid.",
-                            normalizedUrl = current.normalizedUrl,
-                        )
-                        return@launch
-                    }
-
-                    if (!partFile.renameTo(readyFile)) {
-                        partFile.copyTo(readyFile, overwrite = true)
-                        runCatching { partFile.delete() }
-                    }
+                }
 
                     val splitAudioUrl = current.audioStreamUrl?.trim().orEmpty()
                     if (splitAudioUrl.startsWith("http", ignoreCase = true)) {
@@ -507,7 +584,6 @@ class InstagramVaultDownloader(
                         savedLocation = latestEntry?.uriString ?: savedName,
                         entry = latestEntry,
                     )
-                }
             } catch (ce: CancellationException) {
                 _state.value = current
                 throw ce
@@ -529,6 +605,22 @@ class InstagramVaultDownloader(
                 singleFlightMutex.unlock()
             }
         }
+    }
+
+    fun selectCarouselItem(index: Int) {
+        val current = _state.value
+        if (current !is InstagramDownloadUiState.PreviewReady) return
+        val item = current.carouselItems.getOrNull(index) ?: return
+        _state.value = current.copy(
+            title = item.title,
+            thumbnailUrl = item.thumbnailUrl ?: current.thumbnailUrl,
+            durationSeconds = item.durationSeconds,
+            streamUrl = item.streamUrl,
+            qualityLabel = item.qualityLabel,
+            isHls = item.isHls,
+            audioStreamUrl = null,
+            selectedCarouselIndex = index,
+        )
     }
 
     fun cancelActiveOperation() {

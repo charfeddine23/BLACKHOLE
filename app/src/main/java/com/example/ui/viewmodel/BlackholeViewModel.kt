@@ -328,6 +328,10 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
         instagramVaultDownloader.resolveInstagramUrl(normalized)
     }
 
+    fun selectInstagramCarouselItem(index: Int) {
+        instagramVaultDownloader.selectCarouselItem(index)
+    }
+
     fun downloadInstagramPreviewToVault() {
         instagramVaultDownloader.downloadPreviewToVault()
     }

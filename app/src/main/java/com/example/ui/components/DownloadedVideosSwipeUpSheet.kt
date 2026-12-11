@@ -377,6 +377,24 @@ fun DownloadedVideosSwipeUpSheet(
                             onPullFromBrowser(pageUrl)
                             onCollapse()
                         },
+                        onPullCurrentPageWithMedia = { pageUrl, _, sniffedVideos, _, snapshot, interceptedMedia ->
+                            val bestCapturedStream = interceptedMedia
+                                .firstOrNull { !it.isLikelyAd && it.url.startsWith("http", ignoreCase = true) }
+                                ?.url
+                                ?: sniffedVideos.firstOrNull {
+                                    it.startsWith("http", ignoreCase = true) &&
+                                        !com.example.vault.browser.VaultWebViewMonitor.isLikelyAdMediaUrl(it)
+                                }
+                                ?: snapshot?.domCandidateUrls?.firstOrNull {
+                                    it.startsWith("http", ignoreCase = true) &&
+                                        !com.example.vault.browser.VaultWebViewMonitor.isLikelyAdMediaUrl(it)
+                                }
+                            val target = bestCapturedStream ?: pageUrl
+                            if (target.isNotBlank()) {
+                                onPullFromBrowser(target)
+                                onCollapse()
+                            }
+                        },
                         onExitBrowser = { showBrowserTab = false },
                         onDismissStatus = onDismissVaultStatus,
                         onBindWebViewRef = { embeddedWebView = it },

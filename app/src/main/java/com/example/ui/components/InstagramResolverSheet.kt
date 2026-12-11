@@ -7,6 +7,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,6 +108,7 @@ fun InstagramResolverSheet(
     cooldownRemainingSec: Int,
     backendBaseUrl: String,
     onResolveUrl: (String) -> Unit,
+    onSelectCarouselItem: (Int) -> Unit = {},
     onDownloadToVault: () -> Unit,
     onCancelDownload: () -> Unit,
     onSaveBackendBaseUrl: (String) -> Unit,
@@ -496,6 +499,7 @@ fun InstagramResolverSheet(
                 is InstagramDownloadUiState.PreviewReady -> {
                     InstagramPreviewCard(
                         preview = state,
+                        onSelectCarouselItem = onSelectCarouselItem,
                         onDownloadToVault = onDownloadToVault,
                     )
                 }
@@ -669,6 +673,7 @@ fun InstagramResolverSheet(
 @Composable
 private fun InstagramPreviewCard(
     preview: InstagramDownloadUiState.PreviewReady,
+    onSelectCarouselItem: (Int) -> Unit,
     onDownloadToVault: () -> Unit,
 ) {
     val cacheKey = remember(preview.thumbnailUrl, preview.streamUrl) {
@@ -778,7 +783,7 @@ private fun InstagramPreviewCard(
                             shape = RoundedCornerShape(6.dp),
                         ) {
                             Text(
-                                text = "MP4",
+                                text = if (preview.isHls) "HLS → MP4" else "MP4",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldPulse,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -792,6 +797,39 @@ private fun InstagramPreviewCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            if (preview.carouselItems.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    preview.carouselItems.forEachIndexed { idx, item ->
+                        val isSelected = idx == preview.selectedCarouselIndex
+                        Surface(
+                            color = if (isSelected) NeonCyan.copy(alpha = 0.18f) else Color(0xFF0A1220),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) NeonCyan else GlassStrokeBright.copy(alpha = 0.25f),
+                            ),
+                            modifier = Modifier
+                                .clickable { onSelectCarouselItem(idx) }
+                                .testTag("ig_carousel_item_$idx"),
+                        ) {
+                            Text(
+                                text = "Clip ${idx + 1} · ${item.qualityLabel}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                ),
+                                color = if (isSelected) NeonCyan else ChromeSilver,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
                 }
             }
 

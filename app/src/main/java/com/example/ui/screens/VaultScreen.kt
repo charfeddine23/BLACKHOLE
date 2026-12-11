@@ -120,7 +120,9 @@ fun VaultScreen(
     val rateLimiterStatus by vaultViewModel.rateLimiterStatus.collectAsStateWithLifecycle()
     val ytDlpBackendUrl by vaultViewModel.ytDlpBackendUrl.collectAsStateWithLifecycle()
     val browserScope = rememberCoroutineScope()
-    val ephemeralSessionManager = remember { EphemeralSessionManager(initialEphemeralMode = true) }
+    val ephemeralSessionManager = remember {
+        EphemeralSessionManager(initialEphemeralMode = !blackholeUiState.isPermanentCookieLock)
+    }
     val vaultWebViewInspector = remember { VaultWebViewInspector() }
     val vaultWebViewMonitor = vaultWebViewInspector.monitor
     val activeDetectedVideo by vaultWebViewInspector.activeVideoTelemetry.collectAsStateWithLifecycle()
@@ -249,6 +251,15 @@ fun VaultScreen(
         if (selectedUri != null) {
             vaultViewModel.closeDevicePicker()
             vaultViewModel.moveMediaToVault(selectedUri, pendingPickCategory)
+        }
+    }
+
+    val openTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri: Uri? ->
+        vaultViewModel.endExternalSystemFlow()
+        if (treeUri != null) {
+            vaultViewModel.selectSafExternalFolder(treeUri)
         }
     }
 
@@ -582,21 +593,28 @@ fun VaultScreen(
                         ephemeralSessionManager = ephemeralSessionManager,
                         rateLimiterStatus = rateLimiterStatus,
                         onPullCurrentPageWithMedia = { pageUrl, liveWebView, sniffedVideos, sniffedAudios, snapshot, interceptedMedia ->
-                            if (InstagramUrlHelper.extractShortcode(pageUrl) != null ||
+                            val isInstagramPost = InstagramUrlHelper.extractShortcode(pageUrl) != null ||
                                 pageUrl.contains("instagram.com/share/", ignoreCase = true)
-                            ) {
-                                viewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
-                            } else {
-                                browserScope.launch {
-                                    val freshCapture = if (liveWebView != null) {
-                                        vaultWebViewInspector.captureFreshPlaybackSnapshot(liveWebView, pageUrl)
-                                    } else {
-                                        null
+                            browserScope.launch {
+                                val freshCapture = if (liveWebView != null) {
+                                    vaultWebViewInspector.captureFreshPlaybackSnapshot(liveWebView, pageUrl)
+                                } else {
+                                    null
+                                }
+                                val domUrls = (snapshot?.domCandidateUrls.orEmpty() + freshCapture?.domCandidateUrls.orEmpty()).distinct()
+                                val hasLiveStreams = sniffedVideos.isNotEmpty() ||
+                                    interceptedMedia.any { !it.isLikelyAd } ||
+                                    domUrls.any { !it.startsWith("blob:", ignoreCase = true) }
+                                if (isInstagramPost && !hasLiveStreams) {
+                                    viewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
+                                } else {
+                                    if (isInstagramPost && blackholeUiState.isPermanentCookieLock) {
+                                        viewModel.syncWebViewSession(pageUrl, silent = true)
                                     }
                                     vaultViewModel.inspectCurrentPage(
                                         pageUrl = pageUrl,
                                         snapshot = freshCapture,
-                                        domVideoUrls = (snapshot?.domCandidateUrls.orEmpty() + freshCapture?.domCandidateUrls.orEmpty()).distinct(),
+                                        domVideoUrls = domUrls,
                                         sniffedVideoUrls = sniffedVideos,
                                         sniffedAudioUrls = sniffedAudios,
                                         interceptedMedia = interceptedMedia,
@@ -610,8 +628,32 @@ fun VaultScreen(
                         enableEditableSpeedDials = true,
                         exitButtonLabel = "الخزنة",
                         onBeforeExternalFlow = vaultViewModel::beginExternalSystemFlow,
-                        onDirectDownloadIntercepted = { dlUrl, _ ->
-                            vaultViewModel.inspectCurrentPage(pageUrl = dlUrl)
+                        onDirectDownloadIntercepted = { dlUrl, mimetype ->
+                            val activeWv = vaultBrowserWebViewRef
+                            val pageUrl = activeWv?.url?.takeIf { it.startsWith("http", ignoreCase = true) } ?: dlUrl
+                            browserScope.launch {
+                                val freshCapture = if (activeWv != null) {
+                                    vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWv, pageUrl)
+                                } else {
+                                    null
+                                }
+                                val directRequest = com.example.vault.browser.InterceptedMediaRequest(
+                                    url = dlUrl,
+                                    pageUrl = pageUrl,
+                                    referer = pageUrl,
+                                    mimeHint = mimetype.orEmpty(),
+                                    mediaKind = com.example.vault.browser.InterceptedMediaKind.VIDEO_DIRECT,
+                                    capturedAtMs = System.currentTimeMillis(),
+                                    isLikelyAd = false,
+                                )
+                                vaultViewModel.inspectCurrentPage(
+                                    pageUrl = pageUrl,
+                                    snapshot = freshCapture,
+                                    domVideoUrls = freshCapture?.domCandidateUrls.orEmpty().distinct(),
+                                    sniffedVideoUrls = listOf(dlUrl),
+                                    interceptedMedia = listOf(directRequest),
+                                )
+                            }
                             true
                         },
                         viewportOverlayContent = { currentPageUrl, isHomeTab, activeWebView, sniffedVideos, sniffedAudios, getInterceptedMedia ->
@@ -622,25 +664,35 @@ fun VaultScreen(
                                 activeDetectedVideo = if (isHomeTab) null else activeDetectedVideo,
                                 rateLimiterStatus = rateLimiterStatus,
                                 onTapBlackhole = {
-                                    if (!isHomeTab && (InstagramUrlHelper.extractShortcode(currentPageUrl) != null ||
-                                            currentPageUrl.contains("instagram.com/share/", ignoreCase = true))
-                                    ) {
-                                        viewModel.openInstagramResolverSheet(
-                                            initialUrl = currentPageUrl,
-                                            autoResolve = true,
+                                    val isInstagramPost = !isHomeTab && (
+                                        InstagramUrlHelper.extractShortcode(currentPageUrl) != null ||
+                                            currentPageUrl.contains("instagram.com/share/", ignoreCase = true)
                                         )
-                                    } else {
-                                        val capturedIntercepted = if (isHomeTab) emptyList() else getInterceptedMedia()
-                                        browserScope.launch {
-                                            val freshCapture = if (!isHomeTab && activeWebView != null) {
-                                                vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWebView, currentPageUrl)
-                                            } else {
-                                                null
+                                    val capturedIntercepted = if (isHomeTab) emptyList() else getInterceptedMedia()
+                                    browserScope.launch {
+                                        val freshCapture = if (!isHomeTab && activeWebView != null) {
+                                            vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWebView, currentPageUrl)
+                                        } else {
+                                            null
+                                        }
+                                        val domUrls = freshCapture?.domCandidateUrls.orEmpty().distinct()
+                                        val hasLiveStreams = sniffedVideos.isNotEmpty() ||
+                                            capturedIntercepted.any { !it.isLikelyAd } ||
+                                            !activeDetectedVideo?.bestDirectHttpUrl.isNullOrBlank() ||
+                                            domUrls.any { !it.startsWith("blob:", ignoreCase = true) }
+                                        if (isInstagramPost && !hasLiveStreams) {
+                                            viewModel.openInstagramResolverSheet(
+                                                initialUrl = currentPageUrl,
+                                                autoResolve = true,
+                                            )
+                                        } else {
+                                            if (isInstagramPost && blackholeUiState.isPermanentCookieLock) {
+                                                viewModel.syncWebViewSession(currentPageUrl, silent = true)
                                             }
                                             vaultViewModel.inspectCurrentPage(
                                                 pageUrl = currentPageUrl,
                                                 snapshot = freshCapture,
-                                                domVideoUrls = freshCapture?.domCandidateUrls.orEmpty().distinct(),
+                                                domVideoUrls = domUrls,
                                                 sniffedVideoUrls = sniffedVideos,
                                                 sniffedAudioUrls = sniffedAudios,
                                                 interceptedMedia = capturedIntercepted,
@@ -684,7 +736,6 @@ fun VaultScreen(
                         onOpenSettings = { showVaultSettings = true },
                         onPickFromGallery = { openInAppDevicePicker(activeCategory, false) },
                         onPickFromPhoneFiles = { openInAppDevicePicker(activeCategory, true) },
-                        onMoveDownloadedVideo = vaultViewModel::moveDownloadedVideoToVault,
                         onCancelTransfer = vaultViewModel::cancelActiveTransfer,
                         onOpenEntry = vaultViewModel::openEntry,
                         onRestoreEntries = vaultViewModel::restoreEntries,
@@ -706,6 +757,18 @@ fun VaultScreen(
                     onRequestMediaPermission = requestMediaAccessPermission,
                     onRequestAllFilesAccess = requestAllFilesAccess,
                     onSelectInternalStorage = vaultViewModel::revertToInternalVaultStorage,
+                    onSelectSafFolder = {
+                        vaultViewModel.beginExternalSystemFlow()
+                        val launched = runCatching {
+                            openTreeLauncher.launch(null)
+                            true
+                        }.getOrDefault(false)
+                        if (!launched) {
+                            vaultViewModel.endExternalSystemFlow()
+                            vaultViewModel.reportStatusError("تعذر فتح منتقي المجلدات على هذا الجهاز.")
+                        }
+                    },
+                    onSelectPhoneDownloadsStorage = vaultViewModel::selectPhoneDownloadsVaultStorage,
                     onDismissStatus = vaultViewModel::dismissStatus,
                     onClose = { showVaultSettings = false },
                 )
@@ -785,6 +848,7 @@ fun VaultScreen(
                     cooldownRemainingSec = instagramCooldownSec,
                     backendBaseUrl = ytDlpBackendUrl,
                     onResolveUrl = viewModel::resolveInstagramUrl,
+                    onSelectCarouselItem = viewModel::selectInstagramCarouselItem,
                     onDownloadToVault = viewModel::downloadInstagramPreviewToVault,
                     onCancelDownload = viewModel::cancelInstagramDownload,
                     onSaveBackendBaseUrl = viewModel::setYtDlpBackendUrl,
@@ -921,6 +985,29 @@ private fun VaultLockedGate(
                         color = PlasmaViolet,
                         textAlign = TextAlign.Center,
                     )
+                }
+
+                uiState.statusMessage?.takeIf { it.isNotBlank() }?.let { status ->
+                    val statusColor = if (uiState.isErrorStatus) CrimsonAlert else EmeraldPulse
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Surface(
+                        color = statusColor.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.85.dp, statusColor.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onDismissStatus() }
+                            .testTag("vault_locked_status_banner"),
+                    ) {
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = statusColor,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(22.dp))

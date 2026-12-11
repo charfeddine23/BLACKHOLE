@@ -841,7 +841,10 @@ internal suspend fun loadCandidatePreviewBitmap(
                         if (k.isNotBlank() && v.isNotBlank()) setRequestProperty(k, v)
                     }
                     if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
-                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128.0 Mobile Safari/537.36")
+                        setRequestProperty(
+                            "User-Agent",
+                            com.example.vault.browser.SafeWebViewConfig.STANDARD_ANDROID_CHROME_USER_AGENT,
+                        )
                     }
                 }
                 try {

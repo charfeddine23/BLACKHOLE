@@ -9,6 +9,7 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import android.webkit.WebStorage
 import android.webkit.WebView
+import com.example.engine.network.ClientSpoofer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,10 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 object SafeWebViewConfig {
 
     /**
-     * Consistent, standard Android Chrome Mobile User-Agent (zero randomized spoofing).
+     * Consistent, standard Android Chrome Mobile User-Agent aligned with ClientSpoofer.
      */
-    const val STANDARD_ANDROID_CHROME_USER_AGENT: String =
-        "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    const val STANDARD_ANDROID_CHROME_USER_AGENT: String = ClientSpoofer.ANDROID_CHROME_USER_AGENT
 
     fun resolveConsistentUserAgent(context: Context): String {
         val systemUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrNull().orEmpty()
@@ -49,10 +49,8 @@ object SafeWebViewConfig {
     ) {
         val cookieManager = runCatching { CookieManager.getInstance() }.getOrNull()
         runCatching {
-            // Allow cookies inside the isolated WebView sandbox so video CDNs & HTML5 players stream properly;
-            // EphemeralSessionManager wipes cookies/storage on exit when ephemeral mode is enabled.
             cookieManager?.setAcceptCookie(true)
-            cookieManager?.setAcceptThirdPartyCookies(webView, true)
+            cookieManager?.setAcceptThirdPartyCookies(webView, !isEphemeralSession)
         }
 
         runCatching {

@@ -88,7 +88,6 @@ data class VaultUiState(
     val storageMode: VaultStorageMode = VaultStorageMode.INTERNAL,
     val storageLabel: String = "خزنة التطبيق المشفرة المعزولة (AES-256)",
     val entries: List<VaultFileEntry> = emptyList(),
-    val availableDownloadedVideos: List<File> = emptyList(),
     val transferState: VaultTransferUiState = VaultTransferUiState.Idle,
     val statusMessage: String? = null,
     val isErrorStatus: Boolean = false,
@@ -504,7 +503,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshEntries() {
         viewModelScope.launch {
             val items = runCatching { repository.listVaultEntries() }.getOrDefault(emptyList())
-            val downloadedVideos = runCatching { repository.listBlackholeDownloadedVideos() }.getOrDefault(emptyList())
             val hasFilesAccess = repository.hasAllFilesAccess()
             val hasMedia = repository.hasMediaReadAccess()
             val mode = runCatching { repository.getActiveStorageMode() }.getOrDefault(VaultStorageMode.INTERNAL)
@@ -513,7 +511,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     entries = items,
-                    availableDownloadedVideos = downloadedVideos,
                     hasMediaAccess = hasMedia,
                     hasAllFilesAccess = hasFilesAccess,
                     isExternalSafActive = mode != VaultStorageMode.INTERNAL,
@@ -907,12 +904,34 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun moveDownloadedVideoToVault(file: File) {
-        if (!file.exists()) {
-            reportStatusError("ملف الفيديو لم يعد موجوداً.")
-            return
+    fun selectSafExternalFolder(treeUri: Uri) {
+        viewModelScope.launch {
+            val ok = runCatching { repository.persistSafTreeUri(treeUri) }.getOrDefault(false)
+            if (ok) {
+                refreshStorageAndPermissionState(
+                    noticeMessage = "تم تفعيل مجلد التخزين الخارجي المخصص (SAF) بنجاح.",
+                )
+                _uiState.update { it.copy(isErrorStatus = false) }
+                refreshEntries()
+            } else {
+                reportStatusError("تعذر الكتابة إلى المجلد المختار. يرجى اختيار مجلد آخر ومنح صلاحية الوصول.")
+            }
         }
-        moveMediaToVault(Uri.fromFile(file), VaultCategory.VIDEOS)
+    }
+
+    fun selectPhoneDownloadsVaultStorage() {
+        viewModelScope.launch {
+            val ok = runCatching { repository.activatePhoneDownloadsVault() }.getOrDefault(false)
+            if (ok) {
+                refreshStorageAndPermissionState(
+                    noticeMessage = "تم تفعيل مجلد الخزنة المخفي داخل وحدة تخزين الهاتف.",
+                )
+                _uiState.update { it.copy(isErrorStatus = false) }
+                refreshEntries()
+            } else {
+                reportStatusError("يتطلب هذا الوضع منح صلاحية الوصول إلى كل الملفات أولاً.")
+            }
+        }
     }
 
     fun moveMediaToVault(

@@ -82,8 +82,27 @@ object LocalMediaMuxer {
             val buffer = ByteBuffer.allocate(maxBufferBytes)
             val bufferInfo = MediaCodec.BufferInfo()
 
-            copySamples(videoExtractor, muxer, outVideoTrack, buffer, bufferInfo, enforceMonotonicPts = false)
-            copySamples(audioExtractor, muxer, outAudioTrack, buffer, bufferInfo, enforceMonotonicPts = true)
+            val videoSamples = copySamples(
+                videoExtractor,
+                muxer,
+                outVideoTrack,
+                buffer,
+                bufferInfo,
+                enforceMonotonicPts = true,
+            )
+            val audioSamples = copySamples(
+                audioExtractor,
+                muxer,
+                outAudioTrack,
+                buffer,
+                bufferInfo,
+                enforceMonotonicPts = true,
+            )
+
+            if (videoSamples <= 0 || audioSamples <= 0) {
+                runCatching { outputFile.delete() }
+                return@withContext false
+            }
 
             muxer.stop()
             outputFile.exists() && outputFile.length() > 0L
@@ -121,9 +140,10 @@ object LocalMediaMuxer {
         buffer: ByteBuffer,
         bufferInfo: MediaCodec.BufferInfo,
         enforceMonotonicPts: Boolean,
-    ) {
+    ): Int {
         var lastPts = -1L
         var ptsShiftUs: Long? = null
+        var writtenCount = 0
         while (true) {
             bufferInfo.offset = 0
             buffer.clear()
@@ -159,11 +179,13 @@ object LocalMediaMuxer {
             }
             try {
                 muxer.writeSampleData(muxerTrackIndex, buffer, bufferInfo)
+                writtenCount += 1
             } catch (_: Exception) {
                 if (!extractor.advance()) break
                 continue
             }
             if (!extractor.advance()) break
         }
+        return writtenCount
     }
 }

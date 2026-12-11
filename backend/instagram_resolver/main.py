@@ -260,9 +260,9 @@ def _extract_with_ytdlp(clean_url: str, shortcode: Optional[str]) -> InstagramRe
         "format": "best[ext=mp4][vcodec!=none][acodec!=none]/best[ext=mp4]/best",
         "http_headers": {
             "User-Agent": (
-                "Mozilla/5.0 (Linux; Android 14; Pixel 8) "
+                "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/131.0.0.0 Mobile Safari/537.36"
+                "Chrome/133.0.6943.49 Mobile Safari/537.36"
             ),
             "Accept-Language": "en-US,en;q=0.9",
         },
@@ -330,28 +330,182 @@ def _extract_with_ytdlp(clean_url: str, shortcode: Optional[str]) -> InstagramRe
     )
 
 
+class YtDlpInspectRequest(BaseModel):
+    page_url: str = Field(..., min_length=8, max_length=2048)
+    candidate_url: Optional[str] = None
+    cookies: Optional[str] = None
+    referer: Optional[str] = None
+
+
+class YtDlpFormatEntry(BaseModel):
+    url: str
+    quality_label: str = ""
+    height: int = 0
+    ext: str = "mp4"
+    filesize: int = -1
+    is_hls: bool = False
+    is_drm: bool = False
+
+
+class YtDlpInspectResponse(BaseModel):
+    title: Optional[str] = None
+    thumbnail: Optional[str] = None
+    duration: float = 0.0
+    stream_url: Optional[str] = None
+    quality_label: Optional[str] = None
+    ext: Optional[str] = None
+    is_hls: bool = False
+    is_drm: bool = False
+    drm_scheme: Optional[str] = None
+    error: Optional[str] = None
+    formats: list[YtDlpFormatEntry] = Field(default_factory=list)
+
+
+def _validate_public_inspect_url(raw_url: str) -> str:
+    import ipaddress
+
+    trimmed = raw_url.strip()
+    parsed = urlparse(trimmed)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only valid public http/https URLs are supported.",
+        )
+    host = parsed.hostname.lower().strip("[]")
+    if host in ("localhost", "ip6-localhost") or host.endswith(".local"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Localhost URLs cannot be inspected.",
+        )
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Private network IP addresses cannot be inspected.",
+            )
+    except ValueError:
+        pass
+    return trimmed
+
+
+def _inspect_with_ytdlp(clean_url: str, referer: Optional[str]) -> YtDlpInspectResponse:
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/133.0.6943.49 Mobile Safari/537.36"
+        ),
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    if referer and referer.startswith(("http://", "https://")):
+        headers["Referer"] = referer
+
+    # Strictly cookie-free configuration: ignore any user cookies field.
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "socket_timeout": 15,
+        "extract_flat": False,
+        "cookiefile": None,
+        "http_headers": headers,
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(clean_url, download=False)
+
+    if not isinstance(info, dict):
+        return YtDlpInspectResponse(error="Empty extractor response.")
+
+    if info.get("_type") == "playlist" or "entries" in info:
+        entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
+        if entries:
+            info = entries[0]
+
+    raw_formats = info.get("formats") or []
+    drm_formats = [f for f in raw_formats if f.get("has_drm") or "drm" in str(f.get("format_note") or "").lower()]
+    if info.get("has_drm") or (drm_formats and len(drm_formats) == len(raw_formats)):
+        return YtDlpInspectResponse(
+            title=info.get("title"),
+            thumbnail=info.get("thumbnail"),
+            duration=float(info.get("duration") or 0.0),
+            is_drm=True,
+            drm_scheme="DRM Protected",
+            error="This stream is DRM-protected.",
+        )
+
+    entries_out: list[YtDlpFormatEntry] = []
+    for fmt in raw_formats:
+        f_url = fmt.get("url")
+        if not f_url or str(f_url).startswith("blob:"):
+            continue
+        if (fmt.get("vcodec") or "none") == "none" and not str(fmt.get("protocol") or "").startswith("m3u8"):
+            continue
+        height = int(fmt.get("height") or 0)
+        ext = str(fmt.get("ext") or "mp4")
+        proto = str(fmt.get("protocol") or "").lower()
+        is_hls = "m3u8" in proto or ".m3u8" in str(f_url).lower()
+        is_drm = bool(fmt.get("has_drm"))
+        filesize = int(fmt.get("filesize") or fmt.get("filesize_approx") or -1)
+        entries_out.append(
+            YtDlpFormatEntry(
+                url=str(f_url),
+                quality_label=f"{height}p" if height > 0 else (str(fmt.get("format_note") or "").strip() or "HD"),
+                height=height,
+                ext=ext,
+                filesize=filesize,
+                is_hls=is_hls,
+                is_drm=is_drm,
+            )
+        )
+
+    entries_out.sort(
+        key=lambda e: (not e.is_hls, e.height, e.filesize),
+        reverse=True,
+    )
+    entries_out = entries_out[:12]
+
+    primary_url = entries_out[0].url if entries_out else info.get("url")
+    primary_height = entries_out[0].height if entries_out else int(info.get("height") or 0)
+    primary_hls = entries_out[0].is_hls if entries_out else (".m3u8" in str(primary_url or "").lower())
+    primary_ext = entries_out[0].ext if entries_out else str(info.get("ext") or "mp4")
+
+    return YtDlpInspectResponse(
+        title=(info.get("title") or info.get("description") or "").strip()[:120] or None,
+        thumbnail=info.get("thumbnail"),
+        duration=float(info.get("duration") or 0.0),
+        stream_url=primary_url,
+        quality_label=f"{primary_height}p" if primary_height > 0 else "HD",
+        ext=primary_ext,
+        is_hls=primary_hls,
+        is_drm=False,
+        formats=entries_out,
+    )
+
+
 def _map_ytdlp_error(exc: Exception) -> HTTPException:
     msg = str(exc)
     lower = msg.lower()
     if any(k in lower for k in ("429", "rate-limit", "rate limit", "too many requests")):
         return HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Instagram temporarily rate-limited requests (HTTP 429). Wait before retrying.",
+            detail="Platform temporarily rate-limited requests (HTTP 429). Wait before retrying.",
             headers={"Retry-After": "15"},
         )
     if any(k in lower for k in ("private", "login required", "registered users", "403", "401", "restricted")):
         return HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="This Instagram post is private, age-restricted, or requires authentication.",
+            detail="This post is private, age-restricted, or requires authentication.",
         )
     if any(k in lower for k in ("404", "not found", "unavailable", "removed", "doesn't exist")):
         return HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Instagram video was not found or is no longer available.",
+            detail="Video was not found or is no longer available.",
         )
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        detail=f"Unable to resolve public Instagram video stream: {msg[:180]}",
+        detail=f"Unable to resolve public video stream: {msg[:180]}",
     )
 
 
@@ -372,6 +526,31 @@ def _resolve_client_ip(request: Request) -> str:
         if real_ip:
             return real_ip
     return request.client.host if request.client else "unknown"
+
+
+@app.post("/inspect", response_model=YtDlpInspectResponse)
+async def inspect_stream_metadata(
+    payload: YtDlpInspectRequest,
+    request: Request,
+) -> YtDlpInspectResponse:
+    client_ip = _resolve_client_ip(request)
+    await rate_limiter.check_and_record(client_ip)
+
+    clean_url = _validate_public_inspect_url(payload.page_url)
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_inspect_with_ytdlp, clean_url, payload.referer),
+            timeout=REQUEST_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail="Stream metadata inspection timed out. Please try again later.",
+        ) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise _map_ytdlp_error(exc) from exc
 
 
 @app.post("/api/instagram/resolve", response_model=InstagramResolveResponse)

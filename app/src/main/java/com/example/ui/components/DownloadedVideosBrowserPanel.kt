@@ -169,6 +169,7 @@ import com.example.data.local.BrowserPreferencesStore
 import com.example.data.local.BrowserSearchEngine
 import com.example.data.local.SiteLogoFetcher
 import com.example.engine.extractor.MetaVideoPowerExtractor
+import com.example.engine.network.ClientSpoofer
 import com.example.engine.network.CloudflareDnsVpnService
 import com.example.vault.browser.EphemeralSessionManager
 import com.example.vault.browser.InterceptedMediaRequest
@@ -662,7 +663,11 @@ fun DownloadedVideosBrowserPanel(
 
     fun applyDesktopSettings(wv: WebView, desktop: Boolean) {
         wv.settings.apply {
-            userAgentString = resolveNativeMobileUserAgent(wv.context)
+            userAgentString = if (desktop) {
+                ClientSpoofer.CHROME_DESKTOP_USER_AGENT
+            } else {
+                resolveNativeMobileUserAgent(wv.context)
+            }
             useWideViewPort = true
             loadWithOverviewMode = true
         }
@@ -838,6 +843,12 @@ fun DownloadedVideosBrowserPanel(
         webViewMonitor.clearTab(removed.id)
         webViews.remove(removed.id)?.let { wv ->
             runCatching {
+                if (removed.isIncognito && latestPermanentCookieLock) {
+                    wv.clearCache(true)
+                    wv.clearHistory()
+                    wv.clearFormData()
+                    wv.clearSslPreferences()
+                }
                 ephemeralSessionManager.disposeWebView(wv)
             }
         }
@@ -873,6 +884,12 @@ fun DownloadedVideosBrowserPanel(
             webViewMonitor.clearTab(removed.id)
             webViews.remove(removed.id)?.let { wv ->
                 runCatching {
+                    if (removed.isIncognito && latestPermanentCookieLock) {
+                        wv.clearCache(true)
+                        wv.clearHistory()
+                        wv.clearFormData()
+                        wv.clearSslPreferences()
+                    }
                     ephemeralSessionManager.disposeWebView(wv)
                 }
             }

@@ -68,7 +68,7 @@ class WebViewStreamSniffer(
                     )
                     cookieManager.flush()
                 }
-                if (existingLive.isNullOrBlank() && !isGoogleFamily) {
+                if (cookieVault.keepForeverEnabled.value && existingLive.isNullOrBlank() && !isGoogleFamily) {
                     val storedHeader = cookieVault.getCookieHeaderForUrl(targetUrl)
                     if (storedHeader.isNotBlank()) {
                         storedHeader.split(";").forEach { cookiePair ->
@@ -314,8 +314,10 @@ class WebViewStreamSniffer(
             }
         }
 
-        // Persist any cookies acquired during sniffing
-        cookieVault.syncFromWebView(targetUrl)
+        // Persist cookies acquired during sniffing only when Permanent Cookie Lock is active
+        if (cookieVault.keepForeverEnabled.value) {
+            cookieVault.syncFromWebView(targetUrl)
+        }
 
         result ?: SniffedMediaResult(
             capturedUrls = emptyList(),

@@ -68,7 +68,9 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleShareIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+        if (intent?.action == Intent.ACTION_SEND &&
+            (intent.type == null || intent.type?.startsWith("text/", ignoreCase = true) == true)
+        ) {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
             if (sharedText.isNotBlank()) {
                 blackholeViewModel.onSharedUrlReceived(sharedText)

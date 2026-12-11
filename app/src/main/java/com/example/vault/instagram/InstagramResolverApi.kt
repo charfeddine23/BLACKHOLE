@@ -12,6 +12,18 @@ data class InstagramResolveRequest(
 )
 
 @Serializable
+data class InstagramCarouselItemDto(
+    @SerialName("title") val title: String = "",
+    @SerialName("thumbnail") val thumbnail: String? = null,
+    @SerialName("duration") val duration: Double = 0.0,
+    @SerialName("stream_url") val streamUrl: String = "",
+    @SerialName("ext") val ext: String = "mp4",
+    @SerialName("quality_label") val qualityLabel: String = "HD",
+    @SerialName("width") val width: Int = 0,
+    @SerialName("height") val height: Int = 0,
+)
+
+@Serializable
 data class InstagramResolveResponse(
     @SerialName("normalized_url") val normalizedUrl: String = "",
     @SerialName("shortcode") val shortcode: String? = null,
@@ -23,6 +35,7 @@ data class InstagramResolveResponse(
     @SerialName("quality_label") val qualityLabel: String = "HD",
     @SerialName("width") val width: Int = 0,
     @SerialName("height") val height: Int = 0,
+    @SerialName("carousel_items") val carouselItems: List<InstagramCarouselItemDto> = emptyList(),
     @SerialName("error") val error: String? = null,
 )
 

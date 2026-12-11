@@ -15,7 +15,6 @@ import com.example.engine.model.ExtractionResult
 import com.example.engine.model.PlatformBadge
 import com.example.engine.network.ClientSpoofer
 import com.example.util.formatQualityLabel
-import com.example.vault.browser.CandidateResolutionOutcome
 import com.example.vault.browser.InterceptedMediaKind
 import com.example.vault.browser.InterceptedMediaRequest
 import com.example.vault.browser.MediaCandidateResolver
@@ -25,12 +24,12 @@ import com.example.vault.browser.StreamMetadataResolver
 import com.example.vault.browser.UrlSanitizer
 import com.example.vault.browser.VaultCaptureSnapshot
 import com.example.vault.browser.VaultInspectorUiState
-import com.example.vault.browser.VaultWebSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import okhttp3.CookieJar
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
@@ -98,8 +97,13 @@ class VaultBrowserDownloadEngine(
     private val backendBaseUrlProvider: () -> String = { "" },
 ) {
     private val appContext = context.applicationContext
+    private val cookieFreeClient: OkHttpClient = if (okHttpClient.cookieJar == CookieJar.NO_COOKIES) {
+        okHttpClient
+    } else {
+        okHttpClient.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
+    }
     private val metadataResolver = StreamMetadataResolver(
-        okHttpClient = okHttpClient,
+        okHttpClient = cookieFreeClient,
         candidateResolver = candidateResolver,
         backendBaseUrlProvider = backendBaseUrlProvider,
         rateLimiter = rateLimiter,
@@ -120,108 +124,6 @@ class VaultBrowserDownloadEngine(
             interceptedMedia = interceptedMedia,
             extraSniffedVideos = extraSniffedVideos,
             extraSniffedAudios = extraSniffedAudios,
-        )
-    }
-
-    suspend fun downloadPageVideoToVault(
-        pageUrl: String,
-        pageTitle: String? = null,
-        domVideoUrls: List<String> = emptyList(),
-        sniffedVideoUrls: List<String> = emptyList(),
-        sniffedAudioUrls: List<String> = emptyList(),
-        snapshot: VaultWebSnapshot? = null,
-        interceptedMedia: List<InterceptedMediaRequest> = emptyList(),
-        isCancelled: () -> Boolean,
-        onState: (VaultBrowserDownloadState) -> Unit,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val cleanPageUrl = pageUrl.trim()
-        if (!cleanPageUrl.startsWith("http://", ignoreCase = true) &&
-            !cleanPageUrl.startsWith("https://", ignoreCase = true)
-        ) {
-            onState(
-                VaultBrowserDownloadState(
-                    phase = VaultBrowserDownloadPhase.ERROR,
-                    message = "أدخل رابط الفيديو في الشريط بالأعلى أو افتح صفحة فيديو أولاً ثم اضغط زر التحميل.",
-                ),
-            )
-            return@withContext false
-        }
-
-        val resolvedPageTitle = snapshot?.pageTitle?.takeIf { it.isNotBlank() } ?: pageTitle
-
-        onState(
-            VaultBrowserDownloadState(
-                phase = VaultBrowserDownloadPhase.INSPECTING,
-                title = resolvedPageTitle?.takeIf { it.isNotBlank() } ?: "",
-                activePageUrl = cleanPageUrl,
-                message = "جاري فحص الفيديو النشط ومطابقة روابط البث بأعلى جودة...",
-            ),
-        )
-
-        val sanitizedPage = UrlSanitizer.sanitizePublicUrl(cleanPageUrl)
-        val publicPageUrl = sanitizedPage.sanitizedUrl.ifBlank { cleanPageUrl }
-
-        val resolution = candidateResolver.resolve(
-            targetPageUrl = publicPageUrl,
-            snapshot = snapshot ?: VaultWebSnapshot(
-                pageUrl = cleanPageUrl,
-                pageTitle = resolvedPageTitle,
-                domCandidateUrls = domVideoUrls,
-            ),
-            interceptedMedia = interceptedMedia,
-            extraSniffedVideos = (domVideoUrls + sniffedVideoUrls).distinct(),
-            extraSniffedAudios = sniffedAudioUrls.distinct(),
-        )
-
-        val candidatesToDownload: List<ExtractedStream> = when (resolution) {
-            is CandidateResolutionOutcome.NeedsPicker -> {
-                onState(
-                    VaultBrowserDownloadState(
-                        phase = VaultBrowserDownloadPhase.CANDIDATE_PICKER,
-                        title = resolvedPageTitle?.takeIf { it.isNotBlank() } ?: "",
-                        activePageUrl = cleanPageUrl,
-                        pickerCandidates = resolution.candidates,
-                        message = "تم العثور على ${resolution.candidates.size} روابط فيديو — اختر الرابط الذي تريد تحميله:",
-                    ),
-                )
-                return@withContext false
-            }
-            is CandidateResolutionOutcome.NeedsAuth -> {
-                onState(
-                    VaultBrowserDownloadState(
-                        phase = VaultBrowserDownloadPhase.ERROR,
-                        activePageUrl = cleanPageUrl,
-                        message = resolution.reason,
-                    ),
-                )
-                return@withContext false
-            }
-            is CandidateResolutionOutcome.Failed -> {
-                onState(
-                    VaultBrowserDownloadState(
-                        phase = VaultBrowserDownloadPhase.ERROR,
-                        activePageUrl = cleanPageUrl,
-                        message = resolution.reason,
-                    ),
-                )
-                return@withContext false
-            }
-            is CandidateResolutionOutcome.Resolved -> {
-                listOf(resolution.primary.stream) + resolution.fallbacks.map { it.stream }
-            }
-        }
-
-        val fallbackAudioUrl = candidatesToDownload.firstNotNullOfOrNull { it.audioStreamUrl }
-            ?: interceptedMedia.firstOrNull { !it.isLikelyAd && it.mediaKind == InterceptedMediaKind.AUDIO_STREAM }?.url
-            ?: sniffedAudioUrls.firstOrNull()
-
-        executeDownloadPipeline(
-            cleanPageUrl = cleanPageUrl,
-            pageTitle = resolvedPageTitle,
-            combinedCandidates = candidatesToDownload,
-            fallbackAudioUrl = fallbackAudioUrl,
-            isCancelled = isCancelled,
-            onState = onState,
         )
     }
 

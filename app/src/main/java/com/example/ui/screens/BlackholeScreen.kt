@@ -205,6 +205,7 @@ fun BlackholeScreen(
             cooldownRemainingSec = instagramCooldownSec,
             backendBaseUrl = ytDlpBackendUrl,
             onResolveUrl = viewModel::resolveInstagramUrl,
+            onSelectCarouselItem = viewModel::selectInstagramCarouselItem,
             onDownloadToVault = viewModel::downloadInstagramPreviewToVault,
             onCancelDownload = viewModel::cancelInstagramDownload,
             onSaveBackendBaseUrl = viewModel::setYtDlpBackendUrl,

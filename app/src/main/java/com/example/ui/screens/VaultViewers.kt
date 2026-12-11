@@ -69,6 +69,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -166,6 +169,12 @@ fun VaultProtectedVideoPlayer(
     }
 }
 
+private sealed interface VaultPhotoDecodeState {
+    data object Loading : VaultPhotoDecodeState
+    data class Loaded(val bitmap: ImageBitmap) : VaultPhotoDecodeState
+    data object Error : VaultPhotoDecodeState
+}
+
 @Composable
 fun VaultProtectedPhotoViewer(
     session: VaultPlaybackSession,
@@ -175,13 +184,18 @@ fun VaultProtectedPhotoViewer(
     onDelete: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val imageBitmap by produceState<ImageBitmap?>(
-        initialValue = null,
+    val photoState by produceState<VaultPhotoDecodeState>(
+        initialValue = VaultPhotoDecodeState.Loading,
         session.uriString,
         session.localFile?.absolutePath,
     ) {
-        value = withContext(Dispatchers.IO) {
+        val decoded = withContext(Dispatchers.IO) {
             decodeDownsampledSessionBitmap(cipher, session, maxDim = 2560)
+        }
+        value = if (decoded != null) {
+            VaultPhotoDecodeState.Loaded(decoded)
+        } else {
+            VaultPhotoDecodeState.Error
         }
     }
 
@@ -226,28 +240,38 @@ fun VaultProtectedPhotoViewer(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (imageBitmap != null) {
-                    Image(
-                        bitmap = imageBitmap!!,
-                        contentDescription = session.displayTitle,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offsetX,
-                                translationY = offsetY,
-                            ),
-                    )
-                } else {
-                    Text(
-                        text = "تعذر فك تشفير الصورة للعرض — تأكد من نوع الملف.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MutedSlate,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(24.dp),
-                    )
+                when (val state = photoState) {
+                    VaultPhotoDecodeState.Loading -> {
+                        CircularProgressIndicator(
+                            color = NeonCyan,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
+                    is VaultPhotoDecodeState.Loaded -> {
+                        Image(
+                            bitmap = state.bitmap,
+                            contentDescription = session.displayTitle,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offsetX,
+                                    translationY = offsetY,
+                                ),
+                        )
+                    }
+                    VaultPhotoDecodeState.Error -> {
+                        Text(
+                            text = "تعذر فك تشفير الصورة للعرض — تأكد من نوع الملف.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MutedSlate,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
                 }
             }
         }
@@ -266,14 +290,22 @@ fun VaultProtectedFileViewer(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
     var launchedMessage by remember { mutableStateOf<String?>(null) }
     var preparingExternalOpen by remember { mutableStateOf(false) }
     var launchedExternalViewer by remember(session.uriString) { mutableStateOf(false) }
 
-    DisposableEffect(session.uriString) {
+    DisposableEffect(lifecycleOwner, session.uriString) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && launchedExternalViewer) {
+                launchedExternalViewer = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             if (!launchedExternalViewer) {
                 VaultTempShareHelper.clearTempShareCache(context.applicationContext)
             }

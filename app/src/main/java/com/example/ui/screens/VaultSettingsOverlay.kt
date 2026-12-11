@@ -20,9 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.NoPhotography
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.ScreenshotMonitor
+import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
@@ -56,6 +58,7 @@ import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.PlasmaViolet
+import com.example.vault.data.VaultStorageMode
 import com.example.vault.ui.VaultUiState
 
 @Composable
@@ -67,6 +70,8 @@ fun VaultSettingsOverlay(
     onRequestMediaPermission: () -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onSelectInternalStorage: () -> Unit,
+    onSelectSafFolder: () -> Unit,
+    onSelectPhoneDownloadsStorage: () -> Unit,
     onDismissStatus: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -348,9 +353,39 @@ fun VaultSettingsOverlay(
                     subtitle = "مخفية كلياً داخل مساحة التطبيق ومشفرة بـ AES-256.",
                     icon = Icons.Rounded.Lock,
                     accent = NeonCyan,
-                    selected = true,
+                    selected = uiState.storageMode == VaultStorageMode.INTERNAL,
                     onClick = onSelectInternalStorage,
                     testTag = "vault_storage_internal",
+                )
+
+                VaultStorageOptionCard(
+                    title = "مجلد خارجي مخصص (SAF)",
+                    subtitle = "اختر مجلداً على ذاكرة الهاتف أو بطاقة SD مع بقاء الملفات مشفرة.",
+                    icon = Icons.Outlined.CreateNewFolder,
+                    accent = PlasmaViolet,
+                    selected = uiState.storageMode == VaultStorageMode.SAF_EXTERNAL,
+                    onClick = onSelectSafFolder,
+                    testTag = "vault_storage_saf_external",
+                )
+
+                VaultStorageOptionCard(
+                    title = "مجلد مخفي في وحدة تخزين الهاتف",
+                    subtitle = if (uiState.hasAllFilesAccess) {
+                        "يحفظ الملفات المشفرة داخل مجلد مخفي على الهاتف (يتحمل حذف التطبيق)."
+                    } else {
+                        "يتطلب تفعيل صلاحية الوصول إلى كل الملفات أعلاه."
+                    },
+                    icon = Icons.Outlined.SdStorage,
+                    accent = EmeraldPulse,
+                    selected = uiState.storageMode == VaultStorageMode.PHONE_DOWNLOADS,
+                    onClick = {
+                        if (uiState.hasAllFilesAccess) {
+                            onSelectPhoneDownloadsStorage()
+                        } else {
+                            onRequestAllFilesAccess()
+                        }
+                    },
+                    testTag = "vault_storage_phone_downloads",
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))

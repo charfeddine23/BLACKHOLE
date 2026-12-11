@@ -167,7 +167,7 @@ fun VaultHomeCategoriesDashboard(
             ),
             VaultHomeTileItem(
                 key = "PRIVATE_BROWSER",
-                title = "private Brower",
+                title = "Private Browser",
                 badgeText = "AES",
                 subtitleText = "تصفح وتحميل مشفر",
                 icon = Icons.Rounded.VisibilityOff,
@@ -241,7 +241,6 @@ fun VaultCategoryDetailScreen(
     onOpenSettings: () -> Unit,
     onPickFromGallery: () -> Unit,
     onPickFromPhoneFiles: () -> Unit,
-    onMoveDownloadedVideo: (File) -> Unit,
     onCancelTransfer: () -> Unit,
     onOpenEntry: (VaultFileEntry) -> Unit,
     onRestoreEntries: (List<VaultFileEntry>) -> Unit,

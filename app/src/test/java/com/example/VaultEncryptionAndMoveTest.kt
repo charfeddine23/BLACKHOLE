@@ -15,6 +15,7 @@ import com.example.engine.network.DnsPacketCodec
 import com.example.ui.navigation.buildMissingStartupRuntimePermissions
 import com.example.ui.screens.buildAllFilesAccessSettingIntents
 import com.example.ui.screens.launchSystemSettingsCandidates
+import com.example.vault.browser.VaultInspectorUiState
 import com.example.vault.data.FileVaultRandomAccessReader
 import com.example.vault.data.SafVaultRepository
 import com.example.vault.data.VaultBrowserDownloadEngine
@@ -461,19 +462,26 @@ class VaultEncryptionAndMoveTest {
                 extractor = extractor,
             )
 
-            val phases = mutableListOf<VaultBrowserDownloadPhase>()
-            val ok = engine.downloadPageVideoToVault(
+            val inspectorState = engine.inspectStreamMetadata(
                 pageUrl = "https://custom-media-site.example/watch/clip1",
-                pageTitle = "Custom Clip 1080p",
-                domVideoUrls = listOf("https://cdn.custom-media-site.example/streams/clip_1080p.mp4"),
-                sniffedVideoUrls = emptyList(),
-                sniffedAudioUrls = emptyList(),
+                extraSniffedVideos = listOf("https://cdn.custom-media-site.example/streams/clip_1080p.mp4"),
+            )
+            assertTrue("Expected PreviewReady state, got $inspectorState", inspectorState is VaultInspectorUiState.PreviewReady)
+            val preview = inspectorState as VaultInspectorUiState.PreviewReady
+            val selectedCandidate = preview.metadata.selectedCandidate
+            assertNotNull("Expected selectedCandidate to be populated", selectedCandidate)
+
+            val phases = mutableListOf<VaultBrowserDownloadPhase>()
+            val ok = engine.downloadResolvedCandidateToVault(
+                candidate = selectedCandidate!!,
+                pageUrl = preview.metadata.pageUrl,
+                pageTitle = preview.metadata.title.ifBlank { "Custom Clip 1080p" },
                 isCancelled = { false },
                 onState = { state -> phases += state.phase },
             )
 
-            assertTrue("Expected downloadPageVideoToVault to succeed", ok)
-            assertTrue(phases.contains(VaultBrowserDownloadPhase.EXTRACTING))
+            assertTrue("Expected downloadResolvedCandidateToVault to succeed", ok)
+            assertTrue(phases.contains(VaultBrowserDownloadPhase.DOWNLOADING))
             assertTrue(phases.contains(VaultBrowserDownloadPhase.ENCRYPTING))
             assertEquals(VaultBrowserDownloadPhase.COMPLETED, phases.last())
 

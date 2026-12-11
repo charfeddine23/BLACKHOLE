@@ -53,6 +53,7 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 class BlackholeDownloadService : Service() {
@@ -83,6 +84,7 @@ class BlackholeDownloadService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isServiceRunning.set(true)
         ensureNotificationChannel()
     }
 
@@ -764,6 +766,7 @@ class BlackholeDownloadService : Service() {
     }
 
     override fun onDestroy() {
+        isServiceRunning.set(false)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -776,6 +779,8 @@ class BlackholeDownloadService : Service() {
         const val ACTION_START_PULL = "com.example.action.START_PULL"
         const val ACTION_CANCEL_PULL = "com.example.action.CANCEL_PULL"
         const val EXTRA_URL = "extra_url"
+
+        private val isServiceRunning = AtomicBoolean(false)
 
         fun startGravityPull(context: Context, url: String) {
             val intent = Intent(context, BlackholeDownloadService::class.java).apply {
@@ -790,10 +795,21 @@ class BlackholeDownloadService : Service() {
         }
 
         fun cancelGravityPull(context: Context) {
+            DownloadStateCoordinator.cancelRequested = true
+            if (!isServiceRunning.get()) {
+                val current = DownloadStateCoordinator.telemetry.value
+                DownloadStateCoordinator.resetToArmedOrIdle(current.sourceUrl, current.platform)
+                return
+            }
             val intent = Intent(context, BlackholeDownloadService::class.java).apply {
                 action = ACTION_CANCEL_PULL
             }
-            context.startService(intent)
+            runCatching {
+                context.startService(intent)
+            }.onFailure {
+                val current = DownloadStateCoordinator.telemetry.value
+                DownloadStateCoordinator.resetToArmedOrIdle(current.sourceUrl, current.platform)
+            }
         }
     }
 }
