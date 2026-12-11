@@ -10,6 +10,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.engine.cookies.CookieVaultManager
 import com.example.engine.network.ClientSpoofer
+import com.example.vault.browser.SafeWebViewConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,13 +105,13 @@ class WebViewStreamSniffer(
                     userAgentString = if (isTikTok) {
                         ClientSpoofer.TIKTOK_IOS_USER_AGENT
                     } else {
-                        ClientSpoofer.ANDROID_CHROME_USER_AGENT
+                        SafeWebViewConfig.resolveConsistentUserAgent(context)
                     }
                 }
 
                 var triedIgEmbedFallback = false
                 val igMatch = Regex(
-                    """(?:instagram\.com|instagr\.am)/(?:[^/]+/)?(?:share/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
+                    """(?:instagram\.com|instagr\.am)/(?!share/)(?:[^/]+/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
                     RegexOption.IGNORE_CASE,
                 ).find(targetUrl)
                 val igKind = igMatch?.groupValues?.getOrNull(1)?.lowercase()?.let {

@@ -29,7 +29,7 @@ object ClientSpoofer {
             extraHeaders = mapOf(
                 "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,video/*,*/*;q=0.8",
                 "Accept-Language" to "en-US,en;q=0.9",
-                "Sec-CH-UA" to "\"Chromium\";v=\"131\", \"Google Chrome\";v=\"131\"",
+                "Sec-CH-UA" to "\"Chromium\";v=\"133\", \"Google Chrome\";v=\"133\"",
                 "Sec-CH-UA-Mobile" to "?1",
                 "Sec-CH-UA-Platform" to "\"Android\"",
             ),
@@ -62,29 +62,12 @@ object ClientSpoofer {
         profile: SpoofedClientProfile = profiles.first(),
         refererOverride: String? = null,
     ): Map<String, String> {
-        val lower = targetUrl.lowercase()
-        val isTikTok = lower.contains("tiktok.com") || lower.contains("tiktokcdn")
-        val isInstagram = lower.contains("instagram.com") || lower.contains("instagr.am") || lower.contains("cdninstagram")
-        val isFacebook = lower.contains("facebook.com") || lower.contains("fb.watch") || lower.contains("fb.com") || lower.contains("fbcdn")
-
         val resolvedReferer = refererOverride?.takeIf { it.isNotBlank() } ?: refererForUrl(targetUrl)
-        val origin = when {
-            isTikTok -> "https://www.tiktok.com"
-            isInstagram -> "https://www.instagram.com"
-            isFacebook -> "https://www.facebook.com"
-            else -> runCatching {
-                val uri = URI(targetUrl)
-                "${uri.scheme}://${uri.authority}"
-            }.getOrNull()
-        }
 
         val headers = LinkedHashMap<String, String>()
         headers["User-Agent"] = profile.userAgent
         headers.putAll(profile.extraHeaders)
         headers["Referer"] = resolvedReferer
-        if (!origin.isNullOrBlank()) {
-            headers["Origin"] = origin
-        }
         return headers
     }
 

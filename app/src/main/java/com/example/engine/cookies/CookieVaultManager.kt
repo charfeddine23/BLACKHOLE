@@ -159,41 +159,64 @@ class CookieVaultManager private constructor(private val appContext: Context) {
             val permanentMode = _keepForeverEnabled.value
             val respectExpiry = !permanentMode
             val matched = mutableListOf<Cookie>()
-            val seenNames = mutableSetOf<String>()
+            val seenCookieNames = mutableSetOf<String>()
+            val hostLower = url.host.lowercase()
 
-            // 1. Vault cookies (imported cookies.txt + synced WebView cookies + persisted OkHttp cookies)
-            cookieCache.values.flatten()
-                .filter { it.matches(url, respectExpiry = respectExpiry) }
-                .forEach { entry ->
-                    entry.toOkHttpCookie(keepForever = permanentMode)?.let { okCookie ->
-                        if (seenNames.add("${okCookie.name}@${okCookie.domain}")) {
-                            matched.add(okCookie)
-                        }
+            // 1. Live WebView CookieManager FIRST so active browser logins take priority over cached entries
+            val liveLookupUrls = buildList {
+                add(url.toString())
+                when {
+                    hostLower == "instagram.com" || hostLower.endsWith(".instagram.com") -> {
+                        add("https://www.instagram.com/")
+                    }
+                    hostLower == "facebook.com" || hostLower.endsWith(".facebook.com") -> {
+                        add("https://www.facebook.com/")
                     }
                 }
+            }.distinct()
 
-            // 2. Live WebView CookieManager fallback for any domain already logged in
             runCatching {
-                val rawHeader = CookieManager.getInstance().getCookie(url.toString())
-                if (!rawHeader.isNullOrBlank()) {
+                val cm = CookieManager.getInstance()
+                val cookieDomain = normalizeRootDomain(url.host)
+                for (lookupUrl in liveLookupUrls) {
+                    val rawHeader = cm.getCookie(lookupUrl)
+                    if (rawHeader.isNullOrBlank()) continue
                     rawHeader.split(";").forEach { pair ->
                         val idx = pair.indexOf('=')
                         if (idx > 0) {
                             val name = pair.substring(0, idx).trim()
                             val value = pair.substring(idx + 1).trim()
-                            if (name.isNotBlank() && seenNames.add("$name@${url.host}")) {
-                                Cookie.Builder()
-                                    .hostOnlyDomain(url.host)
+                            if (name.isNotBlank() &&
+                                !isInvalidClearedValue(value) &&
+                                seenCookieNames.add(name.lowercase())
+                            ) {
+                                val builder = Cookie.Builder()
+                                    .domain(cookieDomain)
                                     .path("/")
                                     .name(name)
                                     .value(value)
-                                    .build()
-                                    .let(matched::add)
+                                if (url.isHttps) {
+                                    builder.secure()
+                                }
+                                matched.add(builder.build())
                             }
                         }
                     }
                 }
             }
+
+            // 2. Fallback to encrypted CookieVault only for cookie names not already present live
+            cookieCache.values.flatten()
+                .filter { it.matches(url, respectExpiry = respectExpiry) }
+                .forEach { entry ->
+                    if (!isInvalidClearedValue(entry.value) &&
+                        seenCookieNames.add(entry.name.lowercase())
+                    ) {
+                        entry.toOkHttpCookie(keepForever = permanentMode)?.let { okCookie ->
+                            matched.add(okCookie)
+                        }
+                    }
+                }
             return matched
         }
     }

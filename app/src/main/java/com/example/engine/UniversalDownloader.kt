@@ -88,6 +88,7 @@ class UniversalDownloader(
             .build()
 
         var current = url
+        val visited = hashSetOf(current)
         for (hop in 0 until 6) {
             val reqBuilder = Request.Builder().url(current).get()
             headers.forEach { (k, v) -> reqBuilder.header(k, v) }
@@ -100,6 +101,7 @@ class UniversalDownloader(
                             java.net.URI(current).resolve(location).toString()
                         }.getOrDefault(location)
                         if (absolute.contains("/accounts/login", ignoreCase = true) ||
+                            absolute.contains("/accounts/onetap", ignoreCase = true) ||
                             absolute.contains("/login", ignoreCase = true)
                         ) {
                             val nextParam = runCatching {
@@ -117,7 +119,8 @@ class UniversalDownloader(
                                 else -> ""
                             }
                             if (normalizedNext.startsWith("http", ignoreCase = true) &&
-                                !normalizedNext.contains("/login", ignoreCase = true)
+                                !normalizedNext.contains("/login", ignoreCase = true) &&
+                                !normalizedNext.contains("/accounts/onetap", ignoreCase = true)
                             ) {
                                 return@use normalizedNext
                             }
@@ -143,9 +146,9 @@ class UniversalDownloader(
                 }
             }.getOrNull()
 
-            if (nextUrl.isNullOrBlank() || nextUrl == current) break
+            if (nextUrl.isNullOrBlank() || !visited.add(nextUrl)) break
             current = nextUrl
-            if (Regex("""instagram\.com/(?:[^/]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
+            if (Regex("""instagram\.com/(?!share/)(?:[^/]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
                     .containsMatchIn(current)
             ) {
                 break

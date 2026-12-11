@@ -347,12 +347,12 @@ class VaultVideoDownloader(
         } catch (ce: CancellationException) {
             throw ce
         } catch (t: Throwable) {
-            emit(
-                VaultDownloadEvent.Failed(
-                    message = t.message?.takeIf { it.isNotBlank() }
-                        ?: "Network error occurred while downloading video.",
-                ),
-            )
+            val friendly = if (t.message?.contains("follow-up", ignoreCase = true) == true) {
+                "تعذر تجاوز إعادة التوجيه المتكررة من الخادم. تأكد من الرابط أو أعد المحاولة."
+            } else {
+                t.message?.takeIf { it.isNotBlank() } ?: "Network error occurred while downloading video."
+            }
+            emit(VaultDownloadEvent.Failed(message = friendly))
         } finally {
             runCatching { if (tempPartFile.exists()) tempPartFile.delete() }
             runCatching { audioPartFile?.let { if (it.exists()) it.delete() } }

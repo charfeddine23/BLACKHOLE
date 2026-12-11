@@ -1,14 +1,23 @@
 package com.example
 
+import com.example.engine.extractor.VideoStreamExtractor
+import com.example.engine.network.ClientSpoofer
 import com.example.engine.network.DnsPacketCodec
 import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
+import okhttp3.Request
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 
 class BlackholeCoreUnitTest {
 
@@ -76,4 +85,53 @@ class BlackholeCoreUnitTest {
         assertEquals(15, aadNormal.size)
         assertFalse(aadNormal.contentEquals(aadFinal))
     }
+
+    @Test
+    fun `okHttp redirect loop tracker stops deep 302 loop before protocol exception 21`() {
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val serverThread = thread(isDaemon = true) {
+            var hop = 0
+            while (!server.isClosed && hop < 25) {
+                val socket = runCatching { server.accept() }.getOrNull() ?: break
+                hop += 1
+                socket.use { s ->
+                    val reader = BufferedReader(InputStreamReader(s.getInputStream()))
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                    }
+                    val nextTarget = "http://127.0.0.1:${server.localPort}/loop?step=$hop"
+                    val response = "HTTP/1.1 302 Found\r\nLocation: $nextTarget\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    s.getOutputStream().write(response.toByteArray(Charsets.US_ASCII))
+                    s.getOutputStream().flush()
+                }
+            }
+        }
+
+        try {
+            val client = VideoStreamExtractor.defaultOkHttpClient()
+            val req = Request.Builder()
+                .url("http://127.0.0.1:${server.localPort}/start")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                assertEquals(302, resp.code)
+                val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED)
+                assertNotNull("Expected redirect loop to stop cleanly with marker header", stoppedTarget)
+                assertTrue(stoppedTarget!!.contains("/loop?step="))
+            }
+        } finally {
+            server.close()
+            serverThread.join(1000)
+        }
+    }
+
+    @Test
+    fun `client spoofer omits Origin header on instagram page probes and matches chrome 133`() {
+        val headers = ClientSpoofer.buildHeadersForUrl("https://www.instagram.com/reel/ABC123/")
+        assertFalse("GET page probe headers must not inject Origin", headers.containsKey("Origin"))
+        assertEquals("https://www.instagram.com/", headers["Referer"])
+        assertTrue(headers["Sec-CH-UA"].orEmpty().contains("133"))
+        assertTrue(headers["User-Agent"].orEmpty().contains("Chrome/133"))
+    }
 }
+

@@ -8,6 +8,7 @@ import com.example.engine.network.ClientSpoofer
 import com.example.util.formatQualityLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
@@ -15,8 +16,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.ProtocolException
 import java.net.URI
 import java.net.URLEncoder
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 class VideoStreamExtractor(
@@ -40,15 +44,24 @@ class VideoStreamExtractor(
         var sawAuthChallenge = false
 
         try {
-            // Strategy 1: Direct Progressive or HLS (.m3u8) Probe with rotating client signatures
-            for (profile in ClientSpoofer.profiles) {
-                val headers = ClientSpoofer.buildHeadersForUrl(cleanUrl, profile)
-                val direct = probeDirectMediaOrHls(cleanUrl, platform, headers)
-                if (direct != null) {
-                    return@withContext ExtractionResult.Success(
-                        bestStream = direct,
-                        candidates = listOf(direct),
-                    )
+            // Strategy 1: Direct Progressive or HLS (.m3u8) Probe (skip for platform HTML page URLs)
+            val isKnownWebPagePlatform = platform == PlatformBadge.YOUTUBE ||
+                platform == PlatformBadge.INSTAGRAM ||
+                platform == PlatformBadge.TIKTOK ||
+                platform == PlatformBadge.FACEBOOK ||
+                platform == PlatformBadge.X_TWITTER ||
+                platform == PlatformBadge.VIMEO ||
+                platform == PlatformBadge.REDDIT
+            if (!isKnownWebPagePlatform || looksLikeHlsUrl(cleanUrl) || looksLikeDownloadableVideoUrl(cleanUrl)) {
+                for (profile in ClientSpoofer.profiles) {
+                    val headers = ClientSpoofer.buildHeadersForUrl(cleanUrl, profile)
+                    val direct = probeDirectMediaOrHls(cleanUrl, platform, headers)
+                    if (direct != null) {
+                        return@withContext ExtractionResult.Success(
+                            bestStream = direct,
+                            candidates = listOf(direct),
+                        )
+                    }
                 }
             }
 
@@ -204,7 +217,14 @@ class VideoStreamExtractor(
                 "Unable to isolate a downloadable stream. Swipe up to DOWNLOADED VIDEOS → Browser and sign in, or verify the link.",
             )
         } catch (e: Exception) {
-            ExtractionResult.Error(e.message ?: "Stream extraction failed")
+            val friendlyMessage = if (e is ProtocolException ||
+                e.message?.contains("follow-up", ignoreCase = true) == true
+            ) {
+                "تعذر تجاوز حلقة إعادة التوجيه في الرابط. افتح الرابط داخل المتصفح أو تأكد من تسجيل الدخول ثم أعد المحاولة."
+            } else {
+                e.message ?: "Stream extraction failed"
+            }
+            ExtractionResult.Error(friendlyMessage)
         }
     }
 
@@ -1019,42 +1039,60 @@ class VideoStreamExtractor(
         val finalPageUrl: String
         var authChallenge = false
 
-        client.newCall(reqBuilder.build()).execute().use { response ->
-            if (response.code == 401 || response.code == 403) {
-                authChallenge = true
+        val fetchOutcome = runCatching {
+            client.newCall(reqBuilder.build()).execute().use { response ->
+                val stoppedTarget = response.header(HEADER_REDIRECT_STOPPED).orEmpty()
+                if (response.code == 401 || response.code == 403 ||
+                    response.code in 300..399 ||
+                    stoppedTarget.contains("login", ignoreCase = true) ||
+                    stoppedTarget.contains("onetap", ignoreCase = true) ||
+                    stoppedTarget.contains("challenge", ignoreCase = true)
+                ) {
+                    authChallenge = true
+                }
+                if (!response.isSuccessful) {
+                    return@use null
+                }
+                val contentType = response.header("Content-Type").orEmpty().lowercase()
+                val resolvedUrl = response.request.url.toString()
+                if (isHlsMime(contentType, resolvedUrl)) {
+                    val hls = parseBestHlsVariant(resolvedUrl, platform, deriveTitleFromUrl(resolvedUrl), headers)
+                    return@use Triple(resolvedUrl, "", listOfNotNull(hls))
+                }
+                if (isDirectVideoMimeOrExtension(contentType, resolvedUrl)) {
+                    val height = inferResolutionHeight(resolvedUrl)
+                    val direct = ExtractedStream(
+                        streamUrl = resolvedUrl,
+                        title = deriveTitleFromUrl(resolvedUrl),
+                        platform = platform,
+                        qualityLabel = formatQualityLabel(height),
+                        resolutionHeight = height,
+                        mimeType = resolveMimeType(contentType, resolvedUrl),
+                        estimatedBytes = response.header("Content-Length")?.toLongOrNull() ?: -1L,
+                        headers = headers,
+                    )
+                    return@use Triple(resolvedUrl, "", listOf(direct))
+                }
+                val bodyText = response.body?.source()?.let { source ->
+                    source.request(MAX_HTML_BYTES)
+                    val snapshot = source.buffer.clone()
+                    snapshot.readUtf8(minOf(snapshot.size, MAX_HTML_BYTES))
+                }.orEmpty()
+                Triple(resolvedUrl, bodyText, emptyList<ExtractedStream>())
             }
-            if (!response.isSuccessful) {
-                return HtmlProbeOutcome(emptyList(), authChallenge)
-            }
-            val contentType = response.header("Content-Type").orEmpty().lowercase()
-            finalPageUrl = response.request.url.toString()
-            if (isHlsMime(contentType, finalPageUrl)) {
-                val hls = parseBestHlsVariant(finalPageUrl, platform, deriveTitleFromUrl(finalPageUrl), headers)
-                return HtmlProbeOutcome(listOfNotNull(hls), false)
-            }
-            if (isDirectVideoMimeOrExtension(contentType, finalPageUrl)) {
-                val height = inferResolutionHeight(finalPageUrl)
-                return HtmlProbeOutcome(
-                    streams = listOf(
-                        ExtractedStream(
-                            streamUrl = finalPageUrl,
-                            title = deriveTitleFromUrl(finalPageUrl),
-                            platform = platform,
-                            qualityLabel = formatQualityLabel(height),
-                            resolutionHeight = height,
-                            mimeType = resolveMimeType(contentType, finalPageUrl),
-                            estimatedBytes = response.header("Content-Length")?.toLongOrNull() ?: -1L,
-                            headers = headers,
-                        ),
-                    ),
-                    authChallenge = false,
-                )
-            }
-            html = response.body?.source()?.let { source ->
-                source.request(MAX_HTML_BYTES)
-                val snapshot = source.buffer.clone()
-                snapshot.readUtf8(minOf(snapshot.size, MAX_HTML_BYTES))
-            }.orEmpty()
+        }
+
+        if (fetchOutcome.isFailure) {
+            val err = fetchOutcome.exceptionOrNull()
+            val redirectLoop = err is ProtocolException ||
+                err?.message?.contains("follow-up", ignoreCase = true) == true
+            return HtmlProbeOutcome(emptyList(), authChallenge || redirectLoop)
+        }
+        val triple = fetchOutcome.getOrNull() ?: return HtmlProbeOutcome(emptyList(), authChallenge)
+        finalPageUrl = triple.first
+        html = triple.second
+        if (triple.third.isNotEmpty()) {
+            return HtmlProbeOutcome(triple.third, false)
         }
 
         if (html.isBlank()) return HtmlProbeOutcome(emptyList(), authChallenge)
@@ -1283,8 +1321,19 @@ class VideoStreamExtractor(
         }
     }
 
+    private class RedirectLoopTracker(initialUrl: String) {
+        val visited = Collections.synchronizedSet(hashSetOf(normalizeHopUrl(initialUrl)))
+        @Volatile var hops: Int = 0
+    }
+
     companion object {
         private const val MAX_HTML_BYTES = 1_048_576L
+        private const val MAX_SAFE_REDIRECT_HOPS = 10
+        internal const val HEADER_REDIRECT_STOPPED = "X-Blackhole-Redirect-Stopped"
+
+        private val redirectTrackers = ConcurrentHashMap<Call, RedirectLoopTracker>()
+
+        private fun normalizeHopUrl(url: String): String = url.substringBefore('#')
 
         private val sharedBaseClient: OkHttpClient by lazy {
             val dispatcher = Dispatcher().apply {
@@ -1300,6 +1349,46 @@ class VideoStreamExtractor(
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(45, TimeUnit.SECONDS)
                 .writeTimeout(30, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val call = chain.call()
+                    redirectTrackers[call] = RedirectLoopTracker(chain.request().url.toString())
+                    try {
+                        chain.proceed(chain.request())
+                    } finally {
+                        redirectTrackers.remove(call)
+                    }
+                }
+                .addNetworkInterceptor { chain ->
+                    val request = chain.request()
+                    val response = chain.proceed(request)
+                    if (response.code in 300..399) {
+                        val location = response.header("Location")?.trim()
+                        if (!location.isNullOrBlank()) {
+                            val resolvedNext = runCatching {
+                                request.url.resolve(location)?.toString() ?: location
+                            }.getOrDefault(location)
+                            val tracker = redirectTrackers[chain.call()]
+                            if (tracker != null) {
+                                tracker.hops += 1
+                                val isRepeat = !tracker.visited.add(normalizeHopUrl(resolvedNext))
+                                val isTooDeep = tracker.hops > MAX_SAFE_REDIRECT_HOPS
+                                val lowerNext = resolvedNext.lowercase()
+                                val isAuthBounce = tracker.hops >= 2 && (
+                                    lowerNext.contains("/accounts/login") ||
+                                        lowerNext.contains("/accounts/onetap") ||
+                                        lowerNext.contains("/challenge")
+                                    )
+                                if (isRepeat || isTooDeep || isAuthBounce) {
+                                    return@addNetworkInterceptor response.newBuilder()
+                                        .removeHeader("Location")
+                                        .header(HEADER_REDIRECT_STOPPED, resolvedNext)
+                                        .build()
+                                }
+                            }
+                        }
+                    }
+                    response
+                }
                 .build()
         }
 

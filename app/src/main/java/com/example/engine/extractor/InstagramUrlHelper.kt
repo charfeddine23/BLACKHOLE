@@ -6,7 +6,7 @@ import android.util.Patterns
 object InstagramUrlHelper {
 
     private val POST_PATH_REGEX = Regex(
-        """^/(?:[^/]+/)?(reel|reels|p|tv)/([A-Za-z0-9_-]+)/?$""",
+        """^/(?!share/)(?:[^/]+/)?(reel|reels|p|tv)/([A-Za-z0-9_-]+)/?$""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -62,14 +62,6 @@ object InstagramUrlHelper {
         val path = uri.path?.trimEnd('/') ?: return null
         if (path.isEmpty()) return null
 
-        val postMatch = POST_PATH_REGEX.matchEntire(path)
-        if (postMatch != null) {
-            val rawKind = postMatch.groupValues[1].lowercase()
-            val canonicalKind = if (rawKind == "reels") "reel" else rawKind
-            val shortcode = postMatch.groupValues[2]
-            return "https://www.instagram.com/$canonicalKind/$shortcode/"
-        }
-
         val shareMatch = SHARE_PATH_REGEX.matchEntire(path)
         if (shareMatch != null) {
             val kind = shareMatch.groupValues[1].lowercase().let { if (it == "reels") "reel" else it }
@@ -79,6 +71,14 @@ object InstagramUrlHelper {
             } else {
                 "https://www.instagram.com/share/$token/"
             }
+        }
+
+        val postMatch = POST_PATH_REGEX.matchEntire(path)
+        if (postMatch != null) {
+            val rawKind = postMatch.groupValues[1].lowercase()
+            val canonicalKind = if (rawKind == "reels") "reel" else rawKind
+            val shortcode = postMatch.groupValues[2]
+            return "https://www.instagram.com/$canonicalKind/$shortcode/"
         }
 
         if (host.contains("instagr.am")) {

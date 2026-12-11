@@ -312,8 +312,13 @@ class InstagramVaultDownloader(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (t: Throwable) {
+                val msg = if (t.message?.contains("follow-up", ignoreCase = true) == true) {
+                    "تعذر تجاوز إعادة التوجيه المتكررة من إنستغرام. تأكد من صلاحية الرابط أو استخدم المتصفح."
+                } else {
+                    t.message ?: "Unexpected error while resolving Instagram video."
+                }
                 _state.value = InstagramDownloadUiState.Error(
-                    message = t.message ?: "Unexpected error while resolving Instagram video.",
+                    message = msg,
                     normalizedUrl = sanitized,
                     cooldownRemainingSec = _cooldownRemainingSec.value,
                 )
@@ -507,8 +512,13 @@ class InstagramVaultDownloader(
                 _state.value = current
                 throw ce
             } catch (t: Throwable) {
+                val msg = if (t.message?.contains("follow-up", ignoreCase = true) == true) {
+                    "تعذر تجاوز إعادة التوجيه المتكررة من خادم الوسائط. أعد فحص الرابط ثم حاول مجدداً."
+                } else {
+                    t.message ?: "Failed to download Instagram stream."
+                }
                 _state.value = InstagramDownloadUiState.Error(
-                    message = t.message ?: "Failed to download Instagram stream.",
+                    message = msg,
                     normalizedUrl = current.normalizedUrl,
                 )
             } finally {

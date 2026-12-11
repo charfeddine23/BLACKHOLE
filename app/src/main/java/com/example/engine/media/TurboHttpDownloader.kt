@@ -261,9 +261,14 @@ object TurboHttpDownloader {
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
     ): Boolean {
         val req = buildRequest(url, headers)
-        return client.newCall(req).execute().use { response ->
-            if (!response.isSuccessful || isNonMediaErrorResponse(response)) return@use false
-            streamResponseBody(response, destination, isCancelled, onBytes)
+        return runCatching {
+            client.newCall(req).execute().use { response ->
+                if (!response.isSuccessful || isNonMediaErrorResponse(response)) return@use false
+                streamResponseBody(response, destination, isCancelled, onBytes)
+            }
+        }.getOrElse { err ->
+            if (err is CancellationException) throw err
+            false
         }
     }
 

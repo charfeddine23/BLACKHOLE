@@ -6,6 +6,7 @@ import com.example.engine.model.ExtractedStream
 import com.example.engine.model.PlatformBadge
 import com.example.engine.network.ClientSpoofer
 import com.example.util.formatQualityLabel
+import okhttp3.CookieJar
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -43,7 +44,7 @@ internal class MetaVideoPowerExtractor(
         val found = mutableListOf<ExtractedStream>()
         var authChallenge = false
         val shortcodePattern = Regex(
-            """(?:instagram\.com|instagr\.am)/(?:[^/]+/)?(?:share/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
+            """(?:instagram\.com|instagr\.am)/(?!share/)(?:[^/]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
             RegexOption.IGNORE_CASE,
         )
         val shortcode = shortcodePattern.find(rawResolved)?.groupValues?.getOrNull(1)
@@ -63,20 +64,26 @@ internal class MetaVideoPowerExtractor(
 
         val mediaId = shortcode?.let(::shortcodeToInstagramMediaId)
         val hasSessionCookie = !cookieVault?.getCookieValue("https://www.instagram.com/", "sessionid").isNullOrBlank()
+        val noCookiesClient = client.newBuilder()
+            .cookieJar(CookieJar.NO_COOKIES)
+            .build()
 
-        fun buildIgApiHeaders(csrf: String, lsd: String): Map<String, String> = linkedMapOf<String, String>().apply {
-            put("Referer", "https://www.instagram.com/")
-            put("Origin", "https://www.instagram.com")
-            put("X-IG-App-ID", "936619743392459")
-            put("X-ASBD-ID", "129477")
-            put("X-IG-WWW-Claim", "0")
-            put("X-CSRFToken", csrf.ifBlank { "missing" })
-            put("Accept-Language", "en-US,en;q=0.9")
-            put("Sec-Fetch-Site", "same-origin")
-            put("Sec-Fetch-Mode", "cors")
-            put("Sec-Fetch-Dest", "empty")
-            if (lsd.isNotBlank()) put("X-FB-LSD", lsd)
-        }
+        fun buildIgApiHeaders(csrf: String, lsd: String, sameOrigin: Boolean = true): Map<String, String> =
+            linkedMapOf<String, String>().apply {
+                put("Referer", "https://www.instagram.com/")
+                put("X-IG-App-ID", "936619743392459")
+                put("X-ASBD-ID", "129477")
+                put("X-IG-WWW-Claim", "0")
+                put("X-CSRFToken", csrf.ifBlank { "missing" })
+                put("Accept-Language", "en-US,en;q=0.9")
+                if (sameOrigin) {
+                    put("Origin", "https://www.instagram.com")
+                    put("Sec-Fetch-Site", "same-origin")
+                    put("Sec-Fetch-Mode", "cors")
+                    put("Sec-Fetch-Dest", "empty")
+                }
+                if (lsd.isNotBlank()) put("X-FB-LSD", lsd)
+            }
 
         // Layer 1 & 2: /api/v1/media/{id}/info/ (run first when session cookie exists; otherwise warm embed first for csrftoken/lsd)
         if (!mediaId.isNullOrBlank() && hasSessionCookie) {
@@ -84,19 +91,22 @@ internal class MetaVideoPowerExtractor(
                 "https://i.instagram.com/api/v1/media/$mediaId/info/" to ClientSpoofer.INSTAGRAM_ANDROID_USER_AGENT,
                 "https://www.instagram.com/api/v1/media/$mediaId/info/" to ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
             )
-            val apiHeaders = buildIgApiHeaders(csrfToken, lsdToken)
             for ((endpoint, ua) in apiEndpoints) {
+                val isMobileApi = endpoint.contains("i.instagram.com", ignoreCase = true)
+                val apiHeaders = buildIgApiHeaders(csrfToken, lsdToken, sameOrigin = !isMobileApi)
                 val req = Request.Builder()
                     .url(endpoint)
                     .header("User-Agent", ua)
                     .header("Accept", "application/json")
-                    .header("X-Requested-With", "XMLHttpRequest")
-                    .apply { apiHeaders.forEach { (k, v) -> header(k, v) } }
+                    .apply {
+                        if (!isMobileApi) header("X-Requested-With", "XMLHttpRequest")
+                        apiHeaders.forEach { (k, v) -> header(k, v) }
+                    }
                     .build()
 
                 runCatching {
                     client.newCall(req).execute().use { resp ->
-                        if (resp.code == 401 || resp.code == 403) {
+                        if (resp.code == 401 || resp.code == 403 || resp.code in 300..399) {
                             authChallenge = true
                             return@use
                         }
@@ -137,7 +147,12 @@ internal class MetaVideoPowerExtractor(
                 runCatching {
                     client.newCall(req).execute().use { resp ->
                         val finalUrl = resp.request.url.toString()
-                        if (resp.code == 401 || resp.code == 403 || finalUrl.contains("/accounts/login", ignoreCase = true)) {
+                        val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED).orEmpty()
+                        if (resp.code == 401 || resp.code == 403 ||
+                            resp.code in 300..399 ||
+                            finalUrl.contains("/accounts/login", ignoreCase = true) ||
+                            stoppedTarget.contains("/accounts/login", ignoreCase = true)
+                        ) {
                             authChallenge = true
                             return@use
                         }
@@ -303,10 +318,17 @@ internal class MetaVideoPowerExtractor(
                     }
                     .build()
 
+                val isCrawlerUa = ua.contains("facebookexternalhit", ignoreCase = true)
+                val targetClient = if (isCrawlerUa) noCookiesClient else client
                 runCatching {
-                    client.newCall(req).execute().use { resp ->
+                    targetClient.newCall(req).execute().use { resp ->
                         val finalUrl = resp.request.url.toString()
-                        if (resp.code == 401 || resp.code == 403 || finalUrl.contains("/accounts/login", ignoreCase = true)) {
+                        val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED).orEmpty()
+                        if (resp.code == 401 || resp.code == 403 ||
+                            resp.code in 300..399 ||
+                            finalUrl.contains("/accounts/login", ignoreCase = true) ||
+                            stoppedTarget.contains("/accounts/login", ignoreCase = true)
+                        ) {
                             authChallenge = true
                             return@use
                         }
@@ -1167,6 +1189,7 @@ internal class MetaVideoPowerExtractor(
         val uas = listOf(ClientSpoofer.ANDROID_CHROME_USER_AGENT, "facebookexternalhit/1.1")
         for (ua in uas) {
             var current = url
+            val visited = hashSetOf(current)
             for (hop in 0 until 6) {
                 val req = Request.Builder()
                     .url(current)
@@ -1179,6 +1202,7 @@ internal class MetaVideoPowerExtractor(
                         if (resp.code in 300..399 && !location.isNullOrBlank()) {
                             val absolute = runCatching { URI(current).resolve(location).toString() }.getOrDefault(location)
                             if (absolute.contains("/accounts/login", ignoreCase = true) ||
+                                absolute.contains("/accounts/onetap", ignoreCase = true) ||
                                 absolute.contains("/login", ignoreCase = true)
                             ) {
                                 val nextParam = absolute.toHttpUrlOrNull()?.queryParameter("next")
@@ -1190,7 +1214,8 @@ internal class MetaVideoPowerExtractor(
                                         else -> ""
                                     }
                                     if (normalized.startsWith("http", ignoreCase = true) &&
-                                        !normalized.contains("/login", ignoreCase = true)
+                                        !normalized.contains("/login", ignoreCase = true) &&
+                                        !normalized.contains("/accounts/onetap", ignoreCase = true)
                                     ) {
                                         return@use normalized
                                     }
@@ -1217,9 +1242,9 @@ internal class MetaVideoPowerExtractor(
                     }
                 }.getOrNull()
 
-                if (nextTarget.isNullOrBlank() || nextTarget == current) break
+                if (nextTarget.isNullOrBlank() || !visited.add(nextTarget)) break
                 current = nextTarget
-                if (Regex("""instagram\.com/(?:[^/]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
+                if (Regex("""instagram\.com/(?!share/)(?:[^/]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
                         .containsMatchIn(current)
                 ) {
                     return current
