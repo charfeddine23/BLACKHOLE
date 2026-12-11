@@ -82,8 +82,8 @@ class VaultSettingsAndGridTest {
 
         val headers = sections.filterIsInstance<VaultTimelineItem.Header>()
         assertEquals(3, headers.size)
-        assertEquals("اليوم", headers[0].title)
-        assertEquals("الأمس", headers[1].title)
+        assertEquals("Today", headers[0].title)
+        assertEquals("Yesterday", headers[1].title)
 
         val orderedMedia = sections.filterIsInstance<VaultTimelineItem.MediaItem>().map { it.entry.id }
         assertEquals(listOf("1", "2", "3"), orderedMedia)

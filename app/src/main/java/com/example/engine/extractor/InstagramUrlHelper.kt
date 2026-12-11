@@ -32,7 +32,7 @@ object InstagramUrlHelper {
         }
 
         val cleanPath = uri.path?.trimEnd('/') ?: return null
-        // مثال: /reel/ABC123XYZ أو /p/ABC123XYZ
+        // Example: /reel/ABC123XYZ or /p/ABC123XYZ
         if (cleanPath.isEmpty()) return null
 
         return "https://www.instagram.com$cleanPath/"

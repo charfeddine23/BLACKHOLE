@@ -201,7 +201,7 @@ class VaultBrowserDownloadEngine(
                         progress = 0.02f,
                         title = resolvedTitle,
                         qualityLabel = candidate.qualityLabel,
-                        message = "جاري تحميل الفيديو (${candidate.qualityLabel})...",
+                        message = "Downloading video (${candidate.qualityLabel})...",
                     ),
                 )
 
@@ -295,7 +295,7 @@ class VaultBrowserDownloadEngine(
                         qualityLabel = candidate.qualityLabel,
                         bytesDownloaded = stagingFile.length(),
                         totalBytes = stagingFile.length(),
-                        message = "جاري التشفير بـ AES-256 والحفظ في مجلد الفيديوهات بالخزنة...",
+                        message = "Encrypting with AES-256 and saving to Vault Videos...",
                     ),
                 )
 
@@ -318,7 +318,7 @@ class VaultBrowserDownloadEngine(
                                     qualityLabel = candidate.qualityLabel,
                                     bytesDownloaded = transfer.bytesProcessed,
                                     totalBytes = transfer.totalBytes,
-                                    message = "جاري التشفير بـ AES-256 والحفظ في مجلد الفيديوهات بالخزنة...",
+                                    message = "Encrypting with AES-256 and saving to Vault Videos...",
                                 ),
                             )
                         }
@@ -332,7 +332,7 @@ class VaultBrowserDownloadEngine(
                             progress = 1f,
                             title = resolvedTitle,
                             qualityLabel = candidate.qualityLabel,
-                            message = "تم التحميل (${candidate.qualityLabel}) والتشفير في مجلد الفيديوهات بالخزنة.",
+                            message = "Downloaded (${candidate.qualityLabel}) & encrypted in Vault Videos.",
                         ),
                     )
                     completed = true
@@ -350,7 +350,7 @@ class VaultBrowserDownloadEngine(
                         qualityLabel = fallbackStream.qualityLabel,
                         bytesDownloaded = silentFallbackFile.length(),
                         totalBytes = silentFallbackFile.length(),
-                        message = "جاري التشفير بـ AES-256 والحفظ في مجلد الفيديوهات بالخزنة...",
+                        message = "Encrypting with AES-256 and saving to Vault Videos...",
                     ),
                 )
                 var storedFallback = false
@@ -370,7 +370,7 @@ class VaultBrowserDownloadEngine(
                             progress = 1f,
                             title = silentFallbackTitle,
                             qualityLabel = fallbackStream.qualityLabel,
-                            message = "تم التحميل (${fallbackStream.qualityLabel}) والتشفير في مجلد الفيديوهات بالخزنة.",
+                            message = "Downloaded (${fallbackStream.qualityLabel}) & encrypted in Vault Videos.",
                         ),
                     )
                     completed = true
@@ -381,7 +381,7 @@ class VaultBrowserDownloadEngine(
                 onState(
                     VaultBrowserDownloadState(
                         phase = VaultBrowserDownloadPhase.ERROR,
-                        message = "تعذر تحميل الفيديو من الخادم — جرب تشغيل الفيديو أولاً أو التأكد من الرابط.",
+                        message = "Unable to download video from server — try playing the video first or check the URL.",
                     ),
                 )
             }
@@ -392,7 +392,7 @@ class VaultBrowserDownloadEngine(
             onState(
                 VaultBrowserDownloadState(
                     phase = VaultBrowserDownloadPhase.ERROR,
-                    message = t.message ?: "فشل تحميل الفيديو إلى الخزنة.",
+                    message = t.message ?: "Failed to download video to Vault.",
                 ),
             )
             false
@@ -428,7 +428,7 @@ class VaultBrowserDownloadEngine(
                         bytesDownloaded = downloaded,
                         totalBytes = estimatedTotal,
                         speedBytesPerSec = speed,
-                        message = "جاري تحميل الفيديو (${stream.qualityLabel})...",
+                        message = "Downloading video (${stream.qualityLabel})...",
                     ),
                 )
             },
@@ -473,7 +473,7 @@ class VaultBrowserDownloadEngine(
                         bytesDownloaded = downloaded,
                         totalBytes = total,
                         speedBytesPerSec = speed,
-                        message = "جاري تحميل الفيديو والصوت (${stream.qualityLabel})...",
+                        message = "Downloading video & audio (${stream.qualityLabel})...",
                     ),
                 )
             }
@@ -529,7 +529,7 @@ class VaultBrowserDownloadEngine(
                     qualityLabel = stream.qualityLabel,
                     bytesDownloaded = videoTemp.length() + audioTemp.length(),
                     totalBytes = videoTemp.length() + audioTemp.length(),
-                    message = "جاري دمج الفيديو والصوت بأعلى جودة...",
+                    message = "Merging video & audio in highest quality...",
                 ),
             )
 
@@ -581,7 +581,7 @@ class VaultBrowserDownloadEngine(
                             bytesDownloaded = downloaded,
                             totalBytes = total,
                             speedBytesPerSec = speed,
-                            message = "جاري تحميل الفيديو (${stream.qualityLabel})...",
+                            message = "Downloading video (${stream.qualityLabel})...",
                         ),
                     )
                 }

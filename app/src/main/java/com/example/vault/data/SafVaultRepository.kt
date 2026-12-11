@@ -286,16 +286,16 @@ class SafVaultRepository(
                     runCatching { DocumentFile.fromTreeUri(appContext, it)?.name }.getOrNull()
                 }.orEmpty()
                 if (docName.isNotBlank()) {
-                    "مجلد SAF مشفر: $docName (.bhlock)"
+                    "Encrypted SAF folder: $docName (.bhlock)"
                 } else {
-                    "مجلد SAF مشفر (.bhlock)"
+                    "Encrypted SAF folder (.bhlock)"
                 }
             }
             VaultStorageMode.PHONE_DOWNLOADS -> {
-                "خزنة الهاتف المخفية المشفرة ($HIDDEN_EXTERNAL_VAULT_FOLDER)"
+                "Hidden encrypted phone Vault ($HIDDEN_EXTERNAL_VAULT_FOLDER)"
             }
             VaultStorageMode.INTERNAL -> {
-                "خزنة التطبيق المشفرة المعزولة (AES-256)"
+                "Isolated encrypted app Vault (AES-256)"
             }
         }
     }
@@ -494,7 +494,7 @@ class SafVaultRepository(
             sourceFile.inputStream()
         } else {
             appContext.contentResolver.openInputStream(sourceUri)
-                ?: throw IllegalStateException("تعذر قراءة الملف المختار من الجهاز.")
+                ?: throw IllegalStateException("Unable to read selected file from device.")
         }
 
         var commitAction: suspend (Long) -> Unit = {}
@@ -506,31 +506,31 @@ class SafVaultRepository(
                 val safUri = getSafTreeUriBlocking()
                     ?: run {
                         runCatching { inputStream.close() }
-                        throw IllegalStateException("المجلد الخارجي (SAF) غير متاح.")
+                        throw IllegalStateException("External folder (SAF) is unavailable.")
                     }
                 val tree = DocumentFile.fromTreeUri(appContext, safUri)
                     ?: run {
                         runCatching { inputStream.close() }
-                        throw IllegalStateException("المجلد الخارجي (SAF) غير متاح.")
+                        throw IllegalStateException("External folder (SAF) is unavailable.")
                     }
                 val stagingName = "$encryptedFileName$STAGING_SUFFIX"
                 val stagingDoc = tree.createFile("application/octet-stream", stagingName)
                     ?: run {
                         runCatching { inputStream.close() }
-                        throw IllegalStateException("تعذر إنشاء ملف التشفير في المجلد المختار.")
+                        throw IllegalStateException("Unable to create encrypted file in selected folder.")
                     }
                 outStream = appContext.contentResolver.openOutputStream(stagingDoc.uri, "w")
                     ?: run {
                         runCatching { stagingDoc.delete() }
                         runCatching { inputStream.close() }
-                        throw IllegalStateException("تعذر فتح المجلد الخارجي للكتابة.")
+                        throw IllegalStateException("Unable to open external folder for writing.")
                     }
                 commitAction = { actualPlainBytes ->
                     cipher.patchPlaintextSizeInUri(stagingDoc.uri, actualPlainBytes)
                     val renamed = runCatching { stagingDoc.renameTo(encryptedFileName) }.getOrDefault(false)
                     if (!renamed) {
                         val committedDoc = tree.createFile("application/octet-stream", encryptedFileName)
-                            ?: throw IllegalStateException("تعذر حفظ الملف المشفر داخل المجلد الخارجي.")
+                            ?: throw IllegalStateException("Unable to save encrypted file inside external folder.")
                         appContext.contentResolver.openInputStream(stagingDoc.uri)?.use { src ->
                             appContext.contentResolver.openOutputStream(committedDoc.uri, "w")?.use { dst ->
                                 src.copyTo(dst, 64 * 1024)
@@ -568,7 +568,7 @@ class SafVaultRepository(
                         stagingFile.delete()
                     }
                     if (!destFile.exists() || destFile.length() <= 32L) {
-                        throw IllegalStateException("فشل حفظ النسخة المشفرة داخل الخزنة.")
+                        throw IllegalStateException("Failed to save encrypted copy inside Vault.")
                     }
                 }
                 cleanupAction = {

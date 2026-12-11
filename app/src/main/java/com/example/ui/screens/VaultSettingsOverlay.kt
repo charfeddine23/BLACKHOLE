@@ -111,19 +111,19 @@ fun VaultSettingsOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "رجوع إلى الخزنة",
+                        contentDescription = "Back to Vault",
                         tint = PhotosTextPrimary,
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "إعدادات الخزنة",
+                        text = "Vault Settings",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = PhotosTextPrimary,
                     )
                     Text(
-                        text = "الأمان، الصلاحيات وموقع التخزين",
+                        text = "Security, permissions & storage location",
                         style = MaterialTheme.typography.labelSmall,
                         color = PhotosAccentBlue,
                     )
@@ -159,7 +159,7 @@ fun VaultSettingsOverlay(
                 }
 
                 // 1. Privacy & Security Section
-                VaultSettingsSectionTitle("الأمان والخصوصية")
+                VaultSettingsSectionTitle("Security & Privacy")
 
                 val screenshotAccent = if (noScreenshotEnabled) EmeraldPulse else AmberWarning
                 Surface(
@@ -195,7 +195,7 @@ fun VaultSettingsOverlay(
                                         } else {
                                             Icons.Outlined.ScreenshotMonitor
                                         },
-                                        contentDescription = "منع التقاط الشاشة",
+                                        contentDescription = "Block Screenshots",
                                         tint = screenshotAccent,
                                         modifier = Modifier.size(22.dp),
                                     )
@@ -204,16 +204,16 @@ fun VaultSettingsOverlay(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "منع التقاط الشاشة (No Screenshot)",
+                                    text = "Block Screenshots (No Screenshot)",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = PhotosTextPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = if (noScreenshotEnabled) {
-                                        "مفعّل — يمنع لقطات وتسجيل الشاشة داخل الخزنة (FLAG_SECURE)."
+                                        "Enabled — prevents screenshots and screen recording inside the Vault (FLAG_SECURE)."
                                     } else {
-                                        "معطّل — يسمح بالتقاط وتسجيل الشاشة داخل الخزنة."
+                                        "Disabled — screenshots and screen recording are allowed inside the Vault."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PhotosTextSecondary,
@@ -272,7 +272,7 @@ fun VaultSettingsOverlay(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.Lock,
-                                        contentDescription = "قفل الخزنة الآن",
+                                        contentDescription = "Lock Vault Now",
                                         tint = PhotosAccentBlue,
                                         modifier = Modifier.size(21.dp),
                                     )
@@ -281,13 +281,13 @@ fun VaultSettingsOverlay(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "قفل الخزنة الآن",
+                                    text = "Lock Vault Now",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = PhotosTextPrimary,
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "إغلاق الخزنة فوراً وتأمينها بالبصمة",
+                                    text = "Immediately close and secure Vault with biometrics",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PhotosTextSecondary,
                                 )
@@ -298,7 +298,7 @@ fun VaultSettingsOverlay(
                             shape = RoundedCornerShape(50),
                         ) {
                             Text(
-                                text = "قفل",
+                                text = "Lock",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = PhotosAccentBlue,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -310,32 +310,32 @@ fun VaultSettingsOverlay(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // 2. Permissions Section
-                VaultSettingsSectionTitle("صلاحيات الوصول إلى ملفات الجهاز")
+                VaultSettingsSectionTitle("Device Storage Permissions")
 
                 VaultPermissionSettingRow(
-                    title = "الوصول إلى الصور والفيديوهات",
+                    title = "Photos & Videos Access",
                     description = if (uiState.hasMediaAccess) {
-                        "الصلاحية مفعّلة لعرض واستيراد الوسائط من الهاتف."
+                        "Granted to browse and import device media."
                     } else {
-                        "مطلوبة لقراءة وعرض الصور والفيديوهات من جهازك."
+                        "Required to read and display photos and videos from your device."
                     },
                     icon = Icons.Outlined.PhotoLibrary,
                     granted = uiState.hasMediaAccess,
-                    actionLabel = if (uiState.hasMediaAccess) "مفعّلة" else "منح الصلاحية",
+                    actionLabel = if (uiState.hasMediaAccess) "Granted" else "Grant",
                     onAction = onRequestMediaPermission,
                     testTag = "vault_settings_media_permission",
                 )
 
                 VaultPermissionSettingRow(
-                    title = "صلاحية الوصول إلى كل الملفات",
+                    title = "All Files Access",
                     description = if (uiState.hasAllFilesAccess) {
-                        "مفعّلة — يُشفّر الملف ويُحذف الأصل من الهاتف تلقائياً."
+                        "Enabled — files are encrypted and originals are removed automatically."
                     } else {
-                        "مطلوبة لحذف الملفات الأصلية من الهاتف فور تشفيرها."
+                        "Required to automatically remove original files after encryption."
                     },
                     icon = Icons.Outlined.Shield,
                     granted = uiState.hasAllFilesAccess,
-                    actionLabel = if (uiState.hasAllFilesAccess) "إدارة" else "تفعيل",
+                    actionLabel = if (uiState.hasAllFilesAccess) "Manage" else "Enable",
                     onAction = onRequestAllFilesAccess,
                     testTag = "vault_settings_all_files_permission",
                 )
@@ -343,18 +343,18 @@ fun VaultSettingsOverlay(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 // 3. Vault Storage Mode Section
-                VaultSettingsSectionTitle("مكان حفظ ملفات الخزنة المشفرة")
+                VaultSettingsSectionTitle("Encrypted Vault Storage")
 
                 Text(
-                    text = "الوضع الحالي: ${uiState.storageLabel}",
+                    text = "Current Mode: ${uiState.storageLabel}",
                     style = MaterialTheme.typography.labelSmall,
                     color = PhotosAccentBlue,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
 
                 VaultStorageOptionCard(
-                    title = "الخزنة الداخلية المعزولة (موصى به)",
-                    subtitle = "مخفية كلياً داخل مساحة التطبيق ومشفرة بـ AES-256.",
+                    title = "Isolated Internal Vault (Recommended)",
+                    subtitle = "Completely hidden inside app sandbox and encrypted with AES-256.",
                     icon = Icons.Rounded.Lock,
                     accent = PhotosAccentBlue,
                     selected = uiState.storageMode == VaultStorageMode.INTERNAL,
@@ -363,8 +363,8 @@ fun VaultSettingsOverlay(
                 )
 
                 VaultStorageOptionCard(
-                    title = "مجلد خارجي مخصص (SAF)",
-                    subtitle = "اختر مجلداً على ذاكرة الهاتف أو بطاقة SD مع بقاء الملفات مشفرة.",
+                    title = "Custom External Folder (SAF)",
+                    subtitle = "Pick a folder on device storage or SD card while keeping files encrypted.",
                     icon = Icons.Outlined.CreateNewFolder,
                     accent = PhotosAccentBlue,
                     selected = uiState.storageMode == VaultStorageMode.SAF_EXTERNAL,
@@ -373,11 +373,11 @@ fun VaultSettingsOverlay(
                 )
 
                 VaultStorageOptionCard(
-                    title = "مجلد مخفي في وحدة تخزين الهاتف",
+                    title = "Hidden Folder on Device Storage",
                     subtitle = if (uiState.hasAllFilesAccess) {
-                        "يحفظ الملفات المشفرة داخل مجلد مخفي على الهاتف (يتحمل حذف التطبيق)."
+                        "Stores encrypted files in a hidden device folder (persists across uninstall)."
                     } else {
-                        "يتطلب تفعيل صلاحية الوصول إلى كل الملفات أعلاه."
+                        "Requires All Files Access enabled above."
                     },
                     icon = Icons.Outlined.SdStorage,
                     accent = EmeraldPulse,
@@ -571,7 +571,7 @@ private fun VaultStorageOptionCard(
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                contentDescription = if (selected) "مختار" else "اختيار",
+                contentDescription = if (selected) "Selected" else "Select",
                 tint = if (selected) PhotosAccentBlue else PhotosTextSecondary,
                 modifier = Modifier.size(22.dp),
             )

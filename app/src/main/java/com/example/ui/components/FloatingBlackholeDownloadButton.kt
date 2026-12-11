@@ -245,11 +245,11 @@ fun FloatingBlackholeDownloadOverlay(
                         val resPart = video.resolutionLabel.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
                         val modePart = when {
                             video.isBlobOrMediaSource -> " · MSE/HLS"
-                            !video.paused && video.isAdvancing -> " · قيد التشغيل"
+                            !video.paused && video.isAdvancing -> " · Playing"
                             else -> ""
                         }
                         Text(
-                            text = "فيديو نشط$resPart$modePart",
+                            text = "Active Video$resPart$modePart",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -306,7 +306,7 @@ fun FloatingBlackholeDownloadOverlay(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = downloadState.message
-                                    ?: downloadState.title.ifBlank { "خزنة الفيديو" },
+                                    ?: downloadState.title.ifBlank { "Video Vault" },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = ChromeSilver,
                                 maxLines = 2,
@@ -340,7 +340,7 @@ fun FloatingBlackholeDownloadOverlay(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "إلغاء التحميل",
+                                    contentDescription = "Cancel download",
                                     tint = CrimsonAlert,
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -356,7 +356,7 @@ fun FloatingBlackholeDownloadOverlay(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "إغلاق التنبيه",
+                                    contentDescription = "Dismiss alert",
                                     tint = MutedSlate,
                                     modifier = Modifier.size(14.dp),
                                 )
@@ -420,7 +420,7 @@ fun FloatingBlackholeDownloadOverlay(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             ) {
                                                 Text(
-                                                    text = cand.stream.title.ifBlank { "رابط فيديو #${idx + 1}" },
+                                                    text = cand.stream.title.ifBlank { "Video Stream #${idx + 1}" },
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                                     color = ChromeSilver,
                                                     maxLines = 1,
@@ -433,7 +433,7 @@ fun FloatingBlackholeDownloadOverlay(
                                                         shape = RoundedCornerShape(50),
                                                     ) {
                                                         Text(
-                                                            text = "نشط",
+                                                            text = "Active",
                                                             style = MaterialTheme.typography.labelSmall.copy(
                                                                 fontSize = 9.sp,
                                                                 fontWeight = FontWeight.Bold,
@@ -470,7 +470,7 @@ fun FloatingBlackholeDownloadOverlay(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.ArrowDownward,
-                                                contentDescription = "تحميل هذا الرابط",
+                                                contentDescription = "Download this stream",
                                                 tint = EmeraldPulse,
                                                 modifier = Modifier.size(18.dp),
                                             )
@@ -517,7 +517,7 @@ fun FloatingBlackholeDownloadOverlay(
                     }
                 }
                 .semantics {
-                    contentDescription = "زر الثقب الأسود العائم لتحميل الفيديو إلى الخزنة"
+                    contentDescription = "Floating Blackhole button to save video to Vault"
                 }
                 .testTag("floating_blackhole_download_button"),
             contentAlignment = Alignment.Center,
@@ -608,7 +608,7 @@ fun FloatingBlackholeDownloadOverlay(
                     VaultBrowserDownloadPhase.COMPLETED -> {
                         Icon(
                             imageVector = Icons.Rounded.Check,
-                            contentDescription = "تم التحميل",
+                            contentDescription = "Download complete",
                             tint = EmeraldPulse,
                             modifier = Modifier.size(22.dp),
                         )
@@ -636,7 +636,7 @@ fun FloatingBlackholeDownloadOverlay(
                     else -> {
                         if (rateLimiterStatus.remainingCooldownSeconds > 0 && !downloadState.isActive) {
                             Text(
-                                text = "${rateLimiterStatus.remainingCooldownSeconds}ث",
+                                text = "${rateLimiterStatus.remainingCooldownSeconds}s",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -646,7 +646,7 @@ fun FloatingBlackholeDownloadOverlay(
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.ArrowDownward,
-                                contentDescription = "تحميل الفيديو إلى الخزنة",
+                                contentDescription = "Save video to Vault",
                                 tint = primaryGlow,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -734,7 +734,7 @@ internal fun CandidateVideoThumbnail(
         if (thumbnail != null) {
             Image(
                 bitmap = thumbnail!!,
-                contentDescription = candidate.stream.title.ifBlank { "معاينة الفيديو #$index" },
+                contentDescription = candidate.stream.title.ifBlank { "Video preview #$index" },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

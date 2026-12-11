@@ -78,6 +78,15 @@ import com.example.ui.theme.GlassStrokeBright
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosAccentBlueContainer
+import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosOnAccentBlue
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
 import com.example.ui.theme.PlasmaViolet
 import com.example.util.formatByteSize
 import com.example.util.formatTransferSpeed
@@ -113,16 +122,16 @@ fun PreDownloadInspectorSheet(
     ModalBottomSheet(
         onDismissRequest = onCancelOrDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF0A111D),
-        contentColor = ChromeSilver,
+        containerColor = PhotosSurfaceDark,
+        contentColor = PhotosTextPrimary,
         dragHandle = {
             Box(
                 modifier = Modifier
-                    .padding(top = 10.dp, bottom = 4.dp)
-                    .width(42.dp)
+                    .padding(top = 12.dp, bottom = 6.dp)
+                    .width(40.dp)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(GlassStrokeBright.copy(alpha = 0.35f)),
+                    .background(PhotosOutlineSubtle),
             )
         },
         modifier = Modifier.testTag("pre_download_inspector_sheet"),
@@ -144,37 +153,33 @@ fun PreDownloadInspectorSheet(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(NeonCyan.copy(alpha = 0.22f), PlasmaViolet.copy(alpha = 0.22f)),
-                                ),
-                            )
-                            .border(0.8.dp, NeonCyan.copy(alpha = 0.45f), CircleShape),
+                            .background(PhotosAccentBlueContainer)
+                            .border(0.8.dp, PhotosAccentBlue.copy(alpha = 0.45f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Security,
                             contentDescription = null,
-                            tint = NeonCyan,
+                            tint = PhotosAccentBlue,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                     Column {
                         Text(
-                            text = "فحص الفيديو قبل التحميل",
+                            text = "Inspect Video Stream",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ChromeSilver,
+                            color = PhotosTextPrimary,
                         )
                         Text(
-                            text = "معاينة حية وتأكيد الرابط لمنع تحميل أي فيديو خاطئ",
+                            text = "Live preview & stream verification before encrypting to Vault",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSlate,
+                            color = PhotosTextSecondary,
                         )
                     }
                 }
@@ -186,8 +191,8 @@ fun PreDownloadInspectorSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "إغلاق الفحص",
-                        tint = MutedSlate,
+                        contentDescription = "Close inspector",
+                        tint = PhotosTextSecondary,
                     )
                 }
             }
@@ -231,7 +236,7 @@ fun PreDownloadInspectorSheet(
                 is VaultInspectorUiState.Failed -> {
                     ErrorOrDrmSection(
                         isDrm = false,
-                        title = "تعذر فحص رابط الفيديو",
+                        title = "Could Not Inspect Stream",
                         reason = state.reason,
                         initialUrl = state.lastUrlInput,
                         debugDetails = state.debugDetails,
@@ -244,7 +249,7 @@ fun PreDownloadInspectorSheet(
                 is VaultInspectorUiState.UnsupportedOrDrm -> {
                     ErrorOrDrmSection(
                         isDrm = true,
-                        title = "بث محمي (DRM / غير مدعوم)",
+                        title = "DRM / Unsupported Stream",
                         reason = state.reason,
                         initialUrl = state.pageUrl,
                         debugDetails = state.debugDetails,
@@ -267,49 +272,50 @@ private fun InspectingSection(
     onCancel: () -> Unit,
 ) {
     Surface(
-        color = Color(0xFF101929),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.8.dp, NeonCyan.copy(alpha = 0.35f)),
+        color = PhotosSurfaceElevated,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.8.dp, PhotosAccentBlue.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(18.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CircularProgressIndicator(
-                color = NeonCyan,
+                color = PhotosAccentBlue,
                 strokeWidth = 3.dp,
                 modifier = Modifier.size(38.dp),
             )
             Text(
                 text = if (hasActiveVideo) {
-                    "جاري تحليل الفيديو النشط والتحقق من الروابط والجلسة..."
+                    "Analyzing active video stream & session..."
                 } else {
-                    "جاري فحص الصفحة واستخراج روابط الفيديو المتاحة..."
+                    "Scanning page for playable video streams..."
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = ChromeSilver,
+                color = PhotosTextPrimary,
             )
             if (pageUrl.isNotBlank()) {
                 Text(
                     text = pageUrl,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedSlate,
+                    color = PhotosTextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             OutlinedButton(
                 onClick = onCancel,
-                border = BorderStroke(1.dp, GlassStrokeBright.copy(alpha = 0.35f)),
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, PhotosOutlineSubtle),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("inspector_cancel_button"),
             ) {
-                Text("إلغاء", color = ChromeSilver)
+                Text("Cancel", color = PhotosTextPrimary)
             }
         }
     }
@@ -416,9 +422,9 @@ private fun PreviewReadySection(
                             )
                         }
                         Text(
-                            text = "معاينة البث المحدد",
+                            text = "Selected Stream Preview",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MutedSlate,
+                            color = PhotosTextSecondary,
                         )
                     }
                 }
@@ -509,7 +515,7 @@ private fun PreviewReadySection(
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
-                                text = "جلسة معزولة بدون كوكيز · رابط عام منظف",
+                                text = "Isolated Cookie-Free Session · Clean URL",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = EmeraldPulse,
                             )
@@ -519,14 +525,14 @@ private fun PreviewReadySection(
                         Text(
                             text = formatByteSize(selectedCandidate!!.stream.estimatedBytes),
                             style = MaterialTheme.typography.labelSmall,
-                            color = NeonCyan,
+                            color = PhotosAccentBlue,
                         )
                     }
                 }
                 Text(
-                    text = "الصفحة: ${metadata.pageUrl}",
+                    text = "Page: ${metadata.pageUrl}",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                    color = MutedSlate,
+                    color = PhotosTextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -537,31 +543,31 @@ private fun PreviewReadySection(
     // 2. Detected Candidate Stream Picker (when >1 links exist, or clear active selector)
     if (metadata.candidates.size > 1) {
         Text(
-            text = "الروابط المكتشفة (${metadata.candidates.size}) — اختر الفيديو المطلوب:",
+            text = "Detected Streams (${metadata.candidates.size}) — Pick Video:",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            color = NeonCyan,
+            color = PhotosAccentBlue,
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF0D1524))
+                .clip(RoundedCornerShape(16.dp))
+                .background(PhotosBgDark)
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             metadata.candidates.forEachIndexed { idx, cand ->
                 val isSelected = idx == metadata.selectedCandidateIndex
                 Surface(
-                    color = if (isSelected) Color(0xFF102833) else Color(0xFF121C2E),
-                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) PhotosAccentBlueContainer else PhotosSurfaceElevated,
+                    shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(
                         width = if (isSelected) 1.3.dp else 0.75.dp,
-                        color = if (isSelected) EmeraldPulse else GlassStrokeBright.copy(alpha = 0.2f),
+                        color = if (isSelected) EmeraldPulse else PhotosOutlineSubtle,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { onSelectCandidate(idx) }
                         .testTag("inspector_candidate_item_$idx"),
                 ) {
@@ -579,9 +585,9 @@ private fun PreviewReadySection(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    text = cand.stream.title.ifBlank { "رابط فيديو #${idx + 1}" },
+                                    text = cand.stream.title.ifBlank { "Video Stream #${idx + 1}" },
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = ChromeSilver,
+                                    color = PhotosTextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -592,7 +598,7 @@ private fun PreviewReadySection(
                                         shape = RoundedCornerShape(50),
                                     ) {
                                         Text(
-                                            text = "نشط",
+                                            text = "Active",
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -618,14 +624,14 @@ private fun PreviewReadySection(
                                     }
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = NeonCyan,
+                                color = PhotosAccentBlue,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = cand.matchReason,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = MutedSlate,
+                                color = PhotosTextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -634,7 +640,7 @@ private fun PreviewReadySection(
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = "محدد",
+                                contentDescription = "Selected",
                                 tint = EmeraldPulse,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -649,7 +655,7 @@ private fun PreviewReadySection(
     OutlinedTextField(
         value = editableUrl,
         onValueChange = { editableUrl = it },
-        label = { Text("رابط البث / الصفحة (يمكنك تعديله أو لصق رابط مباشر)") },
+        label = { Text("Stream or Page URL (edit or paste direct link)") },
         singleLine = true,
         trailingIcon = {
             IconButton(
@@ -661,38 +667,38 @@ private fun PreviewReadySection(
             ) {
                 if (rateLimiterStatus.remainingCooldownSeconds > 0) {
                     Text(
-                        text = "${rateLimiterStatus.remainingCooldownSeconds}ث",
+                        text = "${rateLimiterStatus.remainingCooldownSeconds}s",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MutedSlate,
+                        color = PhotosTextSecondary,
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "إعادة فحص الرابط",
-                        tint = NeonCyan,
+                        contentDescription = "Re-inspect URL",
+                        tint = PhotosAccentBlue,
                     )
                 }
             }
         },
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = NeonCyan,
-            unfocusedBorderColor = GlassStrokeBright.copy(alpha = 0.25f),
-            focusedTextColor = ChromeSilver,
-            unfocusedTextColor = ChromeSilver,
-            focusedLabelColor = NeonCyan,
-            unfocusedLabelColor = MutedSlate,
+            focusedBorderColor = PhotosAccentBlue,
+            unfocusedBorderColor = PhotosOutlineSubtle,
+            focusedTextColor = PhotosTextPrimary,
+            unfocusedTextColor = PhotosTextPrimary,
+            focusedLabelColor = PhotosAccentBlue,
+            unfocusedLabelColor = PhotosTextSecondary,
         ),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("inspector_url_override_input"),
     )
 
-    // 4. Collapsible Logcat Verification Trace & yt-dlp Retrofit Backend Config
+    // 4. Collapsible Verification Trace & yt-dlp Retrofit Backend Config
     Surface(
-        color = Color(0xFF0D1422),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(0.6.dp, GlassStrokeBright.copy(alpha = 0.16f)),
+        color = PhotosSurfaceElevated,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.6.dp, PhotosOutlineSubtle),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -706,14 +712,14 @@ private fun PreviewReadySection(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "معلومات التحقق (Logcat) وخادم yt-dlp",
+                    text = "Verification Diagnostics & yt-dlp Server",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MutedSlate,
+                    color = PhotosTextSecondary,
                 )
                 Icon(
                     imageVector = if (showDiagnostics) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = null,
-                    tint = MutedSlate,
+                    tint = PhotosTextSecondary,
                 )
             }
             AnimatedVisibility(visible = showDiagnostics) {
@@ -731,13 +737,13 @@ private fun PreviewReadySection(
                                 fontSize = 10.sp,
                                 lineHeight = 14.sp,
                             ),
-                            color = NeonCyan.copy(alpha = 0.9f),
+                            color = PhotosAccentBlue.copy(alpha = 0.9f),
                         )
                     }
                     OutlinedTextField(
                         value = backendInput,
                         onValueChange = { backendInput = it },
-                        label = { Text("رابط خادم yt-dlp الاختياري (Retrofit Base URL)") },
+                        label = { Text("Optional yt-dlp Server (Retrofit Base URL)") },
                         placeholder = { Text("https://extractor.example.com/") },
                         singleLine = true,
                         trailingIcon = {
@@ -747,16 +753,16 @@ private fun PreviewReadySection(
                                     onReInspectUrl(metadata.pageUrl)
                                 },
                             ) {
-                                Text("حفظ", color = EmeraldPulse)
+                                Text("Save", color = EmeraldPulse)
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = PlasmaViolet,
-                            unfocusedBorderColor = GlassStrokeBright.copy(alpha = 0.22f),
-                            focusedTextColor = ChromeSilver,
-                            unfocusedTextColor = ChromeSilver,
+                            unfocusedBorderColor = PhotosOutlineSubtle,
+                            focusedTextColor = PhotosTextPrimary,
+                            unfocusedTextColor = PhotosTextPrimary,
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("inspector_ytdlp_backend_input"),
@@ -775,17 +781,17 @@ private fun PreviewReadySection(
     ) {
         OutlinedButton(
             onClick = onCancel,
-            border = BorderStroke(1.dp, GlassStrokeBright.copy(alpha = 0.35f)),
-            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, PhotosOutlineSubtle),
+            shape = RoundedCornerShape(50),
             modifier = Modifier
                 .weight(0.38f)
                 .height(50.dp)
                 .testTag("inspector_cancel_button"),
         ) {
             Text(
-                text = "إلغاء",
+                text = "Cancel",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = ChromeSilver,
+                color = PhotosTextPrimary,
             )
         }
         Button(
@@ -794,7 +800,7 @@ private fun PreviewReadySection(
                 containerColor = EmeraldPulse,
                 contentColor = ObsidianVoid,
             ),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(50),
             modifier = Modifier
                 .weight(0.62f)
                 .height(50.dp)
@@ -807,7 +813,7 @@ private fun PreviewReadySection(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "تأكيد والتحميل للخزنة",
+                text = "Download to Vault",
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             )
         }
@@ -821,9 +827,9 @@ private fun DownloadingSection(
 ) {
     val pct = (state.progress.coerceIn(0f, 1f) * 100f).roundToInt()
     Surface(
-        color = Color(0xFF101929),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(0.9.dp, NeonCyan.copy(alpha = 0.45f)),
+        color = PhotosSurfaceElevated,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(0.9.dp, PhotosAccentBlue.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -840,7 +846,7 @@ private fun DownloadingSection(
                 Text(
                     text = state.metadata.title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = ChromeSilver,
+                    color = PhotosTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -849,13 +855,13 @@ private fun DownloadingSection(
                 Text(
                     text = "$pct%",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = NeonCyan,
+                    color = PhotosAccentBlue,
                 )
             }
             LinearProgressIndicator(
                 progress = { state.progress.coerceIn(0.03f, 1f) },
-                color = NeonCyan,
-                trackColor = GlassStrokeBright.copy(alpha = 0.16f),
+                color = PhotosAccentBlue,
+                trackColor = PhotosOutlineSubtle,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -868,7 +874,7 @@ private fun DownloadingSection(
                 Text(
                     text = state.stageLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MutedSlate,
+                    color = PhotosTextSecondary,
                 )
                 val stats = buildString {
                     if (state.bytesDownloaded > 0L) append(formatByteSize(state.bytesDownloaded))
@@ -886,13 +892,13 @@ private fun DownloadingSection(
             OutlinedButton(
                 onClick = onCancel,
                 border = BorderStroke(1.dp, CrimsonAlert.copy(alpha = 0.55f)),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .testTag("inspector_cancel_download_button"),
             ) {
-                Text("إلغاء التحميل", color = CrimsonAlert, fontWeight = FontWeight.SemiBold)
+                Text("Cancel Download", color = CrimsonAlert, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -904,9 +910,9 @@ private fun CompletedSection(
     onDone: () -> Unit,
 ) {
     Surface(
-        color = Color(0xFF0F2420),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, EmeraldPulse.copy(alpha = 0.6f)),
+        color = PhotosSurfaceElevated,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, EmeraldPulse.copy(alpha = 0.55f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -923,9 +929,9 @@ private fun CompletedSection(
                 modifier = Modifier.size(36.dp),
             )
             Text(
-                text = "تم التحميل والتشفير داخل الخزنة بنجاح",
+                text = "Encrypted & Saved to Vault",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = ChromeSilver,
+                color = PhotosTextPrimary,
             )
             Text(
                 text = title,
@@ -940,12 +946,12 @@ private fun CompletedSection(
                     containerColor = EmeraldPulse,
                     contentColor = ObsidianVoid,
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize(),
             ) {
-                Text("تم", fontWeight = FontWeight.Bold)
+                Text("Done", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -966,8 +972,8 @@ private fun ErrorOrDrmSection(
     val accent = if (isDrm) PlasmaViolet else CrimsonAlert
 
     Surface(
-        color = Color(0xFF1A111A),
-        shape = RoundedCornerShape(16.dp),
+        color = PhotosSurfaceElevated,
+        shape = RoundedCornerShape(18.dp),
         border = BorderStroke(0.9.dp, accent.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -996,7 +1002,7 @@ private fun ErrorOrDrmSection(
             Text(
                 text = reason,
                 style = MaterialTheme.typography.bodySmall,
-                color = ChromeSilver,
+                color = PhotosTextPrimary,
             )
             if (debugDetails.isNotBlank()) {
                 Text(
@@ -1005,21 +1011,21 @@ private fun ErrorOrDrmSection(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                     ),
-                    color = MutedSlate,
+                    color = PhotosTextSecondary,
                 )
             }
             OutlinedTextField(
                 value = retryUrl,
                 onValueChange = { retryUrl = it },
-                label = { Text("جرب تعديل أو لصق رابط آخر للفحص") },
+                label = { Text("Edit or paste another stream URL") },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NeonCyan,
-                    unfocusedBorderColor = GlassStrokeBright.copy(alpha = 0.25f),
-                    focusedTextColor = ChromeSilver,
-                    unfocusedTextColor = ChromeSilver,
+                    focusedBorderColor = PhotosAccentBlue,
+                    unfocusedBorderColor = PhotosOutlineSubtle,
+                    focusedTextColor = PhotosTextPrimary,
+                    unfocusedTextColor = PhotosTextPrimary,
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("inspector_retry_url_input"),
@@ -1030,22 +1036,24 @@ private fun ErrorOrDrmSection(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
-                    border = BorderStroke(1.dp, GlassStrokeBright.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, PhotosOutlineSubtle),
                     modifier = Modifier
                         .weight(0.4f)
                         .minimumInteractiveComponentSize()
                         .testTag("inspector_cancel_button"),
                 ) {
-                    Text("إغلاق", color = ChromeSilver)
+                    Text("Close", color = PhotosTextPrimary)
                 }
                 Button(
                     onClick = { onRetryUrl(retryUrl) },
                     enabled = rateLimiterStatus.canStartRequest,
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonCyan,
-                        contentColor = ObsidianVoid,
-                        disabledContainerColor = Color(0xFF1B273A),
-                        disabledContentColor = MutedSlate,
+                        containerColor = PhotosAccentBlue,
+                        contentColor = PhotosOnAccentBlue,
+                        disabledContainerColor = PhotosSurfaceDark,
+                        disabledContentColor = PhotosTextSecondary,
                     ),
                     modifier = Modifier
                         .weight(0.6f)
@@ -1053,9 +1061,9 @@ private fun ErrorOrDrmSection(
                         .testTag("inspector_retry_inspect_button"),
                 ) {
                     val label = if (rateLimiterStatus.remainingCooldownSeconds > 0) {
-                        "انتظر ${rateLimiterStatus.remainingCooldownSeconds}ث"
+                        "Wait ${rateLimiterStatus.remainingCooldownSeconds}s"
                     } else {
-                        "إعادة الفحص"
+                        "Retry Scan"
                     }
                     Text(label, fontWeight = FontWeight.Bold)
                 }

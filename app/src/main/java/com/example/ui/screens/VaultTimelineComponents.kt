@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -158,9 +159,8 @@ internal fun buildVaultTimelineSections(
     cal.add(Calendar.DAY_OF_YEAR, -1)
     val yesterdayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
 
-    val arabicLocale = Locale("ar")
-    val dayMonthYearFmt = SimpleDateFormat("d MMMM yyyy", arabicLocale)
-    val monthYearFmt = SimpleDateFormat("MMMM yyyy", arabicLocale)
+    val dayMonthYearFmt = SimpleDateFormat("MMM d, yyyy", Locale.US)
+    val monthYearFmt = SimpleDateFormat("MMMM yyyy", Locale.US)
 
     val grouped = LinkedHashMap<Long, MutableList<VaultFileEntry>>()
     val dayCal = Calendar.getInstance()
@@ -179,14 +179,14 @@ internal fun buildVaultTimelineSections(
     for ((dayKey, sectionEntries) in grouped) {
         val sampleTs = sectionEntries.first().lastModifiedMs
         val title = when {
-            dayKey < 0L || sampleTs <= 0L -> "تاريخ غير معروف"
-            dayKey == todayKey -> "اليوم"
-            dayKey == yesterdayKey -> "الأمس"
+            dayKey < 0L || sampleTs <= 0L -> "Unknown Date"
+            dayKey == todayKey -> "Today"
+            dayKey == yesterdayKey -> "Yesterday"
             else -> dayMonthYearFmt.format(Date(sampleTs))
         }
         val bubbleLabel = when {
-            dayKey < 0L || sampleTs <= 0L -> "غير معروف"
-            dayKey == todayKey -> "اليوم"
+            dayKey < 0L || sampleTs <= 0L -> "Unknown"
+            dayKey == todayKey -> "Today"
             else -> monthYearFmt.format(Date(sampleTs))
         }
         result += VaultTimelineItem.Header(
@@ -282,9 +282,9 @@ fun VaultPhotosTimelineGrid(
         LazyVerticalGrid(
             columns = GridCells.Fixed(columnCount),
             state = gridState,
-            contentPadding = PaddingValues(top = 4.dp, bottom = contentBottomPadding),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = contentBottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("vault_gallery_grid"),
@@ -415,7 +415,7 @@ fun VaultPhotosTimelineGrid(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Rounded.UnfoldMore,
-                                    contentDescription = "تمرير سريع",
+                                    contentDescription = "Fast scroll",
                                     tint = if (isDraggingFastScroll) PhotosOnAccentBlue else PhotosTextPrimary,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -438,7 +438,7 @@ private fun VaultDateSectionHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 6.dp),
+            .padding(start = 4.dp, end = 0.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -446,7 +446,7 @@ private fun VaultDateSectionHeader(
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
+                fontSize = 14.sp,
             ),
             color = PhotosTextPrimary,
             maxLines = 1,
@@ -461,7 +461,7 @@ private fun VaultDateSectionHeader(
             ) {
                 Icon(
                     imageVector = if (allSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (allSelected) "إلغاء تحديد يوم $title" else "تحديد كل يوم $title",
+                    contentDescription = if (allSelected) "Deselect $title" else "Select all from $title",
                     tint = if (allSelected) PhotosAccentBlue else PhotosTextSecondary,
                     modifier = Modifier.size(22.dp),
                 )
@@ -499,11 +499,11 @@ private fun VaultPhotosMediaTile(
     }
 
     val tileScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.85f else 1f,
+        targetValue = if (isSelected) 0.90f else 1f,
         label = "vault_tile_scale",
     )
     val tileCorner by animateDpAsState(
-        targetValue = if (isSelected) 12.dp else 1.dp,
+        targetValue = if (isSelected) 16.dp else 12.dp,
         label = "vault_tile_corner",
     )
 
@@ -513,9 +513,10 @@ private fun VaultPhotosMediaTile(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
+            .aspectRatio(0.95f)
+            .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.28f) else PhotosSurfaceDark,
+                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.35f) else Color.Transparent,
             )
             .combinedClickable(
                 onClick = onClick,
@@ -531,7 +532,12 @@ private fun VaultPhotosMediaTile(
                     scaleY = tileScale
                 }
                 .clip(RoundedCornerShape(tileCorner))
-                .background(PhotosSurfaceDark),
+                .background(PhotosSurfaceDark)
+                .border(
+                    width = if (isSelected) 1.5.dp else 0.6.dp,
+                    color = if (isSelected) PhotosAccentBlue else PhotosOutlineSubtle.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(tileCorner),
+                ),
         ) {
             if (bitmap != null) {
                 Image(
@@ -558,17 +564,24 @@ private fun VaultPhotosMediaTile(
 
             if (isVideo) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.58f),
-                    shape = RoundedCornerShape(6.dp),
+                    color = Color.Black.copy(alpha = 0.62f),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp),
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Video ${entry.displayTitle}",
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp),
+                        )
                         if (durationMs > 0L) {
+                            Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = formatDurationMs(durationMs),
                                 style = MaterialTheme.typography.labelSmall.copy(
@@ -577,14 +590,7 @@ private fun VaultPhotosMediaTile(
                                 ),
                                 color = Color.White,
                             )
-                            Spacer(modifier = Modifier.width(2.dp))
                         }
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "فيديو ${entry.displayTitle}",
-                            tint = Color.White,
-                            modifier = Modifier.size(13.dp),
-                        )
                     }
                 }
             }
@@ -594,17 +600,17 @@ private fun VaultPhotosMediaTile(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(6.dp)
+                    .padding(7.dp)
                     .size(22.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isSelected) PhotosOnAccentBlue else Color.Black.copy(alpha = 0.45f),
+                        if (isSelected) PhotosOnAccentBlue else Color.Black.copy(alpha = 0.52f),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (isSelected) "محدد" else "تحديد",
+                    contentDescription = if (isSelected) "Selected" else "Select",
                     tint = if (isSelected) PhotosAccentBlue else Color.White,
                     modifier = Modifier.size(20.dp),
                 )

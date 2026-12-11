@@ -308,7 +308,7 @@ fun VaultScreen(
                 // OS suppressed permission dialog ("Don't ask again") -> open App Settings directly
                 openAppPermissionDetails()
             } else {
-                vaultViewModel.reportStatusError("يرجى منح صلاحية الوصول إلى ملفات وصور الهاتف للمتابعة.")
+                vaultViewModel.reportStatusError("Please grant access to your device media and files to continue.")
             }
         }
     }
@@ -437,7 +437,7 @@ fun VaultScreen(
 
         if (!launched) {
             vaultViewModel.endExternalSystemFlow()
-            vaultViewModel.reportStatusError("مختار النظام غير متاح على هذا الجهاز — استخدم المتصفح المدمج بالخزنة.")
+            vaultViewModel.reportStatusError("System file picker is unavailable on this device — use the built-in browser instead.")
         }
     }
 
@@ -446,7 +446,7 @@ fun VaultScreen(
     val triggerBiometricAuth: () -> Unit = {
         val fragmentActivity = context.findFragmentActivity()
         if (fragmentActivity == null) {
-            biometricError = "تعذر تشغيل نافذة البصمة على هذا الجهاز."
+            biometricError = "Unable to launch biometric prompt on this device."
         } else {
             val bioManager = BiometricManager.from(fragmentActivity)
             val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -461,8 +461,8 @@ fun VaultScreen(
                     biometricError = null
                     vaultViewModel.beginExternalSystemFlow()
                     val promptBuilder = BiometricPrompt.PromptInfo.Builder()
-                        .setTitle("فتح خزنة BlackHole")
-                        .setSubtitle("تحقق ببصمة الإصبع أو قفل الجهاز للدخول")
+                        .setTitle("Unlock Blackhole Vault")
+                        .setSubtitle("Verify with biometrics or device lock to continue")
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         promptBuilder.setAllowedAuthenticators(authenticators)
@@ -494,7 +494,7 @@ fun VaultScreen(
                                 }
 
                                 override fun onAuthenticationFailed() {
-                                    biometricError = "البصمة غير مطابقة. حاول مجدداً."
+                                    biometricError = "Biometric did not match. Try again."
                                 }
                             },
                         )
@@ -504,13 +504,13 @@ fun VaultScreen(
                     if (launched.isFailure) {
                         vaultViewModel.endExternalSystemFlow()
                         biometricError = launched.exceptionOrNull()?.message
-                            ?: "تعذر فتح نافذة التحقق بالبصمة."
+                            ?: "Unable to open biometric prompt."
                     }
                 }
                 else -> {
                     biometricError = null
                     vaultViewModel.unlockAfterBiometricVerification(
-                        noticeMessage = "لا توجد بصمة مسجلة — تم فتح الخزنة المحمية مباشرة.",
+                        noticeMessage = "No biometric enrolled — unlocked protected vault directly.",
                     )
                 }
             }
@@ -646,7 +646,7 @@ fun VaultScreen(
                         onBindWebViewRef = { wv -> vaultBrowserWebViewRef = wv },
                         isVaultPrivateBrowser = true,
                         enableEditableSpeedDials = true,
-                        exitButtonLabel = "الخزنة",
+                        exitButtonLabel = "Vault",
                         onBeforeExternalFlow = vaultViewModel::beginExternalSystemFlow,
                         onDirectDownloadIntercepted = { dlUrl, mimetype ->
                             val activeWv = vaultBrowserWebViewRef
@@ -792,7 +792,7 @@ fun VaultScreen(
                         }.getOrDefault(false)
                         if (!launched) {
                             vaultViewModel.endExternalSystemFlow()
-                            vaultViewModel.reportStatusError("تعذر فتح منتقي المجلدات على هذا الجهاز.")
+                            vaultViewModel.reportStatusError("Unable to open folder picker on this device.")
                         }
                     },
                     onSelectPhoneDownloadsStorage = vaultViewModel::selectPhoneDownloadsVaultStorage,
@@ -964,10 +964,10 @@ private fun VaultLockedGate(
         Spacer(modifier = Modifier.height(52.dp))
 
         Surface(
-            color = Color(0xFF0E1420).copy(alpha = 0.92f),
+            color = com.example.ui.theme.PhotosSurfaceDark,
             shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.dp, GlassStrokeBright.copy(alpha = 0.28f)),
-            modifier = Modifier.widthIn(max = 480.dp),
+            border = BorderStroke(0.9.dp, com.example.ui.theme.PhotosOutlineSubtle),
+            modifier = Modifier.widthIn(max = 460.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -982,8 +982,8 @@ private fun VaultLockedGate(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    NeonCyan.copy(alpha = 0.25f),
-                                    PlasmaViolet.copy(alpha = 0.16f),
+                                    com.example.ui.theme.PhotosAccentBlue.copy(alpha = 0.25f),
+                                    com.example.ui.theme.PhotosAccentBlueContainer.copy(alpha = 0.45f),
                                     Color.Transparent,
                                 ),
                             ),
@@ -993,7 +993,7 @@ private fun VaultLockedGate(
                     Icon(
                         imageVector = Icons.Rounded.Fingerprint,
                         contentDescription = "Biometric Vault Lock",
-                        tint = NeonCyan,
+                        tint = com.example.ui.theme.PhotosAccentBlue,
                         modifier = Modifier.size(44.dp),
                     )
                 }
@@ -1001,9 +1001,9 @@ private fun VaultLockedGate(
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
-                    text = "الخزنة المحمية",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = ChromeSilver,
+                    text = "Protected Vault",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = com.example.ui.theme.PhotosTextPrimary,
                     textAlign = TextAlign.Center,
                 )
 
@@ -1011,12 +1011,12 @@ private fun VaultLockedGate(
 
                 Text(
                     text = if (noScreenshotEnabled) {
-                        "خزنة محمية بالبصمة · FLAG_SECURE\nتحقق بالبصمة للدخول ونقل وإخفاء ملفاتك بأمان"
+                        "Biometric Locked · FLAG_SECURE\nAuthenticate to view and protect your private media"
                     } else {
-                        "خزنة محمية بالبصمة\nتحقق بالبصمة للدخول ونقل وإخفاء ملفاتك بأمان"
+                        "Biometric Locked\nAuthenticate to view and protect your private media"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MutedSlate,
+                    color = com.example.ui.theme.PhotosTextSecondary,
                     textAlign = TextAlign.Center,
                 )
 
@@ -1057,14 +1057,14 @@ private fun VaultLockedGate(
 
                 Button(
                     onClick = onTriggerBiometric,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NeonCyan,
-                        contentColor = ObsidianVoid,
+                        containerColor = com.example.ui.theme.PhotosAccentBlue,
+                        contentColor = com.example.ui.theme.PhotosOnAccentBlue,
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(52.dp)
                         .testTag("vault_biometric_button"),
                 ) {
                     Icon(
@@ -1073,7 +1073,7 @@ private fun VaultLockedGate(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "فتح الخزنة بالبصمة",
+                        text = "Unlock with Biometrics",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     )
                 }

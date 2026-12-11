@@ -214,7 +214,7 @@ class StreamMetadataResolver(
                 sanitizedUrl = "",
                 cleanOrigin = "",
                 strippedParamCount = 0,
-                errorMessage = "أدخل رابط http أو https عاماً وصالحاً للمعاينة.",
+                errorMessage = "Enter a valid public http or https URL to preview.",
             )
         }
 
@@ -230,7 +230,7 @@ class StreamMetadataResolver(
                     cleanOrigin = sanitized.cleanOrigin,
                     strippedParamCount = sanitized.strippedParamCount,
                     httpStatusCode = oEmbedResult.statusCode,
-                    errorMessage = "تم تقييد الطلبات مؤقتاً من الخادم (HTTP ${oEmbedResult.statusCode}) — تم تفعيل التهدئة التلقائية.",
+                    errorMessage = "Temporarily rate-limited by server (HTTP ${oEmbedResult.statusCode}) — auto-cooldown active.",
                 )
             }
             if (oEmbedResult.body.isNotBlank() && oEmbedResult.statusCode in 200..299) {
@@ -268,7 +268,7 @@ class StreamMetadataResolver(
                 cleanOrigin = sanitized.cleanOrigin,
                 strippedParamCount = sanitized.strippedParamCount,
                 httpStatusCode = ogResult.statusCode,
-                errorMessage = "رفض الخادم الطلب المؤقت (HTTP ${ogResult.statusCode}) — يرجى الانتظار خلال فترة التهدئة.",
+                errorMessage = "Server rejected temporary request (HTTP ${ogResult.statusCode}) — please wait for cooldown.",
             )
         }
         val html = ogResult.body
@@ -295,7 +295,7 @@ class StreamMetadataResolver(
             sourceMethod = "OpenGraph (Cookie-Free)",
             httpStatusCode = ogResult.statusCode,
             errorMessage = if (ogResult.statusCode != null && ogResult.statusCode >= 400 && ogTitle.isBlank()) {
-                "تعذر جلب المعاينة (HTTP ${ogResult.statusCode})"
+                "Failed to fetch preview (HTTP ${ogResult.statusCode})"
             } else {
                 null
             },
@@ -312,7 +312,7 @@ class StreamMetadataResolver(
         val sanitized = UrlSanitizer.sanitizePublicUrl(targetUrl)
         if (!sanitized.isValidPublicHttpUrl) {
             return VaultInspectorUiState.Failed(
-                reason = "الرابط غير صالح — أدخل رابط http أو https عاماً أو افتح صفحة الفيديو أولاً.",
+                reason = "Invalid URL — enter a public http or https URL or open a video page first.",
                 pageUrl = targetUrl.trim(),
                 lastUrlInput = targetUrl.trim(),
             )
@@ -338,7 +338,7 @@ class StreamMetadataResolver(
             )
             Log.w(VaultWebViewInspector.TAG, "Unsupported/DRM stream detected:\n$trace")
             return VaultInspectorUiState.UnsupportedOrDrm(
-                reason = "هذا البث محمي بتشفير حقوق رقمية (${drmHit.scheme}) ولا يمكن تحميله أو فك تشفيره.",
+                reason = "This stream is protected by DRM (${drmHit.scheme}) and cannot be downloaded or decrypted.",
                 pageUrl = cleanPageUrl,
                 detectedUrl = drmHit.detectedUrl,
                 debugDetails = trace,
@@ -350,7 +350,7 @@ class StreamMetadataResolver(
         if (publicPreview?.httpStatusCode == 429 || publicPreview?.httpStatusCode == 403) {
             return VaultInspectorUiState.Failed(
                 reason = publicPreview.errorMessage
-                    ?: "تلقى التطبيق قيود حماية (HTTP ${publicPreview.httpStatusCode}) — انتظر انتهاء فترة التهدئة التلقائية.",
+                    ?: "Received protection rate-limit (HTTP ${publicPreview.httpStatusCode}) — wait for auto-cooldown to finish.",
                 pageUrl = cleanPageUrl,
                 lastUrlInput = cleanPageUrl,
             )
@@ -378,7 +378,7 @@ class StreamMetadataResolver(
             if (ex is HttpException && (ex.code() == 429 || ex.code() == 403)) {
                 rateLimiter?.recordHttpStatus(ex.code())
                 return VaultInspectorUiState.Failed(
-                    reason = "خادم الاستخراج أرجع HTTP ${ex.code()} — تم تفعيل التهدئة التلقائية.",
+                    reason = "Extraction server returned HTTP ${ex.code()} — auto-cooldown enabled.",
                     pageUrl = cleanPageUrl,
                     lastUrlInput = cleanPageUrl,
                 )
@@ -396,7 +396,7 @@ class StreamMetadataResolver(
                         strippedParams = sanitized.strippedParamCount,
                     )
                     return VaultInspectorUiState.UnsupportedOrDrm(
-                        reason = "أبلغ خادم الاستخراج أن الفيديو محمي بنظام ($scheme) غير المدعوم للتحميل.",
+                        reason = "Extraction server reported DRM protection ($scheme), which is unsupported for download.",
                         pageUrl = cleanPageUrl,
                         detectedUrl = resp.streamUrl.orEmpty(),
                         debugDetails = trace,
@@ -431,7 +431,7 @@ class StreamMetadataResolver(
                     val stream = ExtractedStream(
                         streamUrl = fmt.url,
                         title = backendTitle ?: publicPreview?.title?.takeIf { it.isNotBlank() }
-                            ?: snapshot?.pageTitle ?: "فيديو من المتصفح",
+                            ?: snapshot?.pageTitle ?: "Browser Video",
                         platform = platform,
                         qualityLabel = resolvedQuality,
                         resolutionHeight = fmt.height,
@@ -444,7 +444,7 @@ class StreamMetadataResolver(
                         ResolvedMediaCandidate(
                             stream = stream,
                             matchScore = 15_000 - (idx * 100),
-                            matchReason = "مستخرج عبر yt-dlp Backend (بدون كوكيز)",
+                            matchReason = "Extracted via yt-dlp Backend (Cookie-Free)",
                             isActiveVideoMatch = idx == 0,
                             thumbnailUrl = backendThumbnail
                                 ?: publicPreview?.thumbnailUrl
@@ -477,7 +477,7 @@ class StreamMetadataResolver(
             is CandidateResolutionOutcome.NeedsAuth -> {
                 if (backendCandidates.isEmpty()) {
                     return VaultInspectorUiState.Failed(
-                        reason = "يتطلب هذا الرابط جلسة خاصة غير مدعومة — استخدم فقط الروابط العامة المتاحة بدون تسجيل دخول.",
+                        reason = "This link requires a private session that is unsupported — use public links accessible without sign-in.",
                         pageUrl = cleanPageUrl,
                         lastUrlInput = cleanPageUrl,
                     )
@@ -504,7 +504,7 @@ class StreamMetadataResolver(
 
         if (mergedCandidates.isEmpty()) {
             return VaultInspectorUiState.Failed(
-                reason = "لم يتم العثور على رابط بث عام صالح — تأكد أن الفيديو عام وقابل للتشغيل ثم أعد الفحص بعد فترة التهدئة.",
+                reason = "No valid public stream found — make sure the video is public and playable, then retry after cooldown.",
                 pageUrl = cleanPageUrl,
                 lastUrlInput = cleanPageUrl,
             )
@@ -519,7 +519,7 @@ class StreamMetadataResolver(
         )
         if (manifestDrm != null) {
             return VaultInspectorUiState.UnsupportedOrDrm(
-                reason = "البث المستخرج محمي بنظام (${manifestDrm.scheme}) ولا يسمح بالتحميل المباشر.",
+                reason = "Extracted stream is DRM-protected (${manifestDrm.scheme}) and does not allow direct download.",
                 pageUrl = cleanPageUrl,
                 detectedUrl = manifestDrm.detectedUrl,
             )
@@ -529,7 +529,7 @@ class StreamMetadataResolver(
             ?: publicPreview?.title?.takeIf { it.isNotBlank() }
             ?: primary.stream.title.takeIf { it.isNotBlank() }
             ?: snapshot?.pageTitle?.takeIf { it.isNotBlank() }
-            ?: "فيديو من متصفح الخزنة"
+            ?: "Vault Browser Video"
         val finalThumb = primary.thumbnailUrl
             ?: backendThumbnail
             ?: publicPreview?.thumbnailUrl

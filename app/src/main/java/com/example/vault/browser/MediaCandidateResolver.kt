@@ -192,13 +192,13 @@ class MediaCandidateResolver(
         if (allStreams.isEmpty()) {
             return when (routedOutcome?.result) {
                 is ExtractionResult.NeedsAuth -> CandidateResolutionOutcome.NeedsAuth(
-                    "يتطلب هذا الفيديو تسجيل الدخول في المتصفح ثم الضغط مجدداً على التحميل.",
+                    "This video requires signing in inside Browser, then tapping download again.",
                 )
                 else -> {
                     val msg = if (activeVideo?.isBlobOrMediaSource == true) {
-                        "الفيديو يستخدم بثاً مشفراً (blob/MSE) — شغّل الفيديو لثوانٍ حتى يتم التقاط البث (.m3u8) أو افتح صفحة الفيديو مباشرة."
+                        "This video uses a protected stream (blob/MSE) — play the video for a few seconds until the stream (.m3u8) is captured or open its direct page."
                     } else {
-                        "تعذر العثور على رابط فيديو قابل للتحميل — شغّل الفيديو أولاً ثم اضغط زر التحميل."
+                        "No downloadable video stream found — play the video first, then tap download."
                     }
                     CandidateResolutionOutcome.Failed(msg)
                 }
@@ -225,14 +225,14 @@ class MediaCandidateResolver(
             ) {
                 score += 10_000
                 exactVideoMatch = true
-                reasons += "مطابق تماماً للفيديو قيد التشغيل"
+                reasons += "Exact match to active playing video"
             } else if (activeTokens.isNotEmpty()) {
                 val streamTokens = extractCorrelationTokens(stream.streamUrl)
                 val shared = activeTokens.intersect(streamTokens)
                 if (shared.isNotEmpty()) {
                     score += 4_200 + (shared.size * 400).coerceAtMost(1_600)
                     exactVideoMatch = true
-                    reasons += "مرتبط بعنصر الفيديو النشط"
+                    reasons += "Matched to active video element"
                 }
             }
 
@@ -241,9 +241,9 @@ class MediaCandidateResolver(
             if (isFromStreamResolver) {
                 score += if (isBlobActive) 4_800 else 3_200
                 if (isBlobActive) {
-                    reasons += "بث مستخرج لصفحة blob/MSE النشطة"
+                    reasons += "Extracted stream for active blob/MSE page"
                 } else {
-                    reasons += "مستخرج من رابط الصفحة"
+                    reasons += "Extracted from page URL"
                 }
             }
 
@@ -255,9 +255,9 @@ class MediaCandidateResolver(
                     val recencyBoost = ((30_000L - deltaMs) / 10L).toInt().coerceIn(200, 3_000)
                     score += recencyBoost
                     reasons += if (intercepted.mediaKind == InterceptedMediaKind.HLS_M3U8) {
-                        "بث HLS التُقط وقت التشغيل"
+                        "HLS stream captured at playback"
                     } else {
-                        "التُقط وقت التشغيل"
+                        "Captured during playback"
                     }
                 }
                 if (pageHost.isNotBlank() && intercepted.referer.contains(pageHost, ignoreCase = true)) {
@@ -317,7 +317,7 @@ class MediaCandidateResolver(
             ResolvedMediaCandidate(
                 stream = enrichedStream,
                 matchScore = score,
-                matchReason = reasons.firstOrNull() ?: "أعلى جودة متاحة (${enrichedStream.qualityLabel})",
+                matchReason = reasons.firstOrNull() ?: "Highest quality available (${enrichedStream.qualityLabel})",
                 isFromBlobFallback = isBlobActive && (isFromStreamResolver || enrichedStream.isHls),
                 isActiveVideoMatch = exactVideoMatch || (isBlobActive && isFromStreamResolver),
                 distinctGroupKey = groupKey,

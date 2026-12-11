@@ -188,13 +188,13 @@ internal fun BrowserStartPageHome(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
-                                    contentDescription = "إضافة موقع",
+                                    contentDescription = "Add site",
                                     tint = palette.accent,
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = "إضافة",
+                                    text = "Add",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = palette.textPrimary,
                                 )
@@ -215,13 +215,13 @@ internal fun BrowserStartPageHome(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "تعديل المواقع",
+                                    contentDescription = "Edit sites",
                                     tint = if (isEditingPinnedSites) palette.accent else palette.textSecondary,
                                     modifier = Modifier.size(15.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (isEditingPinnedSites) "تم" else "تعديل",
+                                    text = if (isEditingPinnedSites) "Done" else "Edit",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (isEditingPinnedSites) palette.accent else palette.textPrimary,
                                 )
@@ -256,7 +256,7 @@ internal fun BrowserStartPageHome(
                                     .background(if (syncedDomainsCount > 0) EmeraldPulse else palette.accent),
                             )
                             Text(
-                                text = if (syncedDomainsCount > 0) "$syncedDomainsCount محمي" else "الحماية",
+                                text = if (syncedDomainsCount > 0) "$syncedDomainsCount Protected" else "Protection",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                 color = palette.textSecondary,
                             )
@@ -271,7 +271,7 @@ internal fun BrowserStartPageHome(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
-                            contentDescription = "إعدادات المتصفح",
+                            contentDescription = "Browser settings",
                             tint = palette.textSecondary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -299,13 +299,13 @@ internal fun BrowserStartPageHome(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = if (isVaultPrivateBrowser) "متصفح الخزنة الخاص" else "تصفح خفي",
+                    text = if (isVaultPrivateBrowser) "Vault Private Browser" else "Incognito Mode",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = palette.textPrimary,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "لا يتم حفظ سجل التصفح، وتُعزل ملفات الجلسة تلقائياً",
+                    text = "History is never saved and session data stays isolated",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                     textAlign = TextAlign.Center,
@@ -327,7 +327,7 @@ internal fun BrowserStartPageHome(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "تصفح سريع وآمن",
+                    text = "Fast & Private Browsing",
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = palette.textPrimary,
                 )
@@ -363,7 +363,7 @@ internal fun BrowserStartPageHome(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "ابحث في ${searchEngine.label} أو اكتب رابطاً...",
+                        text = "Search ${searchEngine.label} or type URL...",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary,
                         maxLines = 1,
@@ -448,7 +448,7 @@ internal fun BrowserStartPageHome(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "حذف ${item.label}",
+                                    contentDescription = "Delete ${item.label}",
                                     tint = Color.White,
                                     modifier = Modifier.size(12.dp),
                                 )
@@ -465,7 +465,7 @@ internal fun BrowserStartPageHome(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "تعديل ${item.label}",
+                                    contentDescription = "Edit ${item.label}",
                                     tint = palette.onAccent,
                                     modifier = Modifier.size(12.dp),
                                 )
@@ -487,25 +487,25 @@ internal fun BrowserStartPageHome(
                             Box(
                                 modifier = Modifier
                                     .size(52.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(palette.surfaceElevated)
                                     .border(
                                         width = 1.dp,
                                         color = palette.outline.copy(alpha = 0.6f),
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(18.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
-                                    contentDescription = "إضافة موقع جديد",
+                                    contentDescription = "Add new site",
                                     tint = palette.accent,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
                             Spacer(modifier = Modifier.height(7.dp))
                             Text(
-                                text = "إضافة موقع",
+                                text = "Add Site",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
                                 color = palette.textSecondary,
                                 maxLines = 1,
@@ -585,15 +585,15 @@ internal fun BrowserStartPageHome(
                                 }
                                 Column {
                                     Text(
-                                        text = if (editingSite == null) "إضافة موقع جديد" else "تعديل الموقع",
+                                        text = if (editingSite == null) "Add New Site" else "Edit Site",
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = palette.textPrimary,
                                     )
                                     Text(
                                         text = when {
-                                            isFetchingPreviewLogo -> "جاري جلب شعار الموقع..."
-                                            !previewLogoPath.isNullOrBlank() -> "تم جلب الشعار بنجاح"
-                                            else -> "سيتم جلب الشعار تلقائياً"
+                                            isFetchingPreviewLogo -> "Fetching site icon..."
+                                            !previewLogoPath.isNullOrBlank() -> "Site icon fetched"
+                                            else -> "Icon will be fetched automatically"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (!previewLogoPath.isNullOrBlank()) EmeraldPulse else palette.textSecondary,
@@ -606,7 +606,7 @@ internal fun BrowserStartPageHome(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "إغلاق",
+                                    contentDescription = "Close",
                                     tint = palette.textSecondary,
                                 )
                             }
@@ -620,7 +620,7 @@ internal fun BrowserStartPageHome(
                                 siteLabelInput = it
                                 siteEditorError = null
                             },
-                            label = { Text("اسم الموقع") },
+                            label = { Text("Site Name") },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = palette.accent,
@@ -644,7 +644,7 @@ internal fun BrowserStartPageHome(
                                 siteUrlInput = it
                                 siteEditorError = null
                             },
-                            label = { Text("رابط الموقع (URL)") },
+                            label = { Text("Website URL") },
                             placeholder = { Text("https://example.com") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
@@ -684,20 +684,22 @@ internal fun BrowserStartPageHome(
                                         onDeletePinnedSite(currentEdit.id)
                                         showSiteEditorDialog = false
                                     },
+                                    shape = RoundedCornerShape(50),
                                     border = BorderStroke(0.9.dp, CrimsonAlert.copy(alpha = 0.7f)),
                                     modifier = Modifier.testTag("pinned_site_delete_button"),
                                 ) {
-                                    Text("حذف", color = CrimsonAlert)
+                                    Text("Delete", color = CrimsonAlert)
                                 }
                             }
                             OutlinedButton(
                                 onClick = { showSiteEditorDialog = false },
+                                shape = RoundedCornerShape(50),
                                 border = BorderStroke(0.9.dp, palette.outline),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("pinned_site_cancel_button"),
                             ) {
-                                Text("إلغاء", color = palette.textPrimary)
+                                Text("Cancel", color = palette.textPrimary)
                             }
                             Button(
                                 onClick = {
@@ -709,9 +711,10 @@ internal fun BrowserStartPageHome(
                                     if (saved) {
                                         showSiteEditorDialog = false
                                     } else {
-                                        siteEditorError = "أدخل رابط موقع صحيح مثل https://example.com"
+                                        siteEditorError = "Enter a valid URL like https://example.com"
                                     }
                                 },
+                                shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = palette.accent,
                                     contentColor = palette.onAccent,
@@ -720,7 +723,7 @@ internal fun BrowserStartPageHome(
                                     .weight(1f)
                                     .testTag("pinned_site_save_button"),
                             ) {
-                                Text("حفظ", fontWeight = FontWeight.Bold)
+                                Text("Save", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

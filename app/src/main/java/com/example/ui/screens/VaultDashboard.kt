@@ -165,12 +165,12 @@ fun VaultHomeCategoriesDashboard(
         listOf(
             VaultHomeTileItem(
                 key = VaultCategory.PHOTOS.name,
-                title = "الصور",
+                title = "Photos",
                 countBadge = photoEntries.size.toString(),
                 subtitleText = if (photoEntries.isNotEmpty()) {
-                    "${photoEntries.size} صورة · ${formatByteSize(photosTotalBytes)}"
+                    "${photoEntries.size} ${if (photoEntries.size == 1) "photo" else "photos"} · ${formatByteSize(photosTotalBytes)}"
                 } else {
-                    "فارغ"
+                    "Empty"
                 },
                 icon = Icons.Outlined.PhotoLibrary,
                 testTag = "vault_category_photos",
@@ -178,12 +178,12 @@ fun VaultHomeCategoriesDashboard(
             ),
             VaultHomeTileItem(
                 key = VaultCategory.VIDEOS.name,
-                title = "الفيديوهات",
+                title = "Videos",
                 countBadge = videoEntries.size.toString(),
                 subtitleText = if (videoEntries.isNotEmpty()) {
-                    "${videoEntries.size} فيديو · ${formatByteSize(videosTotalBytes)}"
+                    "${videoEntries.size} ${if (videoEntries.size == 1) "video" else "videos"} · ${formatByteSize(videosTotalBytes)}"
                 } else {
-                    "فارغ"
+                    "Empty"
                 },
                 icon = Icons.Outlined.VideoLibrary,
                 testTag = "vault_category_videos",
@@ -191,12 +191,12 @@ fun VaultHomeCategoriesDashboard(
             ),
             VaultHomeTileItem(
                 key = VaultCategory.FILES.name,
-                title = "الملفات",
+                title = "Files",
                 countBadge = fileEntries.size.toString(),
                 subtitleText = if (fileEntries.isNotEmpty()) {
-                    "${fileEntries.size} ملف · ${formatByteSize(filesTotalBytes)}"
+                    "${fileEntries.size} ${if (fileEntries.size == 1) "file" else "files"} · ${formatByteSize(filesTotalBytes)}"
                 } else {
-                    "فارغ"
+                    "Empty"
                 },
                 icon = Icons.Rounded.FolderCopy,
                 testTag = "vault_category_files",
@@ -206,7 +206,7 @@ fun VaultHomeCategoriesDashboard(
                 key = "PRIVATE_BROWSER",
                 title = "Private Browser",
                 countBadge = "AES",
-                subtitleText = "تصفح وتحميل مشفر",
+                subtitleText = "Incognito & encrypted pull",
                 icon = Icons.Rounded.VisibilityOff,
                 testTag = "vault_category_private_browser",
                 onClick = onOpenPrivateBrowser,
@@ -236,8 +236,8 @@ fun VaultHomeCategoriesDashboard(
             )
         } else {
             VaultPhotosTopBar(
-                title = if (activeTab == VaultBottomTab.TIMELINE) "الخزنة" else "المجموعات",
-                subtitle = "${uiState.entries.size} عنصر مشفر AES-256",
+                title = if (activeTab == VaultBottomTab.TIMELINE) "Vault" else "Collections",
+                subtitle = "${uiState.entries.size} AES-256 encrypted items",
                 onBack = onBack,
                 onLockVaultNow = onLockVaultNow,
                 onOpenSettings = onOpenSettings,
@@ -251,7 +251,7 @@ fun VaultHomeCategoriesDashboard(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
-                                contentDescription = "إضافة إلى الخزنة",
+                                contentDescription = "Add to Vault",
                                 tint = PhotosTextPrimary,
                             )
                         }
@@ -261,7 +261,7 @@ fun VaultHomeCategoriesDashboard(
                             modifier = Modifier.background(PhotosSurfaceElevated),
                         ) {
                             DropdownMenuItem(
-                                text = { Text("إضافة صور", color = PhotosTextPrimary) },
+                                text = { Text("Add Photos", color = PhotosTextPrimary) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Outlined.PhotoLibrary,
@@ -275,7 +275,7 @@ fun VaultHomeCategoriesDashboard(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("إضافة فيديوهات", color = PhotosTextPrimary) },
+                                text = { Text("Add Videos", color = PhotosTextPrimary) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Outlined.VideoLibrary,
@@ -289,7 +289,7 @@ fun VaultHomeCategoriesDashboard(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("إضافة ملفات من الهاتف", color = PhotosTextPrimary) },
+                                text = { Text("Import Device Files", color = PhotosTextPrimary) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Outlined.FolderOpen,
@@ -376,7 +376,7 @@ fun VaultHomeCategoriesDashboard(
 
                         item(span = { GridItemSpan(maxLineSpan) }, key = "utilities_hdr") {
                             Text(
-                                text = "أدوات سريعة",
+                                text = "Quick Tools",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = PhotosTextSecondary,
                                 modifier = Modifier.padding(top = 12.dp, bottom = 2.dp, start = 4.dp),
@@ -385,8 +385,8 @@ fun VaultHomeCategoriesDashboard(
 
                         item(span = { GridItemSpan(maxLineSpan) }, key = "utility_import_files") {
                             VaultCollectionUtilityRow(
-                                title = "تصفح وإضافة من ملفات الهاتف",
-                                subtitle = "استيراد وتشفير ملفات ومستندات أو وسائط مباشرة",
+                                title = "Browse & Import Device Files",
+                                subtitle = "Encrypt and hide documents or media directly from storage",
                                 icon = Icons.Outlined.FolderOpen,
                                 onClick = { onQuickImport(VaultCategory.FILES, true) },
                                 testTag = "vault_utility_import_files",
@@ -395,8 +395,8 @@ fun VaultHomeCategoriesDashboard(
 
                         item(span = { GridItemSpan(maxLineSpan) }, key = "utility_settings") {
                             VaultCollectionUtilityRow(
-                                title = "إعدادات الخزنة والأمان",
-                                subtitle = "منع التصوير، الصلاحيات، ومكان حفظ الملفات المشفرة",
+                                title = "Vault Security & Storage",
+                                subtitle = "Screen-capture protection, permissions, and vault location",
                                 icon = Icons.Outlined.Settings,
                                 onClick = onOpenSettings,
                                 testTag = "vault_utility_settings",
@@ -428,72 +428,14 @@ fun VaultHomeCategoriesDashboard(
                 },
             )
         } else {
-            NavigationBar(
-                containerColor = PhotosSurfaceDark,
-                tonalElevation = 0.dp,
-                windowInsets = WindowInsets.navigationBars,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                NavigationBarItem(
-                    selected = activeTab == VaultBottomTab.TIMELINE,
-                    onClick = { activeTab = VaultBottomTab.TIMELINE },
-                    icon = {
-                        Icon(
-                            imageVector = if (activeTab == VaultBottomTab.TIMELINE) {
-                                Icons.Rounded.PhotoLibrary
-                            } else {
-                                Icons.Outlined.PhotoLibrary
-                            },
-                            contentDescription = "الصور",
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = "الصور",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = PhotosAccentBlue,
-                        selectedTextColor = PhotosTextPrimary,
-                        indicatorColor = PhotosAccentBlueContainer,
-                        unselectedIconColor = PhotosTextSecondary,
-                        unselectedTextColor = PhotosTextSecondary,
-                    ),
-                    modifier = Modifier.testTag("vault_bottom_nav_photos"),
-                )
-                NavigationBarItem(
-                    selected = activeTab == VaultBottomTab.COLLECTIONS,
-                    onClick = {
-                        selectedUris = emptySet()
-                        activeTab = VaultBottomTab.COLLECTIONS
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = if (activeTab == VaultBottomTab.COLLECTIONS) {
-                                Icons.Rounded.CollectionsBookmark
-                            } else {
-                                Icons.Outlined.CollectionsBookmark
-                            },
-                            contentDescription = "المجموعات",
-                        )
-                    },
-                    label = {
-                        Text(
-                            text = "المجموعات",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = PhotosAccentBlue,
-                        selectedTextColor = PhotosTextPrimary,
-                        indicatorColor = PhotosAccentBlueContainer,
-                        unselectedIconColor = PhotosTextSecondary,
-                        unselectedTextColor = PhotosTextSecondary,
-                    ),
-                    modifier = Modifier.testTag("vault_bottom_nav_collections"),
-                )
-            }
+            VaultFloatingBottomNav(
+                activeTab = activeTab,
+                onSelectTimeline = { activeTab = VaultBottomTab.TIMELINE },
+                onSelectCollections = {
+                    selectedUris = emptySet()
+                    activeTab = VaultBottomTab.COLLECTIONS
+                },
+            )
         }
     }
 }
@@ -540,14 +482,14 @@ fun VaultCategoryDetailScreen(
     }
 
     val categoryTitle = when (category) {
-        VaultCategory.PHOTOS -> "الصور"
-        VaultCategory.VIDEOS -> "الفيديوهات"
-        VaultCategory.FILES -> "الملفات"
+        VaultCategory.PHOTOS -> "Photos"
+        VaultCategory.VIDEOS -> "Videos"
+        VaultCategory.FILES -> "Files"
     }
     val addFromGalleryLabel = when (category) {
-        VaultCategory.PHOTOS -> "إضافة صور"
-        VaultCategory.VIDEOS -> "إضافة فيديوهات"
-        VaultCategory.FILES -> "إضافة من المعرض"
+        VaultCategory.PHOTOS -> "Add Photos"
+        VaultCategory.VIDEOS -> "Add Videos"
+        VaultCategory.FILES -> "Add from Gallery"
     }
 
     val isMediaGalleryOnly = category == VaultCategory.VIDEOS || category == VaultCategory.PHOTOS
@@ -592,7 +534,7 @@ fun VaultCategoryDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "العودة",
+                            contentDescription = "Back",
                             tint = PhotosTextPrimary,
                         )
                     }
@@ -605,7 +547,7 @@ fun VaultCategoryDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${categoryEntries.size} عنصر مشفر",
+                            text = "${categoryEntries.size} encrypted items",
                             style = MaterialTheme.typography.labelSmall,
                             color = PhotosTextSecondary,
                             maxLines = 1,
@@ -647,7 +589,7 @@ fun VaultCategoryDetailScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
-                                contentDescription = "إعدادات الخزنة",
+                                contentDescription = "Vault settings",
                                 tint = PhotosTextSecondary,
                             )
                         }
@@ -676,13 +618,13 @@ fun VaultCategoryDetailScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.FolderOpen,
-                        contentDescription = "تصفح ملفات الهاتف",
+                        contentDescription = "Browse device files",
                         tint = PhotosAccentBlue,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "تصفح ملفات الهاتف وإضافتها",
+                        text = "Browse & Import Device Files",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                         color = PhotosTextPrimary,
                         maxLines = 1,
@@ -754,9 +696,9 @@ fun VaultCategoryDetailScreen(
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
                                 text = if (category == VaultCategory.VIDEOS) {
-                                    "لا توجد فيديوهات في الخزنة"
+                                    "No Videos in Vault"
                                 } else {
-                                    "لا توجد صور في الخزنة"
+                                    "No Photos in Vault"
                                 },
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = PhotosTextPrimary,
@@ -764,7 +706,7 @@ fun VaultCategoryDetailScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "أضف وسائط من معرض الهاتف لتشفيرها وإخفائها هنا.",
+                                text = "Import media from your device to encrypt and hide it securely.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = PhotosTextSecondary,
                                 textAlign = TextAlign.Center,
@@ -821,13 +763,13 @@ fun VaultCategoryDetailScreen(
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "لا توجد ملفات محفوظة بعد",
+                        text = "No Protected Files Yet",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = PhotosTextPrimary,
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "اضغط على زر الإضافة لاختيار ونقل الملفات لتشفيرها وإخفائها من الهاتف كلياً.",
+                        text = "Tap the button below to select and encrypt files so they are completely hidden from your phone.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PhotosTextSecondary,
                         textAlign = TextAlign.Center,
@@ -850,7 +792,7 @@ fun VaultCategoryDetailScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "إضافة ملف من الهاتف",
+                            text = "Add Device Files",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         )
                     }
@@ -948,7 +890,7 @@ private fun VaultPhotosTopBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "العودة",
+                    contentDescription = "Back",
                     tint = PhotosTextPrimary,
                 )
             }
@@ -980,7 +922,7 @@ private fun VaultPhotosTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Lock,
-                    contentDescription = "قفل الخزنة",
+                    contentDescription = "Lock Vault",
                     tint = PhotosTextSecondary,
                 )
             }
@@ -992,7 +934,7 @@ private fun VaultPhotosTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
-                    contentDescription = "إعدادات الخزنة",
+                    contentDescription = "Vault settings",
                     tint = PhotosTextSecondary,
                 )
             }
@@ -1028,13 +970,13 @@ private fun VaultSelectionTopBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "إلغاء التحديد",
+                        contentDescription = "Clear selection",
                         tint = PhotosTextPrimary,
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "تم تحديد $selectedCount",
+                    text = "$selectedCount selected",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = PhotosTextPrimary,
                 )
@@ -1046,7 +988,7 @@ private fun VaultSelectionTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SelectAll,
-                    contentDescription = if (allSelected) "إلغاء تحديد الكل" else "تحديد الكل",
+                    contentDescription = if (allSelected) "Deselect all" else "Select all",
                     tint = if (allSelected) PhotosAccentBlue else PhotosTextSecondary,
                 )
             }
@@ -1081,7 +1023,7 @@ private fun VaultBatchActionBottomBar(
                 border = BorderStroke(0.9.dp, PhotosOutlineSubtle),
                 modifier = Modifier.height(48.dp),
             ) {
-                Text("إلغاء", color = PhotosTextPrimary)
+                Text("Cancel", color = PhotosTextPrimary)
             }
 
             Button(
@@ -1103,7 +1045,7 @@ private fun VaultBatchActionBottomBar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "استعادة ($selectedCount)",
+                    text = "Restore ($selectedCount)",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 )
             }
@@ -1127,7 +1069,7 @@ private fun VaultBatchActionBottomBar(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (confirmDelete) "تأكيد ($selectedCount)" else "حذف ($selectedCount)",
+                    text = if (confirmDelete) "Confirm ($selectedCount)" else "Delete ($selectedCount)",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 )
             }
@@ -1160,14 +1102,14 @@ private fun VaultTimelineEmptyState(
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "لا توجد صور أو فيديوهات في الخزنة",
+            text = "No Photos or Videos in Vault",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = PhotosTextPrimary,
             textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "ستظهر صورك وفيديوهاتك المشفرة هنا مرتبة حسب التاريخ مثل صور Google.",
+            text = "Your encrypted photos and videos will appear here organized chronologically by date.",
             style = MaterialTheme.typography.bodySmall,
             color = PhotosTextSecondary,
             textAlign = TextAlign.Center,
@@ -1189,7 +1131,7 @@ private fun VaultTimelineEmptyState(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("إضافة صور", fontWeight = FontWeight.Bold)
+                Text("Add Photos", fontWeight = FontWeight.Bold)
             }
             FilledTonalButton(
                 onClick = onAddVideos,
@@ -1206,7 +1148,7 @@ private fun VaultTimelineEmptyState(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("فيديوهات", fontWeight = FontWeight.SemiBold)
+                Text("Videos", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1401,14 +1343,14 @@ private fun VaultGalleryFileTile(
                 if (isSelectionMode) {
                     Icon(
                         imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = if (isSelected) "محدد" else "تحديد",
+                        contentDescription = if (isSelected) "Selected" else "Select",
                         tint = if (isSelected) PhotosAccentBlue else PhotosTextSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
-                        contentDescription = "مشفر",
+                        contentDescription = "Encrypted",
                         tint = EmeraldPulse,
                         modifier = Modifier.size(12.dp),
                     )
@@ -1498,9 +1440,9 @@ private fun VaultTransferAndStatusSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     val actionTitle = when (transfer.stage) {
-                        VaultTransferStage.PREPARING -> "تجهيز الملف للتشفير..."
-                        VaultTransferStage.MOVING -> "جاري تشفير ونقل: ${transfer.label}"
-                        VaultTransferStage.FINALIZING, VaultTransferStage.COMPLETED -> "تأمين التشفير وحذف الأصل من الهاتف..."
+                        VaultTransferStage.PREPARING -> "Preparing file for encryption..."
+                        VaultTransferStage.MOVING -> "Encrypting & moving: ${transfer.label}"
+                        VaultTransferStage.FINALIZING, VaultTransferStage.COMPLETED -> "Securing cipher & removing original..."
                     }
                     Text(
                         text = actionTitle,
@@ -1538,7 +1480,7 @@ private fun VaultTransferAndStatusSection(
                         color = PhotosTextSecondary,
                     )
                     Text(
-                        text = "إلغاء",
+                        text = "Cancel",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = CrimsonAlert,
                         modifier = Modifier
@@ -1583,7 +1525,7 @@ private fun VaultTransferAndStatusSection(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "إغلاق التنبيه",
+                            contentDescription = "Dismiss notice",
                             tint = PhotosTextSecondary,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1610,7 +1552,7 @@ private fun VaultTransferAndStatusSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "نسخ أصلية ما زالت على الهاتف (${uiState.pendingUnremovedOriginals.size})",
+                        text = "Original Copies Still on Device (${uiState.pendingUnremovedOriginals.size})",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = CrimsonAlert,
                         modifier = Modifier.weight(1f),
@@ -1621,7 +1563,7 @@ private fun VaultTransferAndStatusSection(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "تجاهل",
+                            contentDescription = "Dismiss",
                             tint = PhotosTextSecondary,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1630,9 +1572,9 @@ private fun VaultTransferAndStatusSection(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (!uiState.hasAllFilesAccess) {
-                        "لتشفير وحذف الأصل من الهاتف كلياً، فعّل صلاحية \"كل الملفات\" وسيتم الحذف تلقائياً فور عودتك."
+                        "Grant All Files Access so originals are permanently deleted right after encryption."
                     } else {
-                        "الصلاحية مفعّلة الآن — اضغط لحذف النسخ الأصلية المتبقية من الهاتف نهائياً."
+                        "Permission granted — tap below to permanently delete remaining original copies."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = PhotosTextPrimary,
@@ -1658,9 +1600,9 @@ private fun VaultTransferAndStatusSection(
                 ) {
                     Text(
                         text = if (!uiState.hasAllFilesAccess) {
-                            "تفعيل صلاحية كل الملفات وحذف الأصل الآن"
+                            "Enable All Files Access & Delete Originals"
                         } else {
-                            "حذف النسخ الأصلية من الهاتف الآن"
+                            "Delete Original Copies Now"
                         },
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     )
@@ -1669,3 +1611,104 @@ private fun VaultTransferAndStatusSection(
         }
     }
 }
+
+@Composable
+private fun VaultFloatingBottomNav(
+    activeTab: VaultBottomTab,
+    onSelectTimeline: () -> Unit,
+    onSelectCollections: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(PhotosBgDark)
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = PhotosSurfaceElevated,
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(0.8.dp, PhotosOutlineSubtle.copy(alpha = 0.7f)),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("vault_floating_bottom_nav"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VaultNavPillItem(
+                    label = "Photos",
+                    selected = activeTab == VaultBottomTab.TIMELINE,
+                    selectedIcon = Icons.Rounded.PhotoLibrary,
+                    unselectedIcon = Icons.Outlined.PhotoLibrary,
+                    onClick = onSelectTimeline,
+                    testTag = "vault_nav_timeline",
+                    modifier = Modifier.weight(1f),
+                )
+                VaultNavPillItem(
+                    label = "Collections",
+                    selected = activeTab == VaultBottomTab.COLLECTIONS,
+                    selectedIcon = Icons.Rounded.CollectionsBookmark,
+                    unselectedIcon = Icons.Outlined.CollectionsBookmark,
+                    onClick = onSelectCollections,
+                    testTag = "vault_nav_collections",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VaultNavPillItem(
+    label: String,
+    selected: Boolean,
+    selectedIcon: ImageVector,
+    unselectedIcon: ImageVector,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = if (selected) PhotosAccentBlueContainer else Color.Transparent,
+        shape = RoundedCornerShape(50),
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(50))
+            .clickable { onClick() }
+            .minimumInteractiveComponentSize()
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (selected) selectedIcon else unselectedIcon,
+                contentDescription = label,
+                tint = if (selected) PhotosAccentBlue else PhotosTextSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (selected) PhotosAccentBlue else PhotosTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+

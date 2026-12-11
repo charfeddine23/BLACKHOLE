@@ -177,7 +177,7 @@ class VaultCipher(
         }.getOrDefault(false)
 
         if (!keystoreWrapped) {
-            throw IllegalStateException("تعذر تأمين مفتاح التشفير عبر Android KeyStore.")
+            throw IllegalStateException("Failed to secure encryption key via Android KeyStore.")
         }
     }
 
@@ -443,13 +443,13 @@ class VaultCipher(
             return raw
         }
         val header = readHeaderFromStream(raw, file.length())
-            ?: throw IllegalStateException("فشل قراءة ترويسة الملف المشفر.")
+            ?: throw IllegalStateException("Failed to read encrypted file header.")
         return wrapDecryptedStream(raw, header)
     }
 
     fun openDecryptedInputStream(uri: Uri): InputStream {
         val raw = appContext.contentResolver.openInputStream(uri)
-            ?: throw IllegalStateException("تعذر فتح الملف من المجلد المختار.")
+            ?: throw IllegalStateException("Unable to open file from selected folder.")
         val buffered = BufferedInputStream(raw, 64 * 1024)
         buffered.mark(FIXED_PREFIX_BYTES + 4)
         val magic = ByteArray(4)
@@ -459,7 +459,7 @@ class VaultCipher(
             return buffered
         }
         val header = readHeaderFromStream(buffered, -1L)
-            ?: throw IllegalStateException("فشل فك ترويسة الملف المشفر.")
+            ?: throw IllegalStateException("Failed to decrypt encrypted file header.")
         return wrapDecryptedStream(buffered, header)
     }
 

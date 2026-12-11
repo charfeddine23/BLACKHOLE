@@ -167,7 +167,7 @@ fun VaultProtectedMediaPagerViewer(
 
     val formattedDate = remember(activeEntry.lastModifiedMs) {
         if (activeEntry.lastModifiedMs > 0L) {
-            SimpleDateFormat("d MMMM yyyy · HH:mm", Locale("ar")).format(Date(activeEntry.lastModifiedMs))
+            SimpleDateFormat("MMM d, yyyy · HH:mm", Locale.US).format(Date(activeEntry.lastModifiedMs))
         } else {
             ""
         }
@@ -251,7 +251,7 @@ fun VaultProtectedMediaPagerViewer(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "إغلاق العارض",
+                                contentDescription = "Close viewer",
                                 tint = PhotosTextPrimary,
                             )
                         }
@@ -285,12 +285,18 @@ fun VaultProtectedMediaPagerViewer(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "${safeCurrentPage + 1} / ${mediaEntries.size}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = PhotosTextSecondary,
-                            modifier = Modifier.padding(horizontal = 6.dp),
-                        )
+                        Surface(
+                            color = PhotosSurfaceDark.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(0.6.dp, PhotosOutlineSubtle),
+                        ) {
+                            Text(
+                                text = "${safeCurrentPage + 1} / ${mediaEntries.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PhotosTextPrimary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
                         IconButton(
                             onClick = { showDetailsSheet = true },
                             modifier = Modifier
@@ -299,7 +305,7 @@ fun VaultProtectedMediaPagerViewer(
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Info,
-                                contentDescription = "التفاصيل",
+                                contentDescription = "Details",
                                 tint = PhotosTextPrimary,
                             )
                         }
@@ -308,7 +314,7 @@ fun VaultProtectedMediaPagerViewer(
             }
         }
 
-        // Bottom Google Photos Action Bar
+        // Bottom Floating Pill Action Bar
         AnimatedVisibility(
             visible = showChrome,
             enter = fadeIn() + slideInVertically { it },
@@ -318,76 +324,78 @@ fun VaultProtectedMediaPagerViewer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                PhotosScrim.copy(alpha = 0.72f),
-                                PhotosScrim,
-                            ),
-                        ),
-                    )
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
+                Surface(
+                    color = PhotosSurfaceDark.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(28.dp),
+                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
+                    shadowElevation = 8.dp,
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    VaultPagerActionItem(
-                        icon = Icons.Rounded.Restore,
-                        label = "استعادة",
-                        tint = PhotosAccentBlue,
-                        onClick = {
-                            confirmDeleteUri = null
-                            onRestoreEntry(activeEntry)
-                        },
-                        testTag = "vault_viewer_restore_button",
-                    )
-
-                    VaultPagerActionItem(
-                        icon = Icons.Outlined.Info,
-                        label = "التفاصيل",
-                        tint = PhotosTextPrimary,
-                        onClick = { showDetailsSheet = true },
-                        testTag = "vault_viewer_details_button",
-                    )
-
-                    if (confirmDeleteActive) {
-                        Button(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        VaultPagerActionItem(
+                            icon = Icons.Rounded.Restore,
+                            label = "Restore",
+                            tint = PhotosAccentBlue,
                             onClick = {
                                 confirmDeleteUri = null
-                                onDeleteEntry(activeEntry)
+                                onRestoreEntry(activeEntry)
                             },
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = CrimsonAlert,
-                                contentColor = Color.White,
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("vault_viewer_confirm_delete_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
-                                contentDescription = "تأكيد الحذف",
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "تأكيد الحذف",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            testTag = "vault_viewer_restore_button",
+                        )
+
+                        VaultPagerActionItem(
+                            icon = Icons.Outlined.Info,
+                            label = "Info",
+                            tint = PhotosTextPrimary,
+                            onClick = { showDetailsSheet = true },
+                            testTag = "vault_viewer_details_button",
+                        )
+
+                        if (confirmDeleteActive) {
+                            Button(
+                                onClick = {
+                                    confirmDeleteUri = null
+                                    onDeleteEntry(activeEntry)
+                                },
+                                shape = RoundedCornerShape(50),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = CrimsonAlert,
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .testTag("vault_viewer_confirm_delete_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Confirm delete",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Confirm",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                )
+                            }
+                        } else {
+                            VaultPagerActionItem(
+                                icon = Icons.Outlined.DeleteOutline,
+                                label = "Delete",
+                                tint = CrimsonAlert,
+                                onClick = { confirmDeleteUri = activeEntry.uriString },
+                                testTag = "vault_viewer_delete_button",
                             )
                         }
-                    } else {
-                        VaultPagerActionItem(
-                            icon = Icons.Outlined.DeleteOutline,
-                            label = "حذف",
-                            tint = CrimsonAlert,
-                            onClick = { confirmDeleteUri = activeEntry.uriString },
-                            testTag = "vault_viewer_delete_button",
-                        )
                     }
                 }
             }
@@ -410,7 +418,7 @@ fun VaultProtectedMediaPagerViewer(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "تفاصيل العنصر المشفر",
+                    text = "Encrypted File Details",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = PhotosTextPrimary,
                 )
@@ -425,20 +433,20 @@ fun VaultProtectedMediaPagerViewer(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        VaultDetailRow("الاسم", activeEntry.displayTitle)
+                        VaultDetailRow("Name", activeEntry.displayTitle)
                         HorizontalDivider(color = PhotosOutlineSubtle.copy(alpha = 0.35f))
                         VaultDetailRow(
-                            "النوع",
-                            if (activeEntry.category == VaultCategory.VIDEOS) "فيديو مشفر" else "صورة مشفرة",
+                            "Type",
+                            if (activeEntry.category == VaultCategory.VIDEOS) "Encrypted Video" else "Encrypted Photo",
                         )
                         HorizontalDivider(color = PhotosOutlineSubtle.copy(alpha = 0.35f))
-                        VaultDetailRow("الحجم", formatByteSize(activeEntry.sizeBytes))
+                        VaultDetailRow("Size", formatByteSize(activeEntry.sizeBytes))
                         if (formattedDate.isNotBlank()) {
                             HorizontalDivider(color = PhotosOutlineSubtle.copy(alpha = 0.35f))
-                            VaultDetailRow("التاريخ", formattedDate)
+                            VaultDetailRow("Date", formattedDate)
                         }
                         HorizontalDivider(color = PhotosOutlineSubtle.copy(alpha = 0.35f))
-                        VaultDetailRow("الصيغة", activeEntry.mimeType)
+                        VaultDetailRow("Format", activeEntry.mimeType)
                     }
                 }
 
@@ -452,9 +460,9 @@ fun VaultProtectedMediaPagerViewer(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (noScreenshotEnabled) {
-                            "محمي بتشفير AES-256 ومنع التصوير FLAG_SECURE"
+                            "AES-256 encrypted & screen-capture protected (FLAG_SECURE)"
                         } else {
-                            "محمي بتشفير AES-256 ومعزول عن معرض الهاتف"
+                            "AES-256 encrypted & isolated from device gallery"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = EmeraldPulse,
@@ -483,7 +491,7 @@ fun VaultProtectedMediaPagerViewer(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("استعادة", color = PhotosTextPrimary)
+                        Text("Restore", color = PhotosTextPrimary)
                     }
 
                     Button(
@@ -506,7 +514,7 @@ fun VaultProtectedMediaPagerViewer(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("حذف نهائياً", fontWeight = FontWeight.Bold)
+                        Text("Delete Forever", fontWeight = FontWeight.Bold)
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -729,7 +737,7 @@ private fun VaultPagerPhotoPage(
             }
             VaultPagerPhotoState.Error -> {
                 Text(
-                    text = "تعذر فك تشفير الصورة للعرض — تأكد من سلامة الملف.",
+                    text = "Unable to decrypt photo for preview. Please verify file integrity.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PhotosTextSecondary,
                     textAlign = TextAlign.Center,

@@ -198,14 +198,14 @@ internal fun BrowserTabsOverviewOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "العودة للمتصفح",
+                            contentDescription = "Back to browser",
                             tint = PhotosTextPrimary,
                             modifier = Modifier.size(24.dp),
                         )
                     }
 
                     Text(
-                        text = if (showPrivateFilter) "التبويبات الخاصة" else "التبويبات",
+                        text = if (showPrivateFilter) "Private Tabs" else "Tabs",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
@@ -225,7 +225,7 @@ internal fun BrowserTabsOverviewOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "بحث في التبويبات",
+                            contentDescription = "Search tabs",
                             tint = if (showSearchBar) activeAccent else PhotosTextPrimary,
                             modifier = Modifier.size(22.dp),
                         )
@@ -240,7 +240,7 @@ internal fun BrowserTabsOverviewOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "خيارات التبويبات",
+                                contentDescription = "Tab options",
                                 tint = PhotosTextPrimary,
                                 modifier = Modifier.size(22.dp),
                             )
@@ -252,7 +252,7 @@ internal fun BrowserTabsOverviewOverlay(
                             containerColor = PhotosSurfaceElevated,
                         ) {
                             DropdownMenuItem(
-                                text = { Text("تبويب جديد", color = PhotosTextPrimary) },
+                                text = { Text("New Tab", color = PhotosTextPrimary) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Add, contentDescription = null, tint = PhotosAccentBlue)
                                 },
@@ -262,7 +262,7 @@ internal fun BrowserTabsOverviewOverlay(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("تبويب خفي جديد", color = PhotosTextPrimary) },
+                                text = { Text("New Private Tab", color = PhotosTextPrimary) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.VisibilityOff, contentDescription = null, tint = BrowserIncognitoAccent)
                                 },
@@ -273,7 +273,7 @@ internal fun BrowserTabsOverviewOverlay(
                             )
                             if (privateCount > 0) {
                                 DropdownMenuItem(
-                                    text = { Text("إغلاق التبويبات الخاصة ($privateCount)", color = PhotosTextPrimary) },
+                                    text = { Text("Close Private Tabs ($privateCount)", color = PhotosTextPrimary) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = BrowserIncognitoAccent)
                                     },
@@ -284,7 +284,7 @@ internal fun BrowserTabsOverviewOverlay(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("إغلاق كل التبويبات", color = CrimsonAlert) },
+                                text = { Text("Close All Tabs", color = CrimsonAlert) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = CrimsonAlert)
                                 },
@@ -333,7 +333,7 @@ internal fun BrowserTabsOverviewOverlay(
                                 decorationBox = { inner ->
                                     if (searchQuery.isEmpty()) {
                                         Text(
-                                            text = "بحث في التبويبات المفتوحة...",
+                                            text = "Search open tabs...",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = PhotosTextSecondary,
                                         )
@@ -348,7 +348,7 @@ internal fun BrowserTabsOverviewOverlay(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "مسح البحث",
+                                        contentDescription = "Clear search",
                                         tint = PhotosTextSecondary,
                                         modifier = Modifier.size(18.dp),
                                     )
@@ -385,9 +385,9 @@ internal fun BrowserTabsOverviewOverlay(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = when {
-                                        searchQuery.isNotBlank() -> "لا توجد تبويبات مطابقة"
-                                        showPrivateFilter -> "لا توجد تبويبات خاصة مفتوحة"
-                                        else -> "لا توجد تبويبات مفتوحة"
+                                        searchQuery.isNotBlank() -> "No matching tabs"
+                                        showPrivateFilter -> "No private tabs open"
+                                        else -> "No open tabs"
                                     },
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = PhotosTextPrimary,
@@ -404,7 +404,7 @@ internal fun BrowserTabsOverviewOverlay(
                                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (showPrivateFilter) "تبويب خفي جديد" else "تبويب جديد",
+                                        text = if (showPrivateFilter) "New Private Tab" else "New Tab",
                                         fontWeight = FontWeight.Bold,
                                     )
                                 }
@@ -473,7 +473,7 @@ internal fun BrowserTabsOverviewOverlay(
                         ) {
                             Icon(
                                 imageVector = if (isCompactList) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                                contentDescription = if (isCompactList) "عرض شبكي" else "عرض قائمة",
+                                contentDescription = if (isCompactList) "Grid view" else "List view",
                                 tint = if (isCompactList) activeAccent else PhotosTextPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -524,7 +524,7 @@ internal fun BrowserTabsOverviewOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = "التبويبات الخاصة ($privateCount)",
+                                contentDescription = "Private tabs ($privateCount)",
                                 tint = if (showPrivateFilter) BrowserIncognitoAccent else PhotosTextPrimary,
                                 modifier = Modifier.size(21.dp),
                             )
@@ -549,7 +549,7 @@ internal fun BrowserTabsOverviewOverlay(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = if (showPrivateFilter) "تبويب خفي جديد" else "تبويب جديد",
+                            contentDescription = if (showPrivateFilter) "New private tab" else "New tab",
                             tint = activeAccent,
                             modifier = Modifier.size(25.dp),
                         )
@@ -652,7 +652,7 @@ private fun SamsungStyleTabGridCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = "تبويب خاص",
+                            contentDescription = "Private tab",
                             tint = BrowserIncognitoAccent,
                             modifier = Modifier.size(12.dp),
                         )
@@ -680,7 +680,7 @@ private fun SamsungStyleTabGridCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "إغلاق التبويب",
+                        contentDescription = "Close tab",
                         tint = Color.White,
                         modifier = Modifier.size(15.dp),
                     )
@@ -733,7 +733,7 @@ private fun SamsungStyleTabGridCard(
                     }
 
                     Text(
-                        text = item.title.ifBlank { if (item.isIncognito) "تبويب خاص" else "صفحة جديدة" },
+                        text = item.title.ifBlank { if (item.isIncognito) "Private Tab" else "New Tab" },
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 12.5.sp,

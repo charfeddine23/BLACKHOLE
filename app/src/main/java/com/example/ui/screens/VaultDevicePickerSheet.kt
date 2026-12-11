@@ -73,12 +73,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassStrokeBright
-import com.example.ui.theme.MutedSlate
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosAccentBlueContainer
+import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosOnAccentBlue
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
 import com.example.ui.theme.PlasmaViolet
 import com.example.util.formatByteSize
 import com.example.util.formatDurationMs
@@ -106,7 +110,7 @@ fun VaultDevicePickerSheet(
     onOpenSystemPickerFallback: () -> Unit,
 ) {
     val accent = when (pickerState.category) {
-        VaultCategory.PHOTOS -> NeonCyan
+        VaultCategory.PHOTOS -> PhotosAccentBlue
         VaultCategory.VIDEOS -> PlasmaViolet
         VaultCategory.FILES -> EmeraldPulse
     }
@@ -132,7 +136,7 @@ fun VaultDevicePickerSheet(
     }
 
     Surface(
-        color = ObsidianVoid,
+        color = PhotosBgDark,
         modifier = Modifier
             .fillMaxSize()
             .testTag("vault_device_picker_sheet"),
@@ -161,25 +165,25 @@ fun VaultDevicePickerSheet(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = if (pickerState.canNavigateUp) "المجلد السابق" else "إغلاق",
-                            tint = ChromeSilver,
+                            contentDescription = if (pickerState.canNavigateUp) "Previous folder" else "Close",
+                            tint = PhotosTextPrimary,
                         )
                     }
                     Column {
                         Text(
                             text = when {
-                                pickerState.browseFoldersMode -> "تصفح ملفات الهاتف"
-                                pickerState.category == VaultCategory.PHOTOS -> "صور الهاتف"
-                                pickerState.category == VaultCategory.VIDEOS -> "فيديوهات الهاتف"
-                                else -> "ملفات الهاتف"
+                                pickerState.browseFoldersMode -> "Device Storage"
+                                pickerState.category == VaultCategory.PHOTOS -> "Device Photos"
+                                pickerState.category == VaultCategory.VIDEOS -> "Device Videos"
+                                else -> "Device Files"
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ChromeSilver,
+                            color = PhotosTextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "اختر لنقلها وحمايتها داخل الخزنة",
+                            text = "Select items to move & encrypt into Vault",
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                             maxLines = 1,
@@ -190,16 +194,16 @@ fun VaultDevicePickerSheet(
                 OutlinedButton(
                     onClick = onOpenSystemPickerFallback,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(0.8.dp, GlassStrokeBright.copy(alpha = 0.3f)),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("vault_picker_system_fallback_button"),
                 ) {
                     Text(
-                        text = "مختار النظام",
+                        text = "System Picker",
                         style = MaterialTheme.typography.labelSmall,
-                        color = ChromeSilver,
+                        color = PhotosTextPrimary,
                     )
                 }
             }
@@ -212,7 +216,7 @@ fun VaultDevicePickerSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 PickerModeChip(
-                    label = "المعرض والوسائط",
+                    label = "Gallery & Media",
                     icon = Icons.Outlined.PhotoLibrary,
                     selected = !pickerState.browseFoldersMode,
                     accent = accent,
@@ -222,7 +226,7 @@ fun VaultDevicePickerSheet(
                         .testTag("vault_picker_mode_gallery"),
                 )
                 PickerModeChip(
-                    label = "مجلدات الهاتف",
+                    label = "Device Folders",
                     icon = Icons.Outlined.FolderOpen,
                     selected = pickerState.browseFoldersMode,
                     accent = accent,
@@ -236,8 +240,8 @@ fun VaultDevicePickerSheet(
             // Media Permission Banner only when media read permission is not yet granted
             if (!hasMediaAccess) {
                 Surface(
-                    color = Color(0xFF101928),
-                    shape = RoundedCornerShape(16.dp),
+                    color = PhotosSurfaceDark,
+                    shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(0.85.dp, accent.copy(alpha = 0.55f)),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -253,18 +257,18 @@ fun VaultDevicePickerSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "السماح بالوصول إلى صور وفيديوهات وملفات الهاتف لعرضها هنا.",
+                                text = "Allow media access to browse photos, videos, and files here.",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = ChromeSilver,
+                                color = PhotosTextPrimary,
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(
                             onClick = onRequestMediaPermission,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accent,
-                                contentColor = ObsidianVoid,
+                                contentColor = PhotosOnAccentBlue,
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -272,7 +276,7 @@ fun VaultDevicePickerSheet(
                                 .testTag("vault_picker_grant_permission_button"),
                         ) {
                             Text(
-                                text = "السماح بالوصول لملفات الهاتف",
+                                text = "Grant Media Access",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             )
                         }
@@ -284,7 +288,7 @@ fun VaultDevicePickerSheet(
             if (pickerState.browseFoldersMode) {
                 pickerState.currentDirectoryPath?.let { path ->
                     Surface(
-                        color = Color(0xFF0E1522),
+                        color = PhotosSurfaceDark,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -300,7 +304,7 @@ fun VaultDevicePickerSheet(
                             Text(
                                 text = path,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MutedSlate,
+                                color = PhotosTextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -308,7 +312,7 @@ fun VaultDevicePickerSheet(
                             if (pickerState.canNavigateUp) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "للأعلى ↑",
+                                    text = "Up ↑",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = accent,
                                     modifier = Modifier
@@ -327,7 +331,7 @@ fun VaultDevicePickerSheet(
                 ) {
                     item {
                         FilterPill(
-                            label = "الكل",
+                            label = "All",
                             selected = selectedFolderFilter == null,
                             accent = accent,
                             onClick = { selectedFolderFilter = null },
@@ -367,40 +371,40 @@ fun VaultDevicePickerSheet(
                             Icon(
                                 imageVector = Icons.Outlined.FolderOpen,
                                 contentDescription = null,
-                                tint = MutedSlate,
+                                tint = PhotosTextSecondary,
                                 modifier = Modifier.size(44.dp),
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = if (!hasMediaAccess) {
-                                    "يرجى منح صلاحية الوصول لعرض ملفات الهاتف هنا"
+                                    "Grant permission to view device files here"
                                 } else {
-                                    "لا توجد عناصر في هذا المجلد"
+                                    "No items found in this folder"
                                 },
                                 style = MaterialTheme.typography.titleSmall,
-                                color = ChromeSilver,
+                                color = PhotosTextPrimary,
                                 textAlign = TextAlign.Center,
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             if (!hasMediaAccess) {
                                 Button(
                                     onClick = onRequestMediaPermission,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = accent,
-                                        contentColor = ObsidianVoid,
+                                        contentColor = PhotosOnAccentBlue,
                                     ),
                                     modifier = Modifier.height(48.dp),
                                 ) {
-                                    Text("منح الصلاحية الآن", fontWeight = FontWeight.Bold)
+                                    Text("Grant Permission", fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 OutlinedButton(
                                     onClick = onOpenSystemPickerFallback,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(50),
                                     modifier = Modifier.height(48.dp),
                                 ) {
-                                    Text("فتح مختار النظام", color = ChromeSilver)
+                                    Text("Open System Picker", color = PhotosTextPrimary)
                                 }
                             }
                         }
@@ -455,8 +459,8 @@ fun VaultDevicePickerSheet(
             // Sticky Move Selected Footer Bar
             if (pickerState.selectedUris.isNotEmpty()) {
                 Surface(
-                    color = Color(0xFF0E1522),
-                    border = BorderStroke(0.85.dp, accent.copy(alpha = 0.45f)),
+                    color = PhotosSurfaceDark,
+                    border = BorderStroke(0.85.dp, PhotosOutlineSubtle),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -468,18 +472,18 @@ fun VaultDevicePickerSheet(
                     ) {
                         OutlinedButton(
                             onClick = onClearSelection,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(0.85.dp, GlassStrokeBright.copy(alpha = 0.35f)),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(0.85.dp, PhotosOutlineSubtle),
                             modifier = Modifier.height(48.dp),
                         ) {
-                            Text("إلغاء (${pickerState.selectedUris.size})", color = ChromeSilver)
+                            Text("Cancel (${pickerState.selectedUris.size})", color = PhotosTextPrimary)
                         }
                         Button(
                             onClick = onConfirmMoveSelected,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = accent,
-                                contentColor = ObsidianVoid,
+                                contentColor = PhotosOnAccentBlue,
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -493,7 +497,7 @@ fun VaultDevicePickerSheet(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "نقل وحماية (${pickerState.selectedUris.size})",
+                                text = "Move & Encrypt (${pickerState.selectedUris.size})",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             )
                         }
@@ -514,9 +518,9 @@ private fun PickerModeChip(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = if (selected) accent.copy(alpha = 0.18f) else Color(0xFF0E1522),
+        color = if (selected) accent.copy(alpha = 0.18f) else PhotosSurfaceDark,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(0.9.dp, if (selected) accent else GlassStrokeBright.copy(alpha = 0.24f)),
+        border = BorderStroke(0.9.dp, if (selected) accent else PhotosOutlineSubtle),
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
@@ -530,7 +534,7 @@ private fun PickerModeChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) accent else ChromeSilver,
+                tint = if (selected) accent else PhotosTextPrimary,
                 modifier = Modifier.size(17.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -539,7 +543,7 @@ private fun PickerModeChip(
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 ),
-                color = if (selected) accent else ChromeSilver,
+                color = if (selected) accent else PhotosTextPrimary,
                 maxLines = 1,
             )
         }
@@ -554,9 +558,9 @@ private fun FilterPill(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = if (selected) accent.copy(alpha = 0.2f) else Color(0xFF0E1522),
+        color = if (selected) accent.copy(alpha = 0.2f) else PhotosSurfaceDark,
         shape = RoundedCornerShape(50),
-        border = BorderStroke(0.8.dp, if (selected) accent else GlassStrokeBright.copy(alpha = 0.22f)),
+        border = BorderStroke(0.8.dp, if (selected) accent else PhotosOutlineSubtle),
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .clickable { onClick() },
@@ -566,7 +570,7 @@ private fun FilterPill(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             ),
-            color = if (selected) accent else ChromeSilver,
+            color = if (selected) accent else PhotosTextPrimary,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
         )
     }
@@ -587,9 +591,9 @@ private fun DeviceGalleryGridItem(
     }
 
     Surface(
-        color = Color(0xFF0E1420),
+        color = PhotosSurfaceDark,
         shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(if (selected) 2.dp else 0.75.dp, if (selected) accent else GlassStrokeBright.copy(alpha = 0.2f)),
+        border = BorderStroke(if (selected) 2.dp else 0.75.dp, if (selected) accent else PhotosOutlineSubtle),
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
@@ -610,7 +614,7 @@ private fun DeviceGalleryGridItem(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
-                            Brush.linearGradient(listOf(Color(0xFF0A1926), Color(0xFF101729))),
+                            Brush.linearGradient(listOf(PhotosSurfaceDark, PhotosSurfaceElevated)),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -625,7 +629,7 @@ private fun DeviceGalleryGridItem(
 
             if (item.category == VaultCategory.VIDEOS) {
                 Surface(
-                    color = ObsidianVoid.copy(alpha = 0.78f),
+                    color = Color.Black.copy(alpha = 0.72f),
                     shape = RoundedCornerShape(6.dp),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -657,13 +661,13 @@ private fun DeviceGalleryGridItem(
                     .padding(6.dp)
                     .size(24.dp)
                     .clip(CircleShape)
-                    .background(ObsidianVoid.copy(alpha = 0.65f)),
+                    .background(Color.Black.copy(alpha = 0.58f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (selected) "محدد" else "تحديد",
-                    tint = if (selected) accent else ChromeSilver,
+                    contentDescription = if (selected) "Selected" else "Select",
+                    tint = if (selected) accent else PhotosTextPrimary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -678,13 +682,13 @@ private fun DeviceFolderGridTile(
     accent: Color,
     onClick: () -> Unit,
 ) {
-    val tileAccent = if (item.isDirectory) NeonCyan else accent
+    val tileAccent = if (item.isDirectory) PhotosAccentBlue else accent
     Surface(
-        color = if (selected) tileAccent.copy(alpha = 0.16f) else Color(0xFF0E1420),
+        color = if (selected) tileAccent.copy(alpha = 0.16f) else PhotosSurfaceDark,
         shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
             width = if (selected) 2.dp else 0.75.dp,
-            color = if (selected) tileAccent else GlassStrokeBright.copy(alpha = 0.2f),
+            color = if (selected) tileAccent else PhotosOutlineSubtle,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -705,13 +709,13 @@ private fun DeviceFolderGridTile(
                         .align(Alignment.TopEnd)
                         .size(22.dp)
                         .clip(CircleShape)
-                        .background(ObsidianVoid.copy(alpha = 0.7f)),
+                        .background(Color.Black.copy(alpha = 0.58f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = if (selected) "محدد" else "تحديد",
-                        tint = if (selected) tileAccent else ChromeSilver,
+                        contentDescription = if (selected) "Selected" else "Select",
+                        tint = if (selected) tileAccent else PhotosTextPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -743,16 +747,16 @@ private fun DeviceFolderGridTile(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = ChromeSilver,
+                    color = PhotosTextPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = if (item.isDirectory) "مجلد" else formatByteSize(item.sizeBytes),
+                    text = if (item.isDirectory) "Folder" else formatByteSize(item.sizeBytes),
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                    color = MutedSlate,
+                    color = PhotosTextSecondary,
                     maxLines = 1,
                 )
             }

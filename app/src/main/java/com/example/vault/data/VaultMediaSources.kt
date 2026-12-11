@@ -116,11 +116,11 @@ class VaultEncryptedExoDataSource(
                 FileVaultRandomAccessReader(localFile)
             } else {
                 val pfd = context.contentResolver.openFileDescriptor(uri, "r")
-                    ?: throw IOException("تعذر فتح ملف الخزنة للتشغيل.")
+                    ?: throw IOException("Unable to open Vault file for playback.")
                 ChannelVaultRandomAccessReader(pfd)
             }
         } catch (t: Throwable) {
-            throw IOException(t.message ?: "تعذر قراءة ملف الخزنة.", t)
+            throw IOException(t.message ?: "Unable to read Vault file.", t)
         }
 
         reader = activeReader

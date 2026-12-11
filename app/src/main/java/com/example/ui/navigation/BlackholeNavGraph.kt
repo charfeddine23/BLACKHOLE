@@ -74,6 +74,14 @@ import com.example.ui.theme.GlassStrokeBright
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosAccentBlueContainer
+import com.example.ui.theme.PhotosOnAccentBlue
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
 import com.example.ui.viewmodel.BlackholeViewModel
 import com.example.util.buildMediaPermissionsForSdk
 import com.example.util.hasAnyMissingPermissionRationale
@@ -205,65 +213,65 @@ fun BlackholeNavGraph(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianVoid.copy(alpha = 0.78f))
+                    .background(ObsidianVoid.copy(alpha = 0.80f))
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Surface(
-                    color = Color(0xFF0E1522),
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f)),
+                    color = PhotosSurfaceDark,
+                    shape = RoundedCornerShape(28.dp),
+                    border = BorderStroke(0.9.dp, PhotosOutlineSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 420.dp)
                         .testTag("startup_all_files_prompt"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
+                        modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Surface(
-                            color = NeonCyan.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(0.85.dp, NeonCyan.copy(alpha = 0.5f)),
+                            color = PhotosAccentBlueContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(0.85.dp, PhotosAccentBlue.copy(alpha = 0.45f)),
                             modifier = Modifier.size(56.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Outlined.Shield,
-                                    contentDescription = "صلاحيات الوسائط والتخزين",
-                                    tint = NeonCyan,
+                                    contentDescription = "Media and storage permissions",
+                                    tint = PhotosAccentBlue,
                                     modifier = Modifier.size(28.dp),
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = "منح صلاحية Media & Storage",
+                            text = "Media & Storage Access",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ChromeSilver,
+                            color = PhotosTextPrimary,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "مطلوبة لتشغيل الخزنة، وحفظ الفيديوهات في المعرض، وإخفاء الملفات من الهاتف بسلاسة.",
+                            text = "Required to encrypt Vault files, save downloads to your gallery, and hide originals cleanly.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MutedSlate,
+                            color = PhotosTextSecondary,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         StartupPermissionStatusPill(
-                            label = "صلاحية الوسائط (Media)",
+                            label = "Media Access",
                             granted = hasMediaAccess,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         StartupPermissionStatusPill(
-                            label = "صلاحية التخزين وإدارة كل الملفات (Storage)",
+                            label = "All Files & Storage Access",
                             granted = hasStorageAccess,
                         )
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -273,14 +281,14 @@ fun BlackholeNavGraph(
                                     appPrefs.markMediaStorageSetupPrompted()
                                     showMediaStoragePrompt = false
                                 },
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(0.85.dp, GlassStrokeBright.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(0.9.dp, PhotosOutlineSubtle),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
                                     .testTag("startup_all_files_skip_button"),
                             ) {
-                                Text("لاحقاً", color = ChromeSilver)
+                                Text("Later", color = PhotosTextPrimary)
                             }
                             Button(
                                 onClick = {
@@ -309,10 +317,10 @@ fun BlackholeNavGraph(
                                         }
                                     }
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(50),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = NeonCyan,
-                                    contentColor = ObsidianVoid,
+                                    containerColor = PhotosAccentBlue,
+                                    contentColor = PhotosOnAccentBlue,
                                 ),
                                 modifier = Modifier
                                     .weight(1.4f)
@@ -320,7 +328,7 @@ fun BlackholeNavGraph(
                                     .testTag("startup_all_files_grant_button"),
                             ) {
                                 Text(
-                                    text = if (!hasMediaAccess) "منح Media الآن" else "تفعيل Storage",
+                                    text = if (!hasMediaAccess) "Allow Media" else "Enable Storage",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 )
                             }
@@ -339,33 +347,33 @@ private fun StartupPermissionStatusPill(
 ) {
     val accent = if (granted) EmeraldPulse else AmberWarning
     Surface(
-        color = accent.copy(alpha = 0.1f),
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.4f)),
+        color = PhotosSurfaceElevated,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = ChromeSilver,
+                color = PhotosTextPrimary,
                 modifier = Modifier.weight(1f),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (granted) "مفعّلة" else "غير مفعّلة",
+                    contentDescription = if (granted) "Granted" else "Required",
                     tint = accent,
                     modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = if (granted) "مفعّلة" else "مطلوبة",
+                    text = if (granted) "Granted" else "Required",
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = accent,
                 )

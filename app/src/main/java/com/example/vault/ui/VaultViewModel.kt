@@ -86,7 +86,7 @@ data class VaultUiState(
     val selectedCategory: VaultCategory? = null,
     val isExternalSafActive: Boolean = false,
     val storageMode: VaultStorageMode = VaultStorageMode.INTERNAL,
-    val storageLabel: String = "خزنة التطبيق المشفرة المعزولة (AES-256)",
+    val storageLabel: String = "Isolated Encrypted App Vault (AES-256)",
     val entries: List<VaultFileEntry> = emptyList(),
     val transferState: VaultTransferUiState = VaultTransferUiState.Idle,
     val statusMessage: String? = null,
@@ -187,7 +187,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val hasMedia = repository.hasMediaReadAccess()
         val mode = runCatching { repository.getActiveStorageMode() }.getOrDefault(VaultStorageMode.INTERNAL)
         val label = runCatching { repository.getStorageDisplayLabel() }
-            .getOrDefault("خزنة التطبيق المشفرة المعزولة (AES-256)")
+            .getOrDefault("Isolated Encrypted App Vault (AES-256)")
         _uiState.update {
             it.copy(
                 isLocked = if (unlock) false else it.isLocked,
@@ -315,7 +315,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 _inspectorState.value = VaultInspectorUiState.Failed(
-                    reason = t.message ?: "تعذر فحص الرابط.",
+                    reason = t.message ?: "Unable to inspect URL.",
                     pageUrl = cleanPageUrl,
                     lastUrlInput = cleanPageUrl,
                 )
@@ -372,7 +372,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             metadata = meta,
             selectedCandidate = finalCandidate,
             progress = 0.02f,
-            stageLabel = "جاري بدء التحميل إلى الخزنة...",
+            stageLabel = "Starting download to Vault...",
         )
 
         browserDownloadJob = viewModelScope.launch {
@@ -401,7 +401,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                                     bytesDownloaded = dlState.bytesDownloaded,
                                     totalBytes = dlState.totalBytes,
                                     speedBytesPerSec = dlState.speedBytesPerSec,
-                                    stageLabel = dlState.message ?: "جاري التحميل...",
+                                    stageLabel = dlState.message ?: "Downloading...",
                                 )
                             }
                             VaultBrowserDownloadPhase.COMPLETED -> {
@@ -412,7 +412,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             VaultBrowserDownloadPhase.ERROR -> {
                                 _inspectorState.value = VaultInspectorUiState.Failed(
-                                    reason = dlState.message ?: "فشل تحميل الفيديو.",
+                                    reason = dlState.message ?: "Video download failed.",
                                     pageUrl = meta.pageUrl,
                                     lastUrlInput = finalCandidate.stream.streamUrl,
                                     debugDetails = meta.debugTrace,
@@ -507,7 +507,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val hasMedia = repository.hasMediaReadAccess()
             val mode = runCatching { repository.getActiveStorageMode() }.getOrDefault(VaultStorageMode.INTERNAL)
             val label = runCatching { repository.getStorageDisplayLabel() }
-                .getOrDefault("خزنة التطبيق المشفرة المعزولة (AES-256)")
+                .getOrDefault("Isolated Encrypted App Vault (AES-256)")
             _uiState.update {
                 it.copy(
                     entries = items,
@@ -742,13 +742,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val message = when {
-                    movedCount == 0 -> "لم يتم نقل أي ملف."
+                    movedCount == 0 -> "No files were moved."
                     originalsDeletedCount == movedCount ->
-                        "تم تشفير $movedCount ملف داخل الخزنة وحذفه من الهاتف والمعرض نهائياً."
+                        "Encrypted $movedCount file(s) in Vault and permanently deleted originals from device & gallery."
                     deleteRequest != null ->
-                        "تم تشفير $movedCount ملف داخل الخزنة — وافق على نافذة النظام لحذف الأصل من المعرض نهائياً."
+                        "Encrypted $movedCount file(s) in Vault — approve the system dialog to permanently delete originals."
                     else ->
-                        "تم تشفير $movedCount ملف بالخزنة، لكن تعذر حذف الأصل لعدم تفعيل صلاحية كل الملفات."
+                        "Encrypted $movedCount file(s) in Vault, but could not remove originals without All Files Access."
                 }
 
                 _uiState.update {
@@ -768,9 +768,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         transferState = VaultTransferUiState.Idle,
                         statusMessage = if (movedCount > 0) {
-                            "تم تشفير ونقل $movedCount ملف ثم إلغاء الباقي."
+                            "Encrypted and moved $movedCount file(s); remaining transfer cancelled."
                         } else {
-                            "تم إلغاء نقل الملفات."
+                            "File transfer cancelled."
                         },
                         isErrorStatus = false,
                     )
@@ -780,7 +780,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         transferState = VaultTransferUiState.Idle,
-                        statusMessage = t.message ?: "تعذر نقل وتشفير الملفات المختارة إلى الخزنة.",
+                        statusMessage = t.message ?: "Failed to move and encrypt selected files into Vault.",
                         isErrorStatus = true,
                     )
                 }
@@ -807,11 +807,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
             val msg = when {
                 deletedBySystem && remainingUnremoved.isEmpty() ->
-                    "تم تشفير الملف وحذف النسخة الأصلية من الهاتف والمعرض كلياً."
+                    "File encrypted and original copy permanently deleted from device & gallery."
                 deletedBySystem ->
-                    "تم حذف الوسائط، وبقيت ${remainingUnremoved.size} ملفات تحتاج صلاحية كل الملفات لحذف أصلها."
+                    "Media removed; ${remainingUnremoved.size} file(s) still require All Files Access to delete originals."
                 else ->
-                    "تم التشفير في الخزنة لكن بقيت النسخة الأصلية في الهاتف — يمكنك حذفها أدناه."
+                    "Encrypted in Vault, but original copy remains on device — you can delete it below."
             }
 
             _uiState.update {
@@ -872,13 +872,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
         val msg = when {
             stillRemaining.isEmpty() && deletedNow > 0 ->
-                "تم حذف جميع النسخ الأصلية ($deletedNow) من الهاتف والمعرض نهائياً."
+                "Permanently deleted all original copies ($deletedNow) from device & gallery."
             deletedNow > 0 ->
-                "تم حذف $deletedNow نسخة، وبقيت ${stillRemaining.size} ملفات تتطلب صلاحية كل الملفات."
+                "Deleted $deletedNow copy(s); ${stillRemaining.size} file(s) require All Files Access."
             deleteRequest != null ->
-                "وافق على نافذة النظام لإتمام حذف النسخ المتبقية من المعرض."
+                "Approve the system dialog to finish removing remaining copies from gallery."
             else ->
-                "تعذر حذف ${stillRemaining.size} ملف من الهاتف — فعّل صلاحية كل الملفات للمتابعة."
+                "Could not delete ${stillRemaining.size} file(s) from device — enable All Files Access to continue."
         }
 
         _uiState.update {
@@ -897,7 +897,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching { repository.revertToInternalVaultStorage() }
             refreshStorageAndPermissionState(
-                noticeMessage = "تم تفعيل الخزنة الداخلية المعزولة المشفرة (AES-256).",
+                noticeMessage = "Isolated encrypted internal Vault enabled (AES-256).",
             )
             _uiState.update { it.copy(isErrorStatus = false) }
             refreshEntries()
@@ -909,12 +909,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val ok = runCatching { repository.persistSafTreeUri(treeUri) }.getOrDefault(false)
             if (ok) {
                 refreshStorageAndPermissionState(
-                    noticeMessage = "تم تفعيل مجلد التخزين الخارجي المخصص (SAF) بنجاح.",
+                    noticeMessage = "Custom external storage folder (SAF) activated.",
                 )
                 _uiState.update { it.copy(isErrorStatus = false) }
                 refreshEntries()
             } else {
-                reportStatusError("تعذر الكتابة إلى المجلد المختار. يرجى اختيار مجلد آخر ومنح صلاحية الوصول.")
+                reportStatusError("Cannot write to selected folder. Choose another folder and grant access.")
             }
         }
     }
@@ -924,12 +924,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val ok = runCatching { repository.activatePhoneDownloadsVault() }.getOrDefault(false)
             if (ok) {
                 refreshStorageAndPermissionState(
-                    noticeMessage = "تم تفعيل مجلد الخزنة المخفي داخل وحدة تخزين الهاتف.",
+                    noticeMessage = "Hidden Vault folder enabled inside phone storage.",
                 )
                 _uiState.update { it.copy(isErrorStatus = false) }
                 refreshEntries()
             } else {
-                reportStatusError("يتطلب هذا الوضع منح صلاحية الوصول إلى كل الملفات أولاً.")
+                reportStatusError("This mode requires granting All Files Access permission first.")
             }
         }
     }
@@ -942,7 +942,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isLocked) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "افتح الخزنة بالبصمة أولاً.",
+                    statusMessage = "Unlock the Vault with biometrics first.",
                     isErrorStatus = true,
                 )
             }
@@ -991,11 +991,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             val msg = when {
                                 progress.originalDeleted ->
-                                    "تم تشفير '$label' في الخزنة وحذفه من الهاتف والمعرض نهائياً."
+                                    "Encrypted '$label' in Vault and permanently deleted original from device & gallery."
                                 deleteRequest != null ->
-                                    "تم تشفير '$label' في الخزنة — وافق على حذف الأصل من المعرض."
+                                    "Encrypted '$label' in Vault — approve removing the original from gallery."
                                 else ->
-                                    "تم تشفير '$label' في الخزنة، لكن تعذر حذف الأصل لعدم توفر صلاحية كل الملفات."
+                                    "Encrypted '$label' in Vault, but could not remove original without All Files Access."
                             }
                             _uiState.update {
                                 it.copy(
@@ -1034,7 +1034,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         transferState = VaultTransferUiState.Idle,
-                        statusMessage = "تم إلغاء تشفير ونقل الملف إلى الخزنة.",
+                        statusMessage = "File encryption and transfer to Vault cancelled.",
                         isErrorStatus = false,
                     )
                 }
@@ -1042,7 +1042,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         transferState = VaultTransferUiState.Idle,
-                        statusMessage = t.message ?: "تعذر نقل وتشفير الملف المختار إلى الخزنة.",
+                        statusMessage = t.message ?: "Failed to move and encrypt selected file into Vault.",
                         isErrorStatus = true,
                     )
                 }
@@ -1054,7 +1054,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.isLocked) {
             _uiState.update {
                 it.copy(
-                    statusMessage = "الخزنة مقفلة — تحقق بالبصمة أولاً.",
+                    statusMessage = "Vault is locked — authenticate with biometrics first.",
                     isErrorStatus = true,
                 )
             }
@@ -1103,11 +1103,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     statusMessage = when {
                         restoredCount == entries.size && entries.size == 1 ->
-                            "تم فك تشفير واستعادة '${entries.first().displayTitle}' إلى ملفات الجهاز."
+                            "Decrypted and restored '${entries.first().displayTitle}' to device storage."
                         restoredCount > 0 ->
-                            "تم فك تشفير واستعادة $restoredCount عنصر إلى ملفات الجهاز."
+                            "Decrypted and restored $restoredCount item(s) to device storage."
                         else ->
-                            "تعذرت استعادة العناصر المحددة."
+                            "Failed to restore selected items."
                     },
                     isErrorStatus = restoredCount == 0,
                 )
@@ -1129,11 +1129,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     statusMessage = when {
                         deletedCount == entries.size && entries.size == 1 ->
-                            "تم حذف '${entries.first().displayTitle}' نهائياً من الخزنة."
+                            "Permanently deleted '${entries.first().displayTitle}' from Vault."
                         deletedCount > 0 ->
-                            "تم حذف $deletedCount عنصر نهائياً من الخزنة."
+                            "Permanently deleted $deletedCount item(s) from Vault."
                         else ->
-                            "تعذر حذف العناصر المحددة."
+                            "Failed to delete selected items."
                     },
                     isErrorStatus = deletedCount == 0,
                 )

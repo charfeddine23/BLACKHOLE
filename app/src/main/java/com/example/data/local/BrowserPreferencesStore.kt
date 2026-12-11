@@ -42,7 +42,7 @@ data class BrowserDownloadRecord(
     val url: String,
     val host: String,
     val mimeType: String = "",
-    val statusLabel: String = "مكتمل",
+    val statusLabel: String = "Completed",
     val sizeBytes: Long = 0L,
     val createdAtMs: Long = System.currentTimeMillis(),
     val isVaultProtected: Boolean = false,
@@ -183,7 +183,7 @@ class BrowserPreferencesStore private constructor(context: Context) {
         fileName: String,
         url: String,
         mimeType: String = "",
-        statusLabel: String = "بدأ التحميل",
+        statusLabel: String = "Download started",
         sizeBytes: Long = 0L,
         isVaultProtected: Boolean = false,
     ): BrowserDownloadRecord = synchronized(stateLock) {
@@ -260,7 +260,7 @@ class BrowserPreferencesStore private constructor(context: Context) {
             val encoded = android.net.Uri.encode(trimmed)
             results.add(
                 OmniboxSuggestion(
-                    title = "بحث عن \"$trimmed\" في ${engine.label}",
+                    title = "Search ${engine.label} for \"$trimmed\"",
                     url = "${engine.searchTemplate}$encoded",
                     source = OmniboxSuggestionSource.SEARCH,
                 ),

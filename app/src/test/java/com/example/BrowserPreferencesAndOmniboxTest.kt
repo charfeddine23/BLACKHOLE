@@ -41,7 +41,7 @@ class BrowserPreferencesAndOmniboxTest {
             fileName = "reel_sample.mp4",
             url = "https://www.instagram.com/reel/XYZ123/",
             mimeType = "video/mp4",
-            statusLabel = "مكتمل",
+            statusLabel = "Completed",
             sizeBytes = 4_200_000L,
             isVaultProtected = true,
         )

@@ -357,7 +357,7 @@ class InstagramVaultDownloader(
                 throw ce
             } catch (t: Throwable) {
                 val msg = if (t.message?.contains("follow-up", ignoreCase = true) == true) {
-                    "تعذر تجاوز إعادة التوجيه المتكررة من إنستغرام. تأكد من صلاحية الرابط أو استخدم المتصفح."
+                    "Unable to bypass redirect loop from Instagram. Check the URL or sign in via Browser."
                 } else {
                     t.message ?: "Unexpected error while resolving Instagram video."
                 }
@@ -589,7 +589,7 @@ class InstagramVaultDownloader(
                 throw ce
             } catch (t: Throwable) {
                 val msg = if (t.message?.contains("follow-up", ignoreCase = true) == true) {
-                    "تعذر تجاوز إعادة التوجيه المتكررة من خادم الوسائط. أعد فحص الرابط ثم حاول مجدداً."
+                    "Unable to bypass redirect loop from media server. Re-inspect the URL and try again."
                 } else {
                     t.message ?: "Failed to download Instagram stream."
                 }

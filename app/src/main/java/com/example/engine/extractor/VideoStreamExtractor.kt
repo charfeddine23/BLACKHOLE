@@ -220,7 +220,7 @@ class VideoStreamExtractor(
             val friendlyMessage = if (e is ProtocolException ||
                 e.message?.contains("follow-up", ignoreCase = true) == true
             ) {
-                "تعذر تجاوز حلقة إعادة التوجيه في الرابط. افتح الرابط داخل المتصفح أو تأكد من تسجيل الدخول ثم أعد المحاولة."
+                "Unable to bypass redirect loop in URL. Open the link inside Browser or verify sign-in and try again."
             } else {
                 e.message ?: "Stream extraction failed"
             }

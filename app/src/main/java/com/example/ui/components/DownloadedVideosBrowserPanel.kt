@@ -132,7 +132,7 @@ private enum class BrowserSubTray {
 
 private data class BrowserTabState(
     val id: String = UUID.randomUUID().toString(),
-    val title: String = "صفحة جديدة",
+    val title: String = "New Tab",
     val url: String = HOME_TAB_URL,
     val progress: Int = 0,
     val canGoBack: Boolean = false,
@@ -182,7 +182,7 @@ private fun buildForceDarkJs(enabled: Boolean): String = if (enabled) {
         if (!existing) {
           var s = document.createElement('style');
           s.id = '__bh_force_dark__';
-          s.textContent = 'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #131314 !important; } ' +
+          s.textContent = 'html { filter: invert(0.92) hue-rotate(180deg) !important; background: #0B0D13 !important; } ' +
             'img, video, picture, canvas, svg, [style*="background-image"] { filter: invert(1) hue-rotate(180deg) !important; }';
           (document.head || document.documentElement).appendChild(s);
         }
@@ -319,7 +319,7 @@ fun DownloadedVideosBrowserPanel(
     modifier: Modifier = Modifier,
     isVaultPrivateBrowser: Boolean = false,
     enableEditableSpeedDials: Boolean = true,
-    exitButtonLabel: String = "الفيديوهات",
+    exitButtonLabel: String = "Videos",
     onBeforeExternalFlow: () -> Unit = {},
     onDirectDownloadIntercepted: ((url: String, mimeType: String?) -> Boolean)? = null,
     webViewMonitor: VaultWebViewMonitor = remember { VaultWebViewMonitor() },
@@ -524,16 +524,16 @@ fun DownloadedVideosBrowserPanel(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             CloudflareDnsVpnService.start(context)
-            localStatusBanner = "تم تفعيل نفق Cloudflare 1.1.1.1 VPN"
+            localStatusBanner = "Cloudflare 1.1.1.1 VPN tunnel enabled"
         } else {
-            localStatusBanner = "تم رفض إذن تفعيل VPN"
+            localStatusBanner = "VPN permission denied"
         }
     }
 
     fun toggleCloudflareVpn() {
         if (isVpnActive) {
             CloudflareDnsVpnService.stop(context)
-            localStatusBanner = "تم إيقاف نفق 1.1.1.1 VPN"
+            localStatusBanner = "1.1.1.1 VPN tunnel disconnected"
             return
         }
         val prepareIntent = runCatching { VpnService.prepare(context) }.getOrNull()
@@ -542,7 +542,7 @@ fun DownloadedVideosBrowserPanel(
             vpnPermissionLauncher.launch(prepareIntent)
         } else {
             CloudflareDnsVpnService.start(context)
-            localStatusBanner = "تم تفعيل نفق Cloudflare 1.1.1.1 VPN"
+            localStatusBanner = "Cloudflare 1.1.1.1 VPN tunnel enabled"
         }
     }
 
@@ -733,7 +733,7 @@ fun DownloadedVideosBrowserPanel(
         val rawNormalized = normalizeInputToUrl(raw, searchEngine)
         if (rawNormalized == HOME_TAB_URL) {
             updateTabById(activeTab.id) {
-                it.copy(title = "صفحة جديدة", url = HOME_TAB_URL, progress = 0, canGoBack = false, canGoForward = false)
+                it.copy(title = "New Tab", url = HOME_TAB_URL, progress = 0, canGoBack = false, canGoForward = false)
             }
             addressText = ""
             onBindWebViewRef(null)
@@ -761,7 +761,7 @@ fun DownloadedVideosBrowserPanel(
         }
         val tab = BrowserTabState(
             title = if (initialUrl == HOME_TAB_URL) {
-                if (incognito) "تبويب خاص" else "صفحة جديدة"
+                if (incognito) "Private Tab" else "New Tab"
             } else {
                 deriveHostLabel(initialUrl)
             },
@@ -776,7 +776,7 @@ fun DownloadedVideosBrowserPanel(
         barsScrollHidden = false
         showTabsBarTray = false
         if (incognito && !isVaultPrivateBrowser && initialUrl == HOME_TAB_URL) {
-            localStatusBanner = "تم فتح تبويب خفي — لا يتم حفظ السجل"
+            localStatusBanner = "Private tab opened — history will not be saved"
         }
     }
 
@@ -817,12 +817,12 @@ fun DownloadedVideosBrowserPanel(
                 fileName = fileName,
                 url = dlUrl,
                 mimeType = mimetype.orEmpty(),
-                statusLabel = "جاري التنزيل",
+                statusLabel = "Downloading",
                 isVaultProtected = isVaultPrivateBrowser,
             )
-            localStatusBanner = "بدأ تنزيل: $fileName"
+            localStatusBanner = "Downloading: $fileName"
         } else {
-            localStatusBanner = "تعذّر بدء التنزيل"
+            localStatusBanner = "Failed to start download"
         }
     }
 
@@ -845,7 +845,7 @@ fun DownloadedVideosBrowserPanel(
                 }
             }
             cm.flush()
-            localStatusBanner = "تم مسح ملفات تعريف الارتباط لموقع $host"
+            localStatusBanner = "Cleared cookies for $host"
         }
     }
 
@@ -877,7 +877,7 @@ fun DownloadedVideosBrowserPanel(
             if (parsed != null && parsed.paragraphs.isNotEmpty()) {
                 readerArticle = parsed
             } else {
-                localStatusBanner = "لا يحتوي هذا الموقع على نص مقال كافٍ لوضع القراءة"
+                localStatusBanner = "This page doesn't have enough article text for Reader Mode"
             }
         }
     }
@@ -916,7 +916,7 @@ fun DownloadedVideosBrowserPanel(
             if (onPullCurrentPageWithMedia != null) {
                 onPullCurrentPageWithMedia("", null, emptyList(), emptyList(), null, emptyList())
             } else {
-                localStatusBanner = "أدخل رابط الفيديو في الشريط أو افتح صفحة أولاً"
+                localStatusBanner = "Enter a video URL in the bar or open a page first"
             }
             return
         }
@@ -945,7 +945,7 @@ fun DownloadedVideosBrowserPanel(
             fileName = deriveHostLabel(targetUrl),
             url = targetUrl,
             mimeType = "video/mp4",
-            statusLabel = "جاري الاستخراج",
+            statusLabel = "Extracting",
             isVaultProtected = isVaultPrivateBrowser,
         )
 
@@ -1097,7 +1097,7 @@ fun DownloadedVideosBrowserPanel(
                 putExtra(Intent.EXTRA_SUBJECT, title)
                 putExtra(Intent.EXTRA_TEXT, urlToShare)
             }
-            context.startActivity(Intent.createChooser(shareIntent, "مشاركة الرابط"))
+            context.startActivity(Intent.createChooser(shareIntent, "Share Link"))
         }
     }
 
@@ -1106,7 +1106,7 @@ fun DownloadedVideosBrowserPanel(
         runCatching {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             cm?.setPrimaryClip(ClipData.newPlainText("URL", urlToCopy))
-            localStatusBanner = "تم نسخ الرابط"
+            localStatusBanner = "Link copied to clipboard"
         }
     }
 
@@ -1194,7 +1194,7 @@ fun DownloadedVideosBrowserPanel(
                         onAddPinnedSite = { label, url, previewLogoPath ->
                             val added = browserPrefs.addPinnedSite(label, url, logoPath = previewLogoPath)
                             if (added != null) {
-                                localStatusBanner = "تمت إضافة الموقع وجلب الشعار تلقائياً"
+                                localStatusBanner = "Site added & icon fetched"
                                 if (added.logoPath.isNullOrBlank()) {
                                     coroutineScope.launch {
                                         val fetched = SiteLogoFetcher.fetchAndCacheLogo(
@@ -1215,7 +1215,7 @@ fun DownloadedVideosBrowserPanel(
                         onUpdatePinnedSite = { id, label, url, previewLogoPath ->
                             val updated = browserPrefs.updatePinnedSite(id, label, url, logoPath = previewLogoPath)
                             if (updated) {
-                                localStatusBanner = "تم تحديث الموقع المثبت"
+                                localStatusBanner = "Pinned site updated"
                                 val refreshed = browserPrefs.pinnedSites.value.firstOrNull { it.id == id }
                                 if (refreshed != null && refreshed.logoPath.isNullOrBlank()) {
                                     coroutineScope.launch {
@@ -1234,7 +1234,7 @@ fun DownloadedVideosBrowserPanel(
                         },
                         onDeletePinnedSite = { id ->
                             val deleted = browserPrefs.deletePinnedSite(id)
-                            if (deleted) localStatusBanner = "تم حذف الموقع من القائمة المثبتة"
+                            if (deleted) localStatusBanner = "Removed from pinned sites"
                             deleted
                         },
                     )
@@ -1248,7 +1248,7 @@ fun DownloadedVideosBrowserPanel(
                                     return@AndroidView existing
                                 }
                                 WebView(ctx).apply {
-                                    setBackgroundColor(android.graphics.Color.parseColor("#131314"))
+                                    setBackgroundColor(android.graphics.Color.parseColor("#0B0D13"))
                                     layoutParams = FrameLayout.LayoutParams(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1371,7 +1371,7 @@ fun DownloadedVideosBrowserPanel(
                                                 fileName = URLUtil.guessFileName(dlUrl, contentDisposition, mimetype),
                                                 url = dlUrl,
                                                 mimeType = mimetype.orEmpty(),
-                                                statusLabel = "مُرسَل للاستخراج",
+                                                statusLabel = "Queued for extraction",
                                                 isVaultProtected = isVaultPrivateBrowser,
                                             )
                                             return@setDownloadListener
@@ -1698,7 +1698,7 @@ fun DownloadedVideosBrowserPanel(
                                 val ready = pullDragOffsetPx >= pullTriggerPx
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "سحب للتحديث",
+                                    contentDescription = "Pull to refresh",
                                     tint = if (ready) palette.accent else palette.textSecondary,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -1792,7 +1792,7 @@ fun DownloadedVideosBrowserPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "إغلاق التنبيه",
+                                    contentDescription = "Dismiss banner",
                                     tint = palette.textSecondary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -1802,7 +1802,7 @@ fun DownloadedVideosBrowserPanel(
                 }
             }
 
-            // Inline Find-in-Page Tray (Arabic)
+            // Inline Find-in-Page Tray
             AnimatedVisibility(
                 visible = activeSubTray == BrowserSubTray.FIND,
                 enter = expandVertically() + fadeIn(),
@@ -1857,7 +1857,7 @@ fun DownloadedVideosBrowserPanel(
                                     ) { inner ->
                                         if (findQuery.isEmpty()) {
                                             Text(
-                                                text = "ابحث في هذه الصفحة...",
+                                                text = "Find in page...",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = palette.textSecondary,
                                             )
@@ -1880,7 +1880,7 @@ fun DownloadedVideosBrowserPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = "النتيجة السابقة",
+                                    contentDescription = "Previous match",
                                     tint = if (findTotalMatches > 0) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f),
                                 )
                             }
@@ -1891,7 +1891,7 @@ fun DownloadedVideosBrowserPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "النتيجة التالية",
+                                    contentDescription = "Next match",
                                     tint = if (findTotalMatches > 0) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f),
                                 )
                             }
@@ -1907,7 +1907,7 @@ fun DownloadedVideosBrowserPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "إغلاق البحث في الصفحة",
+                                    contentDescription = "Close find in page",
                                     tint = palette.textSecondary,
                                 )
                             }
@@ -1982,7 +1982,7 @@ fun DownloadedVideosBrowserPanel(
                 val url = webViews[activeTab.id]?.url ?: activeTab.url
                 val title = webViews[activeTab.id]?.title ?: activeTab.title
                 val added = browserPrefs.toggleBookmark(url, title)
-                localStatusBanner = if (added) "تم الحفظ في الإشارات المرجعية" else "تمت الإزالة من الإشارات المرجعية"
+                localStatusBanner = if (added) "Saved to Bookmarks" else "Removed from Bookmarks"
             },
             onCaptureOrDownload = { triggerPullFromTopUrl() },
             onShareUrl = { shareUrl(webViews[activeTab.id]?.url ?: activeTab.url) },
@@ -2007,12 +2007,12 @@ fun DownloadedVideosBrowserPanel(
                         it.url.trim().trimEnd('/').equals(url.trim().trimEnd('/'), ignoreCase = true)
                     }
                     if (existing != null && browserPrefs.deletePinnedSite(existing.id)) {
-                        localStatusBanner = "تمت الإزالة من الصفحة الرئيسية"
+                        localStatusBanner = "Removed from Start Page"
                     }
                 } else {
                     val added = browserPrefs.addPinnedSite(title, url)
                     if (added != null) {
-                        localStatusBanner = "تم التثبيت في الصفحة الرئيسية"
+                        localStatusBanner = "Pinned to Start Page"
                         if (added.logoPath.isNullOrBlank()) {
                             coroutineScope.launch {
                                 val fetched = SiteLogoFetcher.fetchAndCacheLogo(
@@ -2051,7 +2051,7 @@ fun DownloadedVideosBrowserPanel(
             onSyncSiteCookies = { url -> onManualSyncCookies(url) },
             onClearAllSession = {
                 ephemeralSessionManager.clearSessionData(activeWebView)
-                localStatusBanner = "تم مسح بيانات الجلسة والكوكيز فوراً"
+                localStatusBanner = "Session data & cookies cleared"
             },
         )
 
@@ -2148,7 +2148,7 @@ fun DownloadedVideosBrowserPanel(
                 val url = webViews[activeTab.id]?.url ?: activeTab.url
                 val title = webViews[activeTab.id]?.title ?: activeTab.title
                 val added = browserPrefs.toggleBookmark(url, title)
-                localStatusBanner = if (added) "تم الحفظ في الإشارات المرجعية" else "تمت الإزالة من الإشارات المرجعية"
+                localStatusBanner = if (added) "Saved to Bookmarks" else "Removed from Bookmarks"
             },
             onTogglePinToHome = {
                 val url = webViews[activeTab.id]?.url ?: activeTab.url
@@ -2158,18 +2158,18 @@ fun DownloadedVideosBrowserPanel(
                         it.url.trim().trimEnd('/').equals(url.trim().trimEnd('/'), ignoreCase = true)
                     }
                     if (existing != null && browserPrefs.deletePinnedSite(existing.id)) {
-                        localStatusBanner = "تمت الإزالة من الصفحة الرئيسية"
+                        localStatusBanner = "Removed from Start Page"
                     }
                 } else {
                     val added = browserPrefs.addPinnedSite(title, url)
                     if (added != null) {
-                        localStatusBanner = "تم التثبيت في الصفحة الرئيسية"
+                        localStatusBanner = "Pinned to Start Page"
                     }
                 }
             },
             onResetPinnedSites = {
                 browserPrefs.resetPinnedSitesToDefault()
-                localStatusBanner = "تمت استعادة المواقع المثبتة الافتراضية"
+                localStatusBanner = "Default pinned sites restored"
             },
             onPullCurrentPage = { triggerPullFromTopUrl() },
             onPullCustomUrl = { custom -> triggerPullFromTopUrl(explicitUrl = custom) },
@@ -2194,7 +2194,7 @@ fun DownloadedVideosBrowserPanel(
             onClearBrowserCache = {
                 webViews.values.forEach { wv -> wv.clearCache(true) }
                 browserPrefs.clearHistory()
-                localStatusBanner = "تم مسح الذاكرة المؤقتة وسجل التصفح"
+                localStatusBanner = "Cache and browsing history cleared"
             },
             onSelectSearchEngine = { browserPrefs.setSearchEngine(it) },
             onSetZoomPercent = { applyZoomPercent(it) },
@@ -2297,7 +2297,7 @@ private fun deriveHostLabel(url: String): String {
         .substringBefore("/")
         .removePrefix("www.")
         .removePrefix("m.")
-        .ifBlank { "صفحة ويب" }
+        .ifBlank { "Web Page" }
 }
 
 private fun canonicalRouteIdentity(url: String): String {

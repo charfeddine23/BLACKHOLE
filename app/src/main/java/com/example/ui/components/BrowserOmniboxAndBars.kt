@@ -330,7 +330,7 @@ internal fun BrowserSmartOmniboxBar(
                         }
                         Icon(
                             imageVector = iconVector,
-                            contentDescription = "معلومات الموقع والحماية",
+                            contentDescription = "Site info and security",
                             tint = iconTint,
                             modifier = Modifier.size(18.dp),
                         )
@@ -385,7 +385,7 @@ internal fun BrowserSmartOmniboxBar(
                             ) {
                                 if ((isUrlFocused && addressText.isEmpty()) || (!isUrlFocused && isHomeTab)) {
                                     Text(
-                                        text = if (isTabIncognito) "بحث خاص أو كتابة رابط" else "ابحث أو اكتب رابط الموقع",
+                                        text = if (isTabIncognito) "Private search or enter URL" else "Search or enter website URL",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                         color = palette.textSecondary.copy(alpha = 0.72f),
                                         maxLines = 1,
@@ -407,7 +407,7 @@ internal fun BrowserSmartOmniboxBar(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "مسح النص",
+                                    contentDescription = "Clear text",
                                     tint = palette.textSecondary,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -461,7 +461,7 @@ internal fun BrowserSmartOmniboxBar(
                             ) {
                                 Icon(
                                     imageVector = if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                    contentDescription = if (isLoading) "إيقاف التحميل" else "إعادة تحميل",
+                                    contentDescription = if (isLoading) "Stop loading" else "Reload page",
                                     tint = palette.textPrimary,
                                     modifier = Modifier.size(19.dp),
                                 )
@@ -489,7 +489,7 @@ internal fun BrowserSmartOmniboxBar(
                 ) {
                     Icon(
                         imageVector = if (isVaultPrivateBrowser) Icons.Rounded.Lock else Icons.Outlined.Movie,
-                        contentDescription = "العودة",
+                        contentDescription = "Back",
                         tint = palette.accent,
                         modifier = Modifier.size(16.dp),
                     )
@@ -547,13 +547,13 @@ internal fun BrowserSmartOmniboxBar(
                     QuickOmniboxActionChip(
                         palette = palette,
                         icon = Icons.Rounded.ContentCopy,
-                        label = "نسخ الرابط",
+                        label = "Copy Link",
                         onClick = onCopyUrl,
                     )
                     QuickOmniboxActionChip(
                         palette = palette,
                         icon = Icons.Rounded.Share,
-                        label = "مشاركة",
+                        label = "Share",
                         onClick = onShareUrl,
                     )
                 }
@@ -639,7 +639,7 @@ private fun OmniboxSuggestionsCard(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "لصق وفتح الرابط من الحافظة",
+                                text = "Paste & Open Clipboard Link",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = palette.accent,
                             )
@@ -714,7 +714,7 @@ private fun OmniboxSuggestionsCard(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.CallMade,
-                                contentDescription = "إكمال في شريط العنوان",
+                                contentDescription = "Fill address bar",
                                 tint = palette.textSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -768,7 +768,7 @@ internal fun BrowserBottomNavBar(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "رجوع",
+                        contentDescription = "Back",
                         tint = if (canGoBack) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f),
                         modifier = Modifier.size(22.dp),
                     )
@@ -783,7 +783,7 @@ internal fun BrowserBottomNavBar(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "تقدم",
+                        contentDescription = "Forward",
                         tint = if (canGoForward) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f),
                         modifier = Modifier.size(22.dp),
                     )
@@ -797,7 +797,7 @@ internal fun BrowserBottomNavBar(
                 ) {
                     Icon(
                         imageVector = if (isHomeTab) Icons.Rounded.Search else Icons.Outlined.Home,
-                        contentDescription = if (isHomeTab) "البحث" else "الصفحة الرئيسية",
+                        contentDescription = if (isHomeTab) "Search" else "Home",
                         tint = palette.textPrimary,
                         modifier = Modifier.size(23.dp),
                     )
@@ -842,7 +842,7 @@ internal fun BrowserBottomNavBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = "القائمة",
+                        contentDescription = "Menu",
                         tint = if (isMenuOpen) palette.accent else palette.textPrimary,
                         modifier = Modifier.size(23.dp),
                     )
@@ -949,7 +949,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuQuickActionButton(
                             palette = palette,
                             icon = Icons.Rounded.Refresh,
-                            label = "تحديث",
+                            label = "Reload",
                             enabled = !isHomeTab,
                             onClick = {
                                 onReload()
@@ -960,7 +960,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuQuickActionButton(
                             palette = palette,
                             icon = if (isCurrentBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            label = if (isCurrentBookmarked) "محفوظة" else "حفظ",
+                            label = if (isCurrentBookmarked) "Saved" else "Save",
                             highlighted = isCurrentBookmarked,
                             enabled = !isHomeTab,
                             onClick = {
@@ -972,7 +972,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuQuickActionButton(
                             palette = palette,
                             icon = Icons.Rounded.ArrowDownward,
-                            label = "التقاط فيديو",
+                            label = "Capture",
                             highlighted = hasActiveVideoDetected,
                             highlightColor = EmeraldPulse,
                             onClick = {
@@ -984,7 +984,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuQuickActionButton(
                             palette = palette,
                             icon = Icons.Rounded.Share,
-                            label = "مشاركة",
+                            label = "Share",
                             enabled = !isHomeTab,
                             onClick = {
                                 onShareUrl()
@@ -995,7 +995,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuQuickActionButton(
                             palette = palette,
                             icon = Icons.Outlined.Info,
-                            label = "الموقع",
+                            label = "Site Info",
                             onClick = {
                                 onDismiss()
                                 onOpenSiteInfo()
@@ -1011,7 +1011,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.Add,
-                        title = "تبويب جديد",
+                        title = "New Tab",
                         onClick = {
                             onDismiss()
                             onNewTab()
@@ -1021,7 +1021,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.VisibilityOff,
-                        title = "تبويب خفي جديد",
+                        title = "New Incognito Tab",
                         accent = BrowserIncognitoAccent,
                         onClick = {
                             onDismiss()
@@ -1039,7 +1039,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.History,
-                        title = "السجل",
+                        title = "History",
                         onClick = {
                             onDismiss()
                             onOpenHistory()
@@ -1049,7 +1049,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.Download,
-                        title = "التنزيلات",
+                        title = "Downloads",
                         onClick = {
                             onDismiss()
                             onOpenDownloads()
@@ -1059,7 +1059,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.Bookmarks,
-                        title = "الإشارات المرجعية",
+                        title = "Bookmarks",
                         onClick = {
                             onDismiss()
                             onOpenBookmarks()
@@ -1077,7 +1077,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuListItem(
                             palette = palette,
                             icon = Icons.AutoMirrored.Rounded.MenuBook,
-                            title = "وضع القراءة المريح",
+                            title = "Reader Mode",
                             onClick = {
                                 onDismiss()
                                 onOpenReaderMode()
@@ -1087,7 +1087,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuListItem(
                             palette = palette,
                             icon = Icons.Rounded.Search,
-                            title = "البحث في الصفحة",
+                            title = "Find in Page",
                             onClick = {
                                 onDismiss()
                                 onOpenFindInPage()
@@ -1097,7 +1097,7 @@ internal fun BrowserWorldMenuSheet(
                         MenuListItem(
                             palette = palette,
                             icon = Icons.Rounded.PushPin,
-                            title = if (isCurrentPinnedToHome) "إزالة من الصفحة الرئيسية" else "تثبيت في الصفحة الرئيسية",
+                            title = if (isCurrentPinnedToHome) "Remove from Home" else "Pin to Home",
                             highlighted = isCurrentPinnedToHome,
                             onClick = {
                                 onTogglePinToHome()
@@ -1110,7 +1110,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuSwitchItem(
                         palette = palette,
                         icon = Icons.Rounded.DarkMode,
-                        title = "الوضع الداكن للمواقع",
+                        title = "Force Dark Pages",
                         checked = isForceDarkWeb,
                         onCheckedChange = onToggleForceDarkWeb,
                         testTag = "browser_force_dark_switch",
@@ -1118,7 +1118,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuSwitchItem(
                         palette = palette,
                         icon = Icons.Rounded.DesktopWindows,
-                        title = "عرض إصدار سطح المكتب",
+                        title = "Desktop Site",
                         checked = isDesktopMode,
                         onCheckedChange = { onToggleDesktopMode() },
                         testTag = "browser_desktop_mode_button",
@@ -1126,7 +1126,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuSwitchItem(
                         palette = palette,
                         icon = Icons.Rounded.VerticalAlignBottom,
-                        title = "شريط العنوان بالأسفل",
+                        title = "Bottom Address Bar",
                         checked = isBottomAddressBar,
                         onCheckedChange = onToggleBottomAddressBar,
                         testTag = "browser_bottom_bar_switch",
@@ -1141,7 +1141,7 @@ internal fun BrowserWorldMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Outlined.Settings,
-                        title = "إعدادات المتصفح والخصوصية",
+                        title = "Browser & Privacy Settings",
                         onClick = {
                             onDismiss()
                             onOpenSettings()
@@ -1323,7 +1323,7 @@ internal fun BrowserSiteInfoSheet(
         val isHttps = pageUrl.startsWith("https://", ignoreCase = true)
         val host = pageUrl.substringAfter("://", "")
             .substringBefore("/")
-            .ifBlank { "المتصفح" }
+            .ifBlank { "Browser" }
 
         Box(
             modifier = Modifier
@@ -1405,12 +1405,12 @@ internal fun BrowserSiteInfoSheet(
                             Text(
                                 text = when {
                                     isHomeTab -> if (isVaultPrivateBrowser || isIncognitoTab) {
-                                        "جلسة خاصة معزولة · لا يُحفظ السجل"
+                                        "Isolated private session · No history saved"
                                     } else {
-                                        "التصفح القياسي الآمن"
+                                        "Standard secure browsing"
                                     }
-                                    isHttps -> "اتصال آمن ومشفر (HTTPS)"
-                                    else -> "تحذير: اتصال غير مشفر (HTTP)"
+                                    isHttps -> "Secure encrypted connection (HTTPS)"
+                                    else -> "Warning: Unencrypted connection (HTTP)"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = when {
@@ -1435,9 +1435,9 @@ internal fun BrowserSiteInfoSheet(
                                 Icon(Icons.Rounded.Block, contentDescription = null, tint = palette.accent, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("مانع الإعلانات والتتبع", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                                    Text("Ad & Tracker Blocker", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                                     Text(
-                                        text = if (adBlockEnabled) "تم حظر $blockedAdsCount طلب تتبع وإعلان" else "معطّل مؤقتاً",
+                                        text = if (adBlockEnabled) "Blocked $blockedAdsCount ads & trackers" else "Temporarily disabled",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.textSecondary,
                                     )
@@ -1461,9 +1461,9 @@ internal fun BrowserSiteInfoSheet(
                                 Icon(Icons.Rounded.VpnLock, contentDescription = null, tint = EmeraldPulse, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("نفق Cloudflare 1.1.1.1 DNS", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+                                    Text("Cloudflare 1.1.1.1 DNS Tunnel", style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
                                     Text(
-                                        text = if (isVpnActive) "متصل ومشفر" else "غير متصل",
+                                        text = if (isVpnActive) "Connected & encrypted" else "Disconnected",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isVpnActive) EmeraldPulse else palette.textSecondary,
                                     )
@@ -1496,7 +1496,7 @@ internal fun BrowserSiteInfoSheet(
                             ) {
                                 Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = CrimsonAlert, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("مسح كوكيز الموقع", color = CrimsonAlert, maxLines = 1)
+                                Text("Clear Site Cookies", color = CrimsonAlert, maxLines = 1)
                             }
 
                             Button(
@@ -1513,7 +1513,7 @@ internal fun BrowserSiteInfoSheet(
                             ) {
                                 Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("مزامنة الكوكيز", fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("Sync Cookies", fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     } else {
@@ -1524,9 +1524,9 @@ internal fun BrowserSiteInfoSheet(
                         ) {
                             Text(
                                 text = if (isPermanentCookieLock) {
-                                    "خزنة الكوكيز المشفرة مفعّلة ($storedCookieCount ملف)"
+                                    "Encrypted Cookie Vault active ($storedCookieCount items)"
                                 } else {
-                                    "وضع الجلسة المؤقتة — تُمسح الكوكيز عند الإغلاق"
+                                    "Ephemeral session — cookies cleared on exit"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.textSecondary,
@@ -1540,7 +1540,7 @@ internal fun BrowserSiteInfoSheet(
                                 },
                                 shape = RoundedCornerShape(50),
                             ) {
-                                Text("مسح الجلسة", color = palette.accent, style = MaterialTheme.typography.labelMedium)
+                                Text("Clear Session", color = palette.accent, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -1617,7 +1617,7 @@ internal fun BrowserContextMenuSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (currentTarget.type == BrowserContextTargetType.IMAGE) "خيارات الصورة" else "خيارات الرابط",
+                                text = if (currentTarget.type == BrowserContextTargetType.IMAGE) "Image Options" else "Link Options",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = palette.textPrimary,
                             )
@@ -1639,7 +1639,7 @@ internal fun BrowserContextMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.OpenInNew,
-                        title = "فتح في تبويب جديد",
+                        title = "Open in New Tab",
                         testTag = "browser_context_open_new_tab",
                         onClick = {
                             onOpenInNewTab(openUrl, isVaultPrivateBrowser)
@@ -1650,7 +1650,7 @@ internal fun BrowserContextMenuSheet(
                         MenuListItem(
                             palette = palette,
                             icon = Icons.Rounded.VisibilityOff,
-                            title = "فتح في تبويب خفي",
+                            title = "Open in Incognito Tab",
                             accent = BrowserIncognitoAccent,
                             testTag = "browser_context_open_incognito",
                             onClick = {
@@ -1663,7 +1663,7 @@ internal fun BrowserContextMenuSheet(
                         MenuListItem(
                             palette = palette,
                             icon = Icons.Rounded.Download,
-                            title = if (isVaultPrivateBrowser) "تنزيل الصورة بأمان" else "حفظ الصورة على الجهاز",
+                            title = if (isVaultPrivateBrowser) "Download Image Privately" else "Save Image to Device",
                             highlighted = true,
                             testTag = "browser_context_save_image",
                             onClick = {
@@ -1675,7 +1675,7 @@ internal fun BrowserContextMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.ContentCopy,
-                        title = if (currentTarget.type == BrowserContextTargetType.IMAGE) "نسخ رابط الصورة" else "نسخ الرابط",
+                        title = if (currentTarget.type == BrowserContextTargetType.IMAGE) "Copy Image URL" else "Copy Link",
                         testTag = "browser_context_copy_url",
                         onClick = {
                             onCopyLink(currentTarget.url)
@@ -1685,7 +1685,7 @@ internal fun BrowserContextMenuSheet(
                     MenuListItem(
                         palette = palette,
                         icon = Icons.Rounded.Share,
-                        title = "مشاركة الرابط",
+                        title = "Share Link",
                         testTag = "browser_context_share_url",
                         onClick = {
                             onShareLink(currentTarget.url)
@@ -1747,12 +1747,12 @@ internal fun BrowserReaderModeSheet(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "إغلاق وضع القراءة",
+                            contentDescription = "Close Reader Mode",
                             tint = paperText,
                         )
                     }
                     Text(
-                        text = current.host.ifBlank { "وضع القراءة" },
+                        text = current.host.ifBlank { "Reader Mode" },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = paperSecondary,
                         maxLines = 1,
@@ -1767,7 +1767,7 @@ internal fun BrowserReaderModeSheet(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "أ-",
+                                text = "A-",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = paperText,
                                 modifier = Modifier
@@ -1781,7 +1781,7 @@ internal fun BrowserReaderModeSheet(
                                 color = paperSecondary,
                             )
                             Text(
-                                text = "أ+",
+                                text = "A+",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = paperText,
                                 modifier = Modifier
@@ -1826,7 +1826,7 @@ internal fun BrowserReaderModeSheet(
                 ) {
                     item {
                         Text(
-                            text = current.title.ifBlank { "مقال بدون عنوان" },
+                            text = current.title.ifBlank { "Untitled Article" },
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontWeight = FontWeight.Bold,
                                 lineHeight = (fontSizeSp + 12).sp,
@@ -1837,7 +1837,7 @@ internal fun BrowserReaderModeSheet(
                         val wordsCount = current.paragraphs.sumOf { it.split(Regex("\\s+")).size }
                         val readMinutes = (wordsCount / 180).coerceAtLeast(1)
                         Text(
-                            text = "${current.host} · وقت القراءة التقريبي: $readMinutes دقيقة",
+                            text = "${current.host} · Approx. $readMinutes min read",
                             style = MaterialTheme.typography.labelMedium,
                             color = paperSecondary,
                         )

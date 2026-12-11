@@ -410,16 +410,16 @@ private fun BrowserFeatureWindowHeader(
     onClose: () -> Unit,
 ) {
     val (title, icon, accent) = when (window) {
-        BrowserFeatureWindow.HISTORY -> Triple("سجل التصفح", Icons.Rounded.History, palette.accent)
-        BrowserFeatureWindow.DOWNLOADS -> Triple("التنزيلات والتقاط الفيديو", Icons.Rounded.Download, palette.accent)
-        BrowserFeatureWindow.BOOKMARKS -> Triple("الإشارات المرجعية", Icons.Rounded.Bookmarks, palette.accent)
-        BrowserFeatureWindow.ADD_PAGE_TO -> Triple("إضافة الصفحة إلى", Icons.Rounded.Add, palette.accent)
-        BrowserFeatureWindow.SETTINGS -> Triple("إعدادات المتصفح", Icons.Outlined.Settings, palette.accent)
-        BrowserFeatureWindow.AD_BLOCKERS -> Triple("مانع الإعلانات والتتبع", Icons.Rounded.Block, palette.accent)
-        BrowserFeatureWindow.PRIVACY -> Triple("الخصوصية وخزنة الكوكيز", Icons.Rounded.VerifiedUser, EmeraldPulse)
-        BrowserFeatureWindow.SEARCH_ENGINE -> Triple("محرك البحث", Icons.Outlined.Public, palette.accent)
-        BrowserFeatureWindow.TEXT_SIZE -> Triple("حجم النص والتكبير", Icons.Rounded.ZoomIn, palette.accent)
-        BrowserFeatureWindow.VPN -> Triple("نفق 1.1.1.1 DNS VPN", Icons.Rounded.VpnLock, EmeraldPulse)
+        BrowserFeatureWindow.HISTORY -> Triple("Browsing History", Icons.Rounded.History, palette.accent)
+        BrowserFeatureWindow.DOWNLOADS -> Triple("Downloads & Video Capture", Icons.Rounded.Download, palette.accent)
+        BrowserFeatureWindow.BOOKMARKS -> Triple("Bookmarks", Icons.Rounded.Bookmarks, palette.accent)
+        BrowserFeatureWindow.ADD_PAGE_TO -> Triple("Add Page To", Icons.Rounded.Add, palette.accent)
+        BrowserFeatureWindow.SETTINGS -> Triple("Browser Settings", Icons.Outlined.Settings, palette.accent)
+        BrowserFeatureWindow.AD_BLOCKERS -> Triple("Ad & Tracker Blocker", Icons.Rounded.Block, palette.accent)
+        BrowserFeatureWindow.PRIVACY -> Triple("Privacy & Cookie Vault", Icons.Rounded.VerifiedUser, EmeraldPulse)
+        BrowserFeatureWindow.SEARCH_ENGINE -> Triple("Search Engine", Icons.Outlined.Public, palette.accent)
+        BrowserFeatureWindow.TEXT_SIZE -> Triple("Text Size & Zoom", Icons.Rounded.ZoomIn, palette.accent)
+        BrowserFeatureWindow.VPN -> Triple("1.1.1.1 DNS VPN", Icons.Rounded.VpnLock, EmeraldPulse)
     }
 
     Row(
@@ -438,7 +438,7 @@ private fun BrowserFeatureWindowHeader(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "رجوع",
+                    contentDescription = "Back",
                     tint = palette.textPrimary,
                 )
             }
@@ -478,7 +478,7 @@ private fun BrowserFeatureWindowHeader(
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "إغلاق النافذة",
+                contentDescription = "Close window",
                 tint = palette.textSecondary,
             )
         }
@@ -502,7 +502,7 @@ private fun HistoryWindowContent(
             it.title.contains(q, ignoreCase = true) || it.url.contains(q, ignoreCase = true)
         }
     }
-    val formatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+    val formatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
 
     Column(
         modifier = Modifier
@@ -518,7 +518,7 @@ private fun HistoryWindowContent(
                 palette = palette,
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "ابحث في السجل...",
+                placeholder = "Search history...",
                 modifier = Modifier.weight(1f),
             )
             if (entries.isNotEmpty()) {
@@ -544,7 +544,7 @@ private fun HistoryWindowContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = if (confirmClear) "تأكيد" else "مسح الكل",
+                            text = if (confirmClear) "Confirm" else "Clear All",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = if (confirmClear) Color.White else CrimsonAlert,
                         )
@@ -559,7 +559,7 @@ private fun HistoryWindowContent(
             WindowEmptyState(
                 palette = palette,
                 icon = Icons.Rounded.History,
-                message = if (entries.isEmpty()) "لا يوجد سجل تصفح مسجل حتى الآن." else "لا توجد نتائج مطابقة في السجل.",
+                message = if (entries.isEmpty()) "No browsing history recorded yet." else "No matching history entries.",
             )
         } else {
             LazyColumn(
@@ -620,7 +620,7 @@ private fun HistoryWindowContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "حذف من السجل",
+                                    contentDescription = "Remove from history",
                                     tint = palette.textSecondary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -650,7 +650,7 @@ private fun DownloadsWindowContent(
 ) {
     var customUrl by remember { mutableStateOf(if (!isHomeTab) activePageUrl else "") }
     var confirmClear by remember { mutableStateOf(false) }
-    val formatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+    val formatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
 
     Column(
         modifier = Modifier
@@ -659,7 +659,7 @@ private fun DownloadsWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        WindowSectionCard(palette = palette, title = "التقاط الفيديو من الصفحة الحالية") {
+        WindowSectionCard(palette = palette, title = "Capture Video from Current Page") {
             if (!isHomeTab && activePageUrl.startsWith("http", ignoreCase = true)) {
                 Text(
                     text = activePageTitle.ifBlank { activePageUrl },
@@ -677,11 +677,11 @@ private fun DownloadsWindowContent(
                 )
                 if (activeDetectedVideo != null && !activeDetectedVideo.isLikelyAd) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    val res = activeDetectedVideo.resolutionLabel.ifBlank { "فيديو" }
+                    val res = activeDetectedVideo.resolutionLabel.ifBlank { "Video" }
                     val stateTag = if (activeDetectedVideo.isAdvancing || !activeDetectedVideo.paused) {
-                        "قيد التشغيل"
+                        "Playing"
                     } else {
-                        "تم الاكتشاف"
+                        "Detected"
                     }
                     Surface(
                         color = EmeraldPulse.copy(alpha = 0.14f),
@@ -689,7 +689,7 @@ private fun DownloadsWindowContent(
                         border = BorderStroke(0.7.dp, EmeraldPulse.copy(alpha = 0.5f)),
                     ) {
                         Text(
-                            text = "بث نشط · $res · $stateTag",
+                            text = "Active Stream · $res · $stateTag",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = EmeraldPulse,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -710,18 +710,18 @@ private fun DownloadsWindowContent(
                 ) {
                     Icon(Icons.Rounded.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تحميل بأعلى جودة", fontWeight = FontWeight.Bold)
+                    Text("Download Highest Quality", fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
-                    text = "افتح أي صفحة تحتوي على فيديو أو الصق الرابط بالأسفل للاستخراج والتحميل بأعلى جودة.",
+                    text = "Open any page with a video or paste a link below to extract and download in highest quality.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                 )
             }
         }
 
-        WindowSectionCard(palette = palette, title = "التحميل عبر رابط مباشر") {
+        WindowSectionCard(palette = palette, title = "Download via Direct URL") {
             OutlinedTextField(
                 value = customUrl,
                 onValueChange = { customUrl = it },
@@ -754,15 +754,15 @@ private fun DownloadsWindowContent(
             ) {
                 Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("استخراج وتحميل الرابط", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                Text("Extract & Download Link", color = palette.accent, fontWeight = FontWeight.SemiBold)
             }
         }
 
         // Recorded Browser Downloads History
-        WindowSectionCard(palette = palette, title = "سجل تنزيلات المتصفح (${downloads.size})") {
+        WindowSectionCard(palette = palette, title = "Browser Downloads Log (${downloads.size})") {
             if (downloads.isEmpty()) {
                 Text(
-                    text = "لا توجد تنزيلات مسجلة من المتصفح بعد.",
+                    text = "No browser downloads recorded yet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                 )
@@ -772,7 +772,7 @@ private fun DownloadsWindowContent(
                     horizontalArrangement = Arrangement.End,
                 ) {
                     Text(
-                        text = if (confirmClear) "اضغط مجدداً لتأكيد المسح" else "مسح القائمة",
+                        text = if (confirmClear) "Tap again to confirm" else "Clear List",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = CrimsonAlert,
                         modifier = Modifier
@@ -846,7 +846,7 @@ private fun DownloadsWindowContent(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "إزالة السجل",
+                                        contentDescription = "Remove entry",
                                         tint = palette.textSecondary,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -908,7 +908,7 @@ private fun BookmarksWindowContent(
                 palette = palette,
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "ابحث في الصفحات المحفوظة...",
+                placeholder = "Search bookmarks...",
                 modifier = Modifier.weight(1f),
             )
             if (!isHomeTab) {
@@ -933,7 +933,7 @@ private fun BookmarksWindowContent(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isCurrentBookmarked) "محفوظة" else "حفظ",
+                            text = if (isCurrentBookmarked) "Saved" else "Save",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = palette.textPrimary,
                         )
@@ -948,7 +948,7 @@ private fun BookmarksWindowContent(
             WindowEmptyState(
                 palette = palette,
                 icon = Icons.Rounded.Bookmarks,
-                message = if (bookmarks.isEmpty()) "لا توجد صفحات محفوظة بعد." else "لا توجد صفحات محفوظة مطابقة.",
+                message = if (bookmarks.isEmpty()) "No saved bookmarks yet." else "No matching bookmarks found.",
             )
         } else {
             LazyColumn(
@@ -1010,7 +1010,7 @@ private fun BookmarksWindowContent(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
-                                    contentDescription = "حذف الصفحة المحفوظة",
+                                    contentDescription = "Remove bookmark",
                                     tint = palette.textSecondary,
                                     modifier = Modifier.size(17.dp),
                                 )
@@ -1048,10 +1048,10 @@ private fun AddPageToWindowContent(
             WindowEmptyState(
                 palette = palette,
                 icon = Icons.Rounded.Add,
-                message = "افتح أي موقع أولاً لحفظه في الإشارات المرجعية أو تثبيته في الرئيسية.",
+                message = "Open any site first to bookmark it or pin it to Home.",
             )
         } else {
-            WindowSectionCard(palette = palette, title = "الصفحة الحالية") {
+            WindowSectionCard(palette = palette, title = "Current Page") {
                 Text(
                     text = activePageTitle.ifBlank { activePageUrl },
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -1071,8 +1071,8 @@ private fun AddPageToWindowContent(
             WindowActionTile(
                 palette = palette,
                 icon = Icons.Rounded.Bookmark,
-                title = if (isCurrentBookmarked) "إزالة من الإشارات المرجعية" else "حفظ في الإشارات المرجعية",
-                subtitle = if (isCurrentBookmarked) "محفوظة حالياً في المفضلة" else "إضافة الصفحة إلى قائمة المفضلة",
+                title = if (isCurrentBookmarked) "Remove Bookmark" else "Add to Bookmarks",
+                subtitle = if (isCurrentBookmarked) "Currently saved in bookmarks" else "Save this page for quick access",
                 accent = palette.accent,
                 onClick = onToggleBookmark,
             )
@@ -1081,8 +1081,8 @@ private fun AddPageToWindowContent(
                 WindowActionTile(
                     palette = palette,
                     icon = Icons.Rounded.PushPin,
-                    title = if (isCurrentPinnedToHome) "إزالة من الصفحة الرئيسية" else "تثبيت في الصفحة الرئيسية",
-                    subtitle = if (isCurrentPinnedToHome) "حذف الاختصار من شبكة المواقع" else "إضافة اختصار سريع مع الشعار تلقائياً",
+                    title = if (isCurrentPinnedToHome) "Unpin from Home" else "Pin to Start Page",
+                    subtitle = if (isCurrentPinnedToHome) "Remove shortcut from Start Page grid" else "Add shortcut with automatic icon",
                     accent = EmeraldPulse,
                     onClick = onTogglePinToHome,
                 )
@@ -1091,8 +1091,8 @@ private fun AddPageToWindowContent(
             WindowActionTile(
                 palette = palette,
                 icon = Icons.Rounded.ContentCopy,
-                title = "نسخ رابط الصفحة",
-                subtitle = "نسخ الرابط إلى الحافظة",
+                title = "Copy Page Link",
+                subtitle = "Copy URL to clipboard",
                 accent = palette.textPrimary,
                 onClick = onCopyUrl,
             )
@@ -1100,8 +1100,8 @@ private fun AddPageToWindowContent(
             WindowActionTile(
                 palette = palette,
                 icon = Icons.Rounded.Share,
-                title = "مشاركة الرابط",
-                subtitle = "إرسال الرابط عبر تطبيقات المشاركة",
+                title = "Share Link",
+                subtitle = "Send link via share sheet",
                 accent = palette.textPrimary,
                 onClick = onShareUrl,
             )
@@ -1143,11 +1143,11 @@ private fun SettingsWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        WindowSectionCard(palette = palette, title = "المظهر والتصفح") {
+        WindowSectionCard(palette = palette, title = "Appearance & Browsing") {
             WindowSettingNavRow(
                 palette = palette,
                 icon = Icons.Outlined.Public,
-                title = "محرك البحث الافتراضي",
+                title = "Default Search Engine",
                 subtitle = searchEngine.label,
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.SEARCH_ENGINE) },
             )
@@ -1155,8 +1155,8 @@ private fun SettingsWindowContent(
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Rounded.VerticalAlignBottom,
-                title = "شريط العنوان في الأسفل",
-                subtitle = if (isBottomAddressBar) "الشريط في أسفل الشاشة لسهولة الوصول" else "الشريط في أعلى الشاشة",
+                title = "Bottom Address Bar",
+                subtitle = if (isBottomAddressBar) "Bar anchored at bottom for easier reach" else "Bar anchored at top",
                 checked = isBottomAddressBar,
                 onCheckedChange = onSetBottomAddressBar,
             )
@@ -1164,8 +1164,8 @@ private fun SettingsWindowContent(
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Rounded.DarkMode,
-                title = "فرض الوضع الداكن للمواقع",
-                subtitle = if (isForceDarkWeb) "تحويل الصفحات الفاتحة إلى الوضع الليلي" else "الوضع الأصلي للموقع",
+                title = "Force Dark Pages",
+                subtitle = if (isForceDarkWeb) "Converts bright websites to dark theme" else "Original website theme",
                 checked = isForceDarkWeb,
                 onCheckedChange = onSetForceDarkWeb,
             )
@@ -1173,8 +1173,8 @@ private fun SettingsWindowContent(
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Rounded.DesktopWindows,
-                title = "عرض إصدار سطح المكتب",
-                subtitle = if (isDesktopMode) "طلب صفحات الكمبيوتر مفعّل" else "وضع الهاتف نشط",
+                title = "Desktop Site Mode",
+                subtitle = if (isDesktopMode) "Requesting desktop pages" else "Mobile layout active",
                 checked = isDesktopMode,
                 onCheckedChange = { onToggleDesktopMode() },
             )
@@ -1182,18 +1182,18 @@ private fun SettingsWindowContent(
             WindowSettingNavRow(
                 palette = palette,
                 icon = Icons.Rounded.ZoomIn,
-                title = "حجم النص وتكبير الصفحة",
-                subtitle = "المقياس الحالي: $zoomPercent%",
+                title = "Text Size & Page Zoom",
+                subtitle = "Current scale: $zoomPercent%",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.TEXT_SIZE) },
             )
         }
 
-        WindowSectionCard(palette = palette, title = "الخصوصية والحماية") {
+        WindowSectionCard(palette = palette, title = "Privacy & Security") {
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Rounded.Block,
-                title = "مانع الإعلانات والتتبع",
-                subtitle = if (adBlockEnabled) "تم حظر $blockedAdsCount إعلان/متتبع" else "معطّل",
+                title = "Ad & Tracker Blocker",
+                subtitle = if (adBlockEnabled) "$blockedAdsCount ads & trackers blocked" else "Disabled",
                 checked = adBlockEnabled,
                 onCheckedChange = onSetAdBlockEnabled,
                 onRowClick = { onOpenSubWindow(BrowserFeatureWindow.AD_BLOCKERS) },
@@ -1202,8 +1202,8 @@ private fun SettingsWindowContent(
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Rounded.VpnLock,
-                title = "نفق 1.1.1.1 Cloudflare DNS VPN",
-                subtitle = if (isVpnActive) "النفق متصل ونشط" else "غير متصل",
+                title = "1.1.1.1 Cloudflare DNS VPN",
+                subtitle = if (isVpnActive) "Tunnel connected & active" else "Disconnected",
                 checked = isVpnActive,
                 accent = EmeraldPulse,
                 onCheckedChange = { onToggleVpn() },
@@ -1213,35 +1213,35 @@ private fun SettingsWindowContent(
             WindowSettingNavRow(
                 palette = palette,
                 icon = Icons.Rounded.VerifiedUser,
-                title = "الخصوصية وخزنة الكوكيز",
-                subtitle = "${if (isPermanentCookieLock) "قفل مشفر AES-256" else "جلسة مؤقتة"} · $storedCookieCount ملف",
+                title = "Privacy & Cookie Vault",
+                subtitle = "${if (isPermanentCookieLock) "AES-256 encrypted lock" else "Ephemeral session"} · $storedCookieCount items",
                 accent = EmeraldPulse,
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.PRIVACY) },
             )
         }
 
-        WindowSectionCard(palette = palette, title = "البيانات والصفحة الرئيسية") {
+        WindowSectionCard(palette = palette, title = "Data & Start Page") {
             WindowSettingNavRow(
                 palette = palette,
                 icon = Icons.Rounded.Download,
-                title = "سجل التنزيلات",
-                subtitle = "$downloadsCount عنصر",
+                title = "Downloads Log",
+                subtitle = "$downloadsCount items",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.DOWNLOADS) },
             )
             WindowDivider(palette)
             WindowSettingNavRow(
                 palette = palette,
                 icon = Icons.Rounded.Bookmarks,
-                title = "الإشارات المرجعية",
-                subtitle = "$bookmarksCount صفحة محفوظة",
+                title = "Bookmarks",
+                subtitle = "$bookmarksCount saved pages",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.BOOKMARKS) },
             )
             WindowDivider(palette)
             WindowSettingNavRow(
                 palette = palette,
                 icon = Icons.Rounded.History,
-                title = "سجل التصفح",
-                subtitle = "$historyCount زيارة",
+                title = "Browsing History",
+                subtitle = "$historyCount visits",
                 onClick = { onOpenSubWindow(BrowserFeatureWindow.HISTORY) },
             )
             if (enableEditableSpeedDials) {
@@ -1249,8 +1249,8 @@ private fun SettingsWindowContent(
                 WindowSettingNavRow(
                     palette = palette,
                     icon = Icons.Rounded.PushPin,
-                    title = if (confirmResetHome) "اضغط مجدداً لاستعادة الافتراضي" else "استعادة المواقع المثبتة الافتراضية",
-                    subtitle = "إعادة ضبط اختصارات الصفحة الرئيسية",
+                    title = if (confirmResetHome) "Tap again to reset shortcuts" else "Reset Default Start Page Sites",
+                    subtitle = "Restore default pinned site grid",
                     accent = if (confirmResetHome) AmberWarning else palette.textSecondary,
                     onClick = {
                         if (confirmResetHome) {
@@ -1312,12 +1312,12 @@ private fun AdBlockersWindowContent(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (adBlockEnabled) "الحماية نشطة" else "الحماية متوقفة",
+                        text = if (adBlockEnabled) "Protection Active" else "Protection Paused",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = palette.textPrimary,
                     )
                     Text(
-                        text = "تم حظر $blockedAdsCount طلب إعلان وتتبع",
+                        text = "$blockedAdsCount ad & tracker requests blocked",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (adBlockEnabled) palette.accent else palette.textSecondary,
                     )
@@ -1333,9 +1333,9 @@ private fun AdBlockersWindowContent(
             }
         }
 
-        WindowSectionCard(palette = palette, title = "الشبكات والقواعد المحظورة") {
+        WindowSectionCard(palette = palette, title = "Blocked Networks & Rules") {
             Text(
-                text = "يقوم مانع الإعلانات باعتراض خوادم الإعلانات وبكسلات التتبع وطلبات الفيديو الدعائية (VAST/VMAP) و DoubleClick و Taboola و Outbrain قبل تحميلها.",
+                text = "Intercepts ad servers, tracking pixels, VAST/VMAP video ads, DoubleClick, Taboola, and Outbrain requests before they load.",
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.textSecondary,
                 lineHeight = 20.sp,
@@ -1351,7 +1351,7 @@ private fun AdBlockersWindowContent(
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("إعادة تحميل الصفحة لتطبيق التغيير", color = palette.accent, fontWeight = FontWeight.SemiBold)
+                Text("Reload Page to Apply", color = palette.accent, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1379,12 +1379,12 @@ private fun PrivacyWindowContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        WindowSectionCard(palette = palette, title = "خزنة الكوكيز وقفل الجلسة") {
+        WindowSectionCard(palette = palette, title = "Cookie Vault & Session Lock") {
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Outlined.Lock,
-                title = "حفظ الكوكيز بتشفير AES-256",
-                subtitle = if (isPermanentCookieLock) "تبقى الجلسات محفوظة ومشفرة محلياً" else "جلسة مؤقتة فقط بدون حفظ الكوكيز",
+                title = "AES-256 Encrypted Cookies",
+                subtitle = if (isPermanentCookieLock) "Sessions stay encrypted locally" else "Ephemeral mode — cookies never persisted",
                 checked = isPermanentCookieLock,
                 accent = EmeraldPulse,
                 onCheckedChange = { onTogglePermanentCookieLock() },
@@ -1402,14 +1402,14 @@ private fun PrivacyWindowContent(
                 Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isHomeTab) "مزامنة الكوكيز" else "مزامنة كوكيز هذا الموقع",
+                    text = if (isHomeTab) "Sync Cookies" else "Sync Site Cookies",
                     fontWeight = FontWeight.Bold,
                 )
             }
             if (syncedDomains.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "النطاقات المتزامنة ($storedCookieCount ملف تعريف):",
+                    text = "Synced Domains ($storedCookieCount cookies):",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.textSecondary,
                 )
@@ -1441,8 +1441,8 @@ private fun PrivacyWindowContent(
         WindowActionTile(
             palette = palette,
             icon = Icons.Rounded.VisibilityOff,
-            title = "فتح تبويب خفي جديد",
-            subtitle = "جلسة معزولة بدون حفظ سجل أو كاش",
+            title = "Open New Incognito Tab",
+            subtitle = "Isolated session with no saved history or cache",
             accent = BrowserIncognitoAccent,
             onClick = onOpenPrivateTab,
         )
@@ -1450,8 +1450,8 @@ private fun PrivacyWindowContent(
         WindowActionTile(
             palette = palette,
             icon = Icons.Rounded.DeleteSweep,
-            title = "مسح الذاكرة المؤقتة والسجل",
-            subtitle = "إزالة ملفات الكاش وسجل التصفح المخزن",
+            title = "Clear Cache & History",
+            subtitle = "Remove cached files and browsing history",
             accent = AmberWarning,
             onClick = onClearBrowserCache,
         )
@@ -1460,8 +1460,8 @@ private fun PrivacyWindowContent(
             WindowActionTile(
                 palette = palette,
                 icon = Icons.Outlined.DeleteOutline,
-                title = if (confirmClearVault) "اضغط مجدداً لتأكيد المسح" else "مسح خزنة الكوكيز المشفرة",
-                subtitle = "حذف جميع ملفات الكوكيز المحفوظة ($storedCookieCount)",
+                title = if (confirmClearVault) "Tap again to confirm wipe" else "Wipe Encrypted Cookie Vault",
+                subtitle = "Delete all stored session cookies ($storedCookieCount)",
                 accent = CrimsonAlert,
                 onClick = {
                     if (confirmClearVault) {
@@ -1490,7 +1490,7 @@ private fun SearchEngineWindowContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "اختر محرك البحث الافتراضي المستخدم عند الكتابة في شريط العنوان.",
+            text = "Choose the default search engine used when typing queries in the address bar.",
             style = MaterialTheme.typography.bodySmall,
             color = palette.textSecondary,
         )
@@ -1563,13 +1563,13 @@ private fun TextSizeWindowContent(
             val scaleFactor = (zoomPercent / 100f).coerceIn(0.65f, 1.85f)
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "معاينة فورية للنص ($zoomPercent%)",
+                    text = "Live Text Preview ($zoomPercent%)",
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.accent,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "يتغير حجم نصوص صفحات الويب بسلاسة ليناسب راحتك أثناء القراءة والتصفح.",
+                    text = "Web page typography scales smoothly to match your preferred reading comfort.",
                     fontSize = (14f * scaleFactor).sp,
                     lineHeight = (21f * scaleFactor).sp,
                     color = palette.textPrimary,
@@ -1579,7 +1579,7 @@ private fun TextSizeWindowContent(
 
         if (isHomeTab) {
             Text(
-                text = "افتح أي صفحة موقع لتطبيق نسبة التكبير مباشرة.",
+                text = "Open any web page to apply zoom level directly.",
                 style = MaterialTheme.typography.labelSmall,
                 color = AmberWarning,
             )
@@ -1599,7 +1599,7 @@ private fun TextSizeWindowContent(
                     .background(palette.surfaceElevated)
                     .testTag("browser_zoom_out_button"),
             ) {
-                Icon(Icons.Rounded.ZoomOut, contentDescription = "تصغير النص", tint = palette.textPrimary)
+                Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out", tint = palette.textPrimary)
             }
 
             Slider(
@@ -1625,7 +1625,7 @@ private fun TextSizeWindowContent(
                     .background(palette.surfaceElevated)
                     .testTag("browser_zoom_in_button"),
             ) {
-                Icon(Icons.Rounded.ZoomIn, contentDescription = "تكبير النص", tint = palette.accent)
+                Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in", tint = palette.accent)
             }
         }
 
@@ -1667,7 +1667,7 @@ private fun TextSizeWindowContent(
                 .fillMaxWidth()
                 .testTag("browser_zoom_reset_button"),
         ) {
-            Text("إعادة ضبط إلى 100%", color = palette.textPrimary)
+            Text("Reset to 100%", color = palette.textPrimary)
         }
     }
 }
@@ -1715,15 +1715,15 @@ private fun VpnWindowContent(
                 Spacer(modifier = Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isVpnActive) "متصل بـ 1.1.1.1 DNS" else "غير متصل بـ 1.1.1.1 DNS",
+                        text = if (isVpnActive) "Connected to 1.1.1.1 DNS" else "Not Connected to 1.1.1.1 DNS",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = palette.textPrimary,
                     )
                     Text(
                         text = if (isVpnActive) {
-                            "نفق Cloudflare 1.1.1.1 المشفر يحمي استعلامات التصفح على جهازك"
+                            "Encrypted Cloudflare 1.1.1.1 tunnel secures your DNS queries on-device"
                         } else {
-                            "فعّل التشفير عبر Cloudflare 1.1.1.1 DNS لخصوصية وسرعة أفضل"
+                            "Enable encrypted Cloudflare 1.1.1.1 DNS for stronger privacy and speed"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (isVpnActive) EmeraldPulse else palette.textSecondary,
@@ -1747,7 +1747,7 @@ private fun VpnWindowContent(
             Icon(Icons.Rounded.VpnLock, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (isVpnActive) "قطع الاتصال بـ 1.1.1.1 VPN" else "الاتصال بـ 1.1.1.1 VPN",
+                text = if (isVpnActive) "Disconnect 1.1.1.1 VPN" else "Connect 1.1.1.1 VPN",
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -1798,7 +1798,7 @@ private fun WindowSearchField(
             if (value.isNotEmpty()) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = "مسح البحث",
+                    contentDescription = "Clear search",
                     tint = palette.textSecondary,
                     modifier = Modifier
                         .size(18.dp)

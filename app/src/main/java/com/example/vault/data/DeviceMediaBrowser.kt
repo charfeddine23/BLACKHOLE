@@ -130,7 +130,7 @@ class DeviceMediaBrowser(context: Context) {
                     uriString = Uri.fromFile(dir).toString(),
                     filePath = dir.absolutePath,
                     displayName = dir.name,
-                    folderName = "مجلد",
+                    folderName = "Folder",
                     sizeBytes = 0L,
                     dateModifiedMs = dir.lastModified(),
                     mimeType = "vnd.android.document/directory",
@@ -219,7 +219,7 @@ class DeviceMediaBrowser(context: Context) {
                         ?: SafVaultRepository.inferMimeFromFileName(name)
                         ?: "image/jpeg"
                     val folder = (if (bucketIdx >= 0) cursor.getString(bucketIdx) else null)
-                        ?.takeIf { it.isNotBlank() && bucketIdx != nameIdx } ?: "الصور"
+                        ?.takeIf { it.isNotBlank() && bucketIdx != nameIdx } ?: "Photos"
 
                     results.add(
                         DeviceMediaItem(
@@ -293,7 +293,7 @@ class DeviceMediaBrowser(context: Context) {
                         ?: SafVaultRepository.inferMimeFromFileName(name)
                         ?: "video/mp4"
                     val folder = (if (bucketIdx >= 0) cursor.getString(bucketIdx) else null)
-                        ?.takeIf { it.isNotBlank() && bucketIdx != nameIdx } ?: "الفيديوهات"
+                        ?.takeIf { it.isNotBlank() && bucketIdx != nameIdx } ?: "Videos"
 
                     results.add(
                         DeviceMediaItem(

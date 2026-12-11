@@ -169,7 +169,7 @@ class RequestRateLimiter(
         val now = System.currentTimeMillis()
         if (mutex.isLocked || _status.value.isInFlight) {
             return RateLimitAcquireResult.Blocked(
-                reason = "يوجد طلب فحص قيد التنفيذ حالياً — انتظر اكتماله أولاً.",
+                reason = "An inspection request is already in progress — please wait for it to finish.",
                 remainingSeconds = _status.value.remainingCooldownSeconds.coerceAtLeast(1),
                 isBackoff = _status.value.isBackoffActive,
             )
@@ -178,9 +178,9 @@ class RequestRateLimiter(
             val remainingSec = ceil((nextAllowedAtMs - now) / 1000.0).toInt().coerceAtLeast(1)
             val isBackoff = now < backoffActiveUntilMs
             val msg = if (isBackoff) {
-                "تم تفعيل التهدئة التلقائية حمايةً من قيود الموقع — انتظر $remainingSec ثانية."
+                "Auto-cooldown enabled to protect against site limits — wait ${remainingSec}s."
             } else {
-                "فترة تهدئة لمنع الطلبات المتكررة — انتظر $remainingSec ثانية."
+                "Cooldown period to prevent rapid requests — wait ${remainingSec}s."
             }
             return RateLimitAcquireResult.Blocked(
                 reason = msg,
@@ -190,7 +190,7 @@ class RequestRateLimiter(
         }
         if (!mutex.tryLock()) {
             return RateLimitAcquireResult.Blocked(
-                reason = "يوجد طلب نشط بالفعل.",
+                reason = "A request is already active.",
                 remainingSeconds = 1,
                 isBackoff = false,
             )
@@ -260,8 +260,8 @@ class RequestRateLimiter(
                 val isBackoff = now < backoffActiveUntilMs
                 val msg = when {
                     remainingSec <= 0 -> null
-                    isBackoff -> "تهدئة تلقائية (HTTP 429/403): ${remainingSec}ث"
-                    else -> "تهدئة الأمان: ${remainingSec}ث"
+                    isBackoff -> "Auto-cooldown (HTTP 429/403): ${remainingSec}s"
+                    else -> "Safety cooldown: ${remainingSec}s"
                 }
                 _status.value = RateLimiterUiStatus(
                     isInFlight = mutex.isLocked,

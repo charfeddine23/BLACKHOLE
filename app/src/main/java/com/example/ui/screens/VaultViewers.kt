@@ -143,7 +143,7 @@ fun VaultProtectedFileViewer(
         Column(modifier = Modifier.fillMaxSize()) {
             VaultViewerHeaderBar(
                 title = session.displayTitle,
-                subtitle = if (noScreenshotEnabled) "ملف مشفر AES-256 · FLAG_SECURE" else "ملف مشفر AES-256",
+                subtitle = if (noScreenshotEnabled) "AES-256 Encrypted · FLAG_SECURE" else "AES-256 Encrypted",
                 onRestore = onRestore,
                 onDelete = onDelete,
                 onClose = onClose,
@@ -208,9 +208,9 @@ fun VaultProtectedFileViewer(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = if (noScreenshotEnabled) {
-                                    "مشفر AES-256 ومخفي عن الهاتف كلياً · FLAG_SECURE"
+                                    "AES-256 encrypted & hidden from device · FLAG_SECURE"
                                 } else {
-                                    "مشفر AES-256 ومخفي عن الهاتف كلياً"
+                                    "AES-256 encrypted & hidden from device"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldPulse,
@@ -253,10 +253,10 @@ fun VaultProtectedFileViewer(
                                     if (openResult.isFailure) {
                                         onReportOpenError(
                                             openResult.exceptionOrNull()?.message
-                                                ?: "لا يوجد تطبيق على الهاتف لفتح هذا النوع من الملفات.",
+                                                ?: "No installed app can open this file type.",
                                         )
                                     } else {
-                                        launchedMessage = "تم فك التشفير مؤقتاً للعرض مع بقاء النسخة الأصلية مشفرة بالخزنة."
+                                        launchedMessage = "Temporarily decrypted for viewing while the vault copy stays encrypted."
                                     }
                                 }
                             },
@@ -284,7 +284,7 @@ fun VaultProtectedFileViewer(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "فتح الملف بتطبيقات الهاتف",
+                                text = "Open in External App",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             )
                         }
@@ -316,7 +316,7 @@ fun VaultProtectedFileViewer(
                                 .padding(14.dp),
                         ) {
                             Text(
-                                text = textSnippet.orEmpty().ifBlank { "(ملف نصي فارغ)" },
+                                text = textSnippet.orEmpty().ifBlank { "(Empty text file)" },
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 color = PhotosTextPrimary,
                             )
@@ -372,7 +372,7 @@ private fun VaultViewerHeaderBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Restore,
-                        contentDescription = "استعادة إلى الجهاز",
+                        contentDescription = "Restore to device",
                         tint = PhotosAccentBlue,
                     )
                 }
@@ -392,7 +392,7 @@ private fun VaultViewerHeaderBar(
                             .testTag("vault_viewer_confirm_delete_button"),
                     ) {
                         Text(
-                            text = "تأكيد",
+                            text = "Confirm",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -408,7 +408,7 @@ private fun VaultViewerHeaderBar(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = "حذف نهائياً",
+                            contentDescription = "Delete permanently",
                             tint = CrimsonAlert,
                         )
                     }
@@ -430,13 +430,13 @@ private fun VaultViewerHeaderBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "إغلاق العارض",
+                        contentDescription = "Close viewer",
                         tint = CrimsonAlert,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "إغلاق",
+                        text = "Close",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                     )
