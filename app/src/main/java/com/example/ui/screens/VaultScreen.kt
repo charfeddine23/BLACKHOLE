@@ -131,10 +131,10 @@ fun VaultScreen(
     val vaultWebViewInspector = remember { VaultWebViewInspector() }
     val vaultWebViewMonitor = vaultWebViewInspector.monitor
     val activeDetectedVideo by vaultWebViewInspector.activeVideoTelemetry.collectAsStateWithLifecycle()
-    val showInstagramSheet by viewModel.showInstagramSheet.collectAsStateWithLifecycle()
-    val instagramSheetUrl by viewModel.instagramSheetUrl.collectAsStateWithLifecycle()
-    val instagramDownloadState by viewModel.instagramDownloadState.collectAsStateWithLifecycle()
-    val instagramCooldownSec by viewModel.instagramCooldownSec.collectAsStateWithLifecycle()
+    val showInstagramSheet by vaultViewModel.showInstagramSheet.collectAsStateWithLifecycle()
+    val instagramSheetUrl by vaultViewModel.instagramSheetUrl.collectAsStateWithLifecycle()
+    val instagramDownloadState by vaultViewModel.instagramDownloadState.collectAsStateWithLifecycle()
+    val instagramCooldownSec by vaultViewModel.instagramCooldownSec.collectAsStateWithLifecycle()
     var showVaultSettings by remember { mutableStateOf(false) }
     var vaultBrowserWebViewRef by remember { mutableStateOf<WebView?>(null) }
 
@@ -609,7 +609,7 @@ fun VaultScreen(
                             if (InstagramUrlHelper.extractShortcode(pageUrl) != null ||
                                 pageUrl.contains("instagram.com/share/", ignoreCase = true)
                             ) {
-                                viewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
+                                vaultViewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
                             } else {
                                 vaultViewModel.inspectCurrentPage(pageUrl = pageUrl)
                             }
@@ -631,7 +631,7 @@ fun VaultScreen(
                                     interceptedMedia.any { !it.isLikelyAd } ||
                                     domUrls.any { !it.startsWith("blob:", ignoreCase = true) }
                                 if (isInstagramPost && !hasLiveStreams) {
-                                    viewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
+                                    vaultViewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
                                 } else {
                                     if (isInstagramPost && vaultPermanentCookieLock) {
                                         vaultViewModel.syncVaultBrowserSession(pageUrl, silent = true)
@@ -707,7 +707,7 @@ fun VaultScreen(
                                             !activeDetectedVideo?.bestDirectHttpUrl.isNullOrBlank() ||
                                             domUrls.any { !it.startsWith("blob:", ignoreCase = true) }
                                         if (isInstagramPost && !hasLiveStreams) {
-                                            viewModel.openInstagramResolverSheet(
+                                            vaultViewModel.openInstagramResolverSheet(
                                                 initialUrl = currentPageUrl,
                                                 autoResolve = true,
                                             )
@@ -881,12 +881,12 @@ fun VaultScreen(
                     state = instagramDownloadState,
                     cooldownRemainingSec = instagramCooldownSec,
                     backendBaseUrl = ytDlpBackendUrl,
-                    onResolveUrl = viewModel::resolveInstagramUrl,
-                    onSelectCarouselItem = viewModel::selectInstagramCarouselItem,
-                    onDownloadToVault = viewModel::downloadInstagramPreviewToVault,
-                    onCancelDownload = viewModel::cancelInstagramDownload,
-                    onSaveBackendBaseUrl = viewModel::setYtDlpBackendUrl,
-                    onDismiss = viewModel::dismissInstagramResolverSheet,
+                    onResolveUrl = vaultViewModel::resolveInstagramUrl,
+                    onSelectCarouselItem = vaultViewModel::selectInstagramCarouselItem,
+                    onDownloadToVault = vaultViewModel::downloadInstagramPreviewToVault,
+                    onCancelDownload = vaultViewModel::cancelInstagramDownload,
+                    onSaveBackendBaseUrl = vaultViewModel::setYtDlpBackendUrl,
+                    onDismiss = vaultViewModel::dismissInstagramResolverSheet,
                 )
             }
             }

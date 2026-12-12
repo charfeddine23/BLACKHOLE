@@ -7,7 +7,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppPreferences
 import com.example.data.local.BrowserProfile
+import com.example.engine.clipboard.ClipboardDetector
 import com.example.engine.cookies.CookieVaultManager
+import com.example.engine.extractor.InstagramUrlHelper
 import com.example.vault.data.DeviceMediaBrowser
 import com.example.vault.data.DeviceMediaItem
 import com.example.vault.data.PendingOriginalDeletion
@@ -30,6 +32,8 @@ import com.example.vault.browser.VaultInspectorUiState
 import com.example.vault.browser.VaultWebSnapshot
 import com.example.vault.data.VaultTempShareHelper
 import com.example.vault.data.VaultTransferStage
+import com.example.vault.instagram.InstagramDownloadUiState
+import com.example.vault.instagram.InstagramVaultDownloader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -104,6 +108,7 @@ data class VaultUiState(
 class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appPreferences = AppPreferences.getInstance(application)
+    private val clipboardDetector = ClipboardDetector(application.applicationContext)
     private val vaultCipher = VaultCipher(application.applicationContext)
     private val repository = SafVaultRepository(application.applicationContext, vaultCipher)
     private val deviceBrowser = DeviceMediaBrowser(application.applicationContext)
@@ -112,6 +117,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         context = application.applicationContext,
         profile = BrowserProfile.VAULT,
     )
+    private val vaultInstagramDownloader = InstagramVaultDownloader(
+        context = application.applicationContext,
+        vaultRepository = repository,
+        backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
+    )
     val rateLimiterStatus: StateFlow<RateLimiterUiStatus> = requestRateLimiter.status
 
     val vaultSyncedDomains: StateFlow<List<String>> = vaultCookieVault.syncedDomains
@@ -119,6 +129,15 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     val vaultPermanentCookieLock: StateFlow<Boolean> = vaultCookieVault.keepForeverEnabled
     private val _vaultBrowserStatusMessage = MutableStateFlow<String?>(null)
     val vaultBrowserStatusMessage: StateFlow<String?> = _vaultBrowserStatusMessage.asStateFlow()
+
+    val instagramDownloadState: StateFlow<InstagramDownloadUiState> = vaultInstagramDownloader.state
+    val instagramCooldownSec: StateFlow<Int> = vaultInstagramDownloader.cooldownRemainingSec
+
+    private val _showInstagramSheet = MutableStateFlow(false)
+    val showInstagramSheet: StateFlow<Boolean> = _showInstagramSheet.asStateFlow()
+
+    private val _instagramSheetUrl = MutableStateFlow("")
+    val instagramSheetUrl: StateFlow<String> = _instagramSheetUrl.asStateFlow()
 
     private val browserDownloadEngine by lazy {
         VaultBrowserDownloadEngine(
@@ -326,6 +345,45 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setYtDlpBackendUrl(url: String) {
         appPreferences.setYtDlpBackendUrl(url)
+    }
+
+    fun openInstagramResolverSheet(initialUrl: String? = null, autoResolve: Boolean = false) {
+        if (_uiState.value.isLocked) return
+        val raw = initialUrl?.trim().orEmpty().ifBlank {
+            clipboardDetector.readClipboardUrl()?.url.orEmpty()
+        }
+        val normalized = InstagramUrlHelper.extractAndNormalizeFromText(raw) ?: raw
+        _instagramSheetUrl.value = normalized
+        _showInstagramSheet.value = true
+        if (autoResolve && InstagramUrlHelper.extractAndNormalizeFromText(normalized) != null) {
+            vaultInstagramDownloader.resolveInstagramUrl(normalized)
+        }
+    }
+
+    fun dismissInstagramResolverSheet() {
+        _showInstagramSheet.value = false
+        val current = vaultInstagramDownloader.state.value
+        if (current is InstagramDownloadUiState.SavedToVault || current is InstagramDownloadUiState.Error) {
+            vaultInstagramDownloader.resetState()
+        }
+    }
+
+    fun resolveInstagramUrl(rawUrl: String) {
+        val normalized = InstagramUrlHelper.extractAndNormalizeFromText(rawUrl) ?: rawUrl.trim()
+        _instagramSheetUrl.value = normalized
+        vaultInstagramDownloader.resolveInstagramUrl(normalized)
+    }
+
+    fun selectInstagramCarouselItem(index: Int) {
+        vaultInstagramDownloader.selectCarouselItem(index)
+    }
+
+    fun downloadInstagramPreviewToVault() {
+        vaultInstagramDownloader.downloadPreviewToVault()
+    }
+
+    fun cancelInstagramDownload() {
+        vaultInstagramDownloader.cancelActiveOperation()
     }
 
     fun inspectCurrentPage(
@@ -543,6 +601,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         browserDownloadCancelled.set(true)
         browserDownloadJob?.cancel()
         browserDownloadJob = null
+        _showInstagramSheet.value = false
+        vaultInstagramDownloader.cancelActiveOperation()
+        vaultInstagramDownloader.resetState()
         _inspectorState.value = VaultInspectorUiState.Idle
         VaultTempShareHelper.clearTempShareCache(getApplication())
         _uiState.update {

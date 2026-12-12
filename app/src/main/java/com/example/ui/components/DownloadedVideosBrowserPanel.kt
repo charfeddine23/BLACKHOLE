@@ -101,6 +101,7 @@ import com.example.data.local.BrowserPreferencesStore
 import com.example.data.local.BrowserProfile
 import com.example.data.local.BrowserSearchEngine
 import com.example.data.local.SiteLogoFetcher
+import com.example.engine.cookies.CookieVaultManager
 import com.example.engine.extractor.MetaVideoPowerExtractor
 import com.example.engine.network.ClientSpoofer
 import com.example.engine.network.CloudflareDnsVpnService
@@ -392,6 +393,8 @@ fun DownloadedVideosBrowserPanel(
     val palette = rememberBrowserPalette(isIncognito = activeTab.isIncognito || isVaultPrivateBrowser)
 
     val webViews = remember { mutableStateMapOf<String, WebView>() }
+    val loadedInitialUrlTabIds = remember { mutableStateMapOf<String, Boolean>() }
+    var isCookieSessionReady by remember(browserProfile) { mutableStateOf(false) }
     val tabThumbnails = remember { mutableStateMapOf<String, Bitmap>() }
     val tabFavicons = remember { mutableStateMapOf<String, Bitmap>() }
     val sniffedVideoUrlsByTab = remember { mutableStateMapOf<String, List<String>>() }
@@ -570,13 +573,31 @@ fun DownloadedVideosBrowserPanel(
     }
 
     LaunchedEffect(browserProfile) {
+        isCookieSessionReady = false
+        runCatching {
+            CookieVaultManager.getInstance(context, browserProfile).activateProfileSessionInWebView()
+        }
         onRestoreCookiesToBrowser()
+        isCookieSessionReady = true
     }
 
     LaunchedEffect(isPermanentCookieLock) {
         ephemeralSessionManager.setEphemeralMode(!isPermanentCookieLock, activeWebView)
         if (isPermanentCookieLock) {
+            runCatching {
+                CookieVaultManager.getInstance(context, browserProfile).activateProfileSessionInWebView()
+            }
             onRestoreCookiesToBrowser()
+        }
+    }
+
+    LaunchedEffect(isCookieSessionReady, activeTab.id, activeWebView) {
+        val wv = activeWebView
+        if (isCookieSessionReady && !activeTab.isHome && wv != null &&
+            !loadedInitialUrlTabIds.containsKey(activeTab.id)
+        ) {
+            loadedInitialUrlTabIds[activeTab.id] = true
+            wv.loadUrl(activeTab.url)
         }
     }
 
@@ -617,6 +638,7 @@ fun DownloadedVideosBrowserPanel(
                 ephemeralSessionManager.clearSessionData(null)
             }
             webViews.clear()
+            loadedInitialUrlTabIds.clear()
             tabUrlsById.clear()
             tabThumbnails.clear()
             tabFavicons.clear()
@@ -770,23 +792,29 @@ fun DownloadedVideosBrowserPanel(
         }
         webViews[tabId]?.let { wv ->
             applyDesktopSettings(wv, isDesktopMode)
-            wv.loadUrl(normalized)
+            if (isCookieSessionReady) {
+                loadedInitialUrlTabIds[tabId] = true
+                wv.loadUrl(normalized)
+            } else {
+                loadedInitialUrlTabIds.remove(tabId)
+            }
         }
     }
 
     fun openNewTab(initialUrl: String = HOME_TAB_URL, incognito: Boolean = isVaultPrivateBrowser) {
+        val effectiveIncognito = isVaultPrivateBrowser || incognito
         val currentActive = tabs.getOrNull(activeTabIndex)
         if (currentActive != null && !currentActive.isHome) {
             captureTabThumbnail(currentActive.id, webViews[currentActive.id])
         }
         val tab = BrowserTabState(
             title = if (initialUrl == HOME_TAB_URL) {
-                if (incognito) "Private Tab" else "New Tab"
+                if (effectiveIncognito) "Private Tab" else "New Tab"
             } else {
                 deriveHostLabel(initialUrl)
             },
             url = initialUrl,
-            isIncognito = incognito,
+            isIncognito = effectiveIncognito,
         )
         tabs.add(tab)
         activeTabIndex = tabs.lastIndex
@@ -795,7 +823,7 @@ fun DownloadedVideosBrowserPanel(
         cssFallbackZoom = 100
         barsScrollHidden = false
         showTabsBarTray = false
-        if (incognito && !isVaultPrivateBrowser && initialUrl == HOME_TAB_URL) {
+        if (effectiveIncognito && !isVaultPrivateBrowser && initialUrl == HOME_TAB_URL) {
             localStatusBanner = "Private tab opened — history will not be saved"
         }
     }
@@ -994,6 +1022,7 @@ fun DownloadedVideosBrowserPanel(
         if (index !in tabs.indices) return
         val removed = tabs[index]
         tabUrlsById.remove(removed.id)
+        loadedInitialUrlTabIds.remove(removed.id)
         sniffedVideoUrlsByTab.remove(removed.id)
         sniffedAudioUrlsByTab.remove(removed.id)
         tabThumbnails.remove(removed.id)
@@ -1035,6 +1064,7 @@ fun DownloadedVideosBrowserPanel(
         }
         toRemove.forEach { removed ->
             tabUrlsById.remove(removed.id)
+            loadedInitialUrlTabIds.remove(removed.id)
             sniffedVideoUrlsByTab.remove(removed.id)
             sniffedAudioUrlsByTab.remove(removed.id)
             tabThumbnails.remove(removed.id)
@@ -1688,7 +1718,10 @@ fun DownloadedVideosBrowserPanel(
                                     onBindWebViewRef(this)
                                     onResume()
                                     resumeTimers()
-                                    loadUrl(activeTab.url)
+                                    if (isCookieSessionReady && !loadedInitialUrlTabIds.containsKey(tabId)) {
+                                        loadedInitialUrlTabIds[tabId] = true
+                                        loadUrl(activeTab.url)
+                                    }
                                 }
                             },
                             update = { wv ->
@@ -2000,6 +2033,7 @@ fun DownloadedVideosBrowserPanel(
             visible = showMenuSheet,
             palette = palette,
             isHomeTab = activeTab.isHome,
+            isVaultPrivateBrowser = isVaultPrivateBrowser,
             isCurrentBookmarked = isCurrentBookmarked,
             isCurrentPinnedToHome = isCurrentPinnedToHome,
             isDesktopMode = isDesktopMode,
@@ -2021,6 +2055,10 @@ fun DownloadedVideosBrowserPanel(
             onCaptureOrDownload = { triggerPullFromTopUrl() },
             onShareUrl = { shareUrl(webViews[activeTab.id]?.url ?: activeTab.url) },
             onOpenSiteInfo = { showSiteInfoSheet = true },
+            onOpenAdBlockers = { openFeatureWindow(BrowserFeatureWindow.AD_BLOCKERS) },
+            onOpenPrivacy = { openFeatureWindow(BrowserFeatureWindow.PRIVACY) },
+            onOpenAddPageTo = { openFeatureWindow(BrowserFeatureWindow.ADD_PAGE_TO) },
+            onOpenTextSize = { openFeatureWindow(BrowserFeatureWindow.TEXT_SIZE) },
             onNewTab = { openNewTab(incognito = isVaultPrivateBrowser) },
             onNewPrivateTab = { openNewTab(incognito = true) },
             onOpenHistory = { openFeatureWindow(BrowserFeatureWindow.HISTORY) },
@@ -2142,6 +2180,7 @@ fun DownloadedVideosBrowserPanel(
             onAddTab = { incognito -> openNewTab(incognito = incognito) },
             onCloseAllTabs = { incognitoOnly -> closeAllTabs(incognitoOnly) },
             onDismiss = { showTabsBarTray = false },
+            isVaultPrivateBrowser = isVaultPrivateBrowser,
         )
 
         // 6. Browser Feature Windows (History, Downloads, Bookmarks, Settings, AdBlock, Privacy, SearchEngine, TextSize, VPN)

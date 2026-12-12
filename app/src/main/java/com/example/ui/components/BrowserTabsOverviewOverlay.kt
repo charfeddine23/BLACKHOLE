@@ -113,6 +113,7 @@ internal fun BrowserTabsOverviewOverlay(
     onAddTab: (incognito: Boolean) -> Unit,
     onCloseAllTabs: (incognitoOnly: Boolean) -> Unit,
     onDismiss: () -> Unit,
+    isVaultPrivateBrowser: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -128,7 +129,10 @@ internal fun BrowserTabsOverviewOverlay(
         modifier = modifier.fillMaxSize(),
     ) {
         val activeIsPrivate = tabs.firstOrNull { it.isActive }?.isIncognito == true
-        var showPrivateFilter by rememberSaveable(visible) { mutableStateOf(activeIsPrivate) }
+        var selectedFilterPrivate by rememberSaveable(visible, isVaultPrivateBrowser) {
+            mutableStateOf(if (isVaultPrivateBrowser) true else activeIsPrivate)
+        }
+        val showPrivateFilter = isVaultPrivateBrowser || selectedFilterPrivate
         var isCompactList by rememberSaveable { mutableStateOf(false) }
         var showSearchBar by rememberSaveable(visible) { mutableStateOf(false) }
         var searchQuery by rememberSaveable(visible) { mutableStateOf("") }
@@ -258,16 +262,18 @@ internal fun BrowserTabsOverviewOverlay(
                             onDismissRequest = { showMoreMenu = false },
                             containerColor = PhotosSurfaceElevated,
                         ) {
-                            DropdownMenuItem(
-                                text = { Text("New Tab", color = PhotosTextPrimary) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = PhotosAccentBlue)
-                                },
-                                onClick = {
-                                    showMoreMenu = false
-                                    onAddTab(false)
-                                },
-                            )
+                            if (!isVaultPrivateBrowser) {
+                                DropdownMenuItem(
+                                    text = { Text("New Tab", color = PhotosTextPrimary) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, tint = PhotosAccentBlue)
+                                    },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onAddTab(false)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("New Private Tab", color = PhotosTextPrimary) },
                                 leadingIcon = {
@@ -278,7 +284,7 @@ internal fun BrowserTabsOverviewOverlay(
                                     onAddTab(true)
                                 },
                             )
-                            if (privateCount > 0) {
+                            if (!isVaultPrivateBrowser && privateCount > 0) {
                                 DropdownMenuItem(
                                     text = { Text("Close Private Tabs ($privateCount)", color = PhotosTextPrimary) },
                                     leadingIcon = {
@@ -486,55 +492,72 @@ internal fun BrowserTabsOverviewOverlay(
                             )
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(width = 58.dp, height = 40.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(
-                                    if (!showPrivateFilter) PhotosTextPrimary.copy(alpha = 0.14f) else Color.Transparent,
-                                )
-                                .clickable { showPrivateFilter = false }
-                                .testTag("browser_tabs_filter_standard"),
-                            contentAlignment = Alignment.Center,
-                        ) {
+                        if (!isVaultPrivateBrowser) {
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .border(
-                                        width = 1.7.dp,
-                                        color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
-                                        shape = RoundedCornerShape(6.dp),
-                                    ),
+                                    .size(width = 58.dp, height = 40.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(
+                                        if (!showPrivateFilter) PhotosTextPrimary.copy(alpha = 0.14f) else Color.Transparent,
+                                    )
+                                    .clickable { selectedFilterPrivate = false }
+                                    .testTag("browser_tabs_filter_standard"),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = standardCount.toString(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    ),
-                                    color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .border(
+                                            width = 1.7.dp,
+                                            color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
+                                            shape = RoundedCornerShape(6.dp),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = standardCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
+                                    )
+                                }
                             }
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(width = 58.dp, height = 40.dp)
+                                .size(width = if (isVaultPrivateBrowser) 74.dp else 58.dp, height = 40.dp)
                                 .clip(RoundedCornerShape(22.dp))
                                 .background(
                                     if (showPrivateFilter) BrowserIncognitoAccent.copy(alpha = 0.24f) else Color.Transparent,
                                 )
-                                .clickable { showPrivateFilter = true }
+                                .clickable(enabled = !isVaultPrivateBrowser) { selectedFilterPrivate = true }
                                 .testTag("browser_tabs_filter_private"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = "Private tabs ($privateCount)",
-                                tint = if (showPrivateFilter) BrowserIncognitoAccent else PhotosTextPrimary,
-                                modifier = Modifier.size(21.dp),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = "Private tabs ($privateCount)",
+                                    tint = if (showPrivateFilter) BrowserIncognitoAccent else PhotosTextPrimary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                if (isVaultPrivateBrowser) {
+                                    Text(
+                                        text = privateCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = BrowserIncognitoAccent,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

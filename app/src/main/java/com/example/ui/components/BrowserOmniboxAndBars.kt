@@ -927,6 +927,7 @@ internal fun BrowserWorldMenuSheet(
     visible: Boolean,
     palette: BrowserThemePalette,
     isHomeTab: Boolean,
+    isVaultPrivateBrowser: Boolean = false,
     isCurrentBookmarked: Boolean,
     isCurrentPinnedToHome: Boolean,
     isDesktopMode: Boolean,
@@ -940,6 +941,10 @@ internal fun BrowserWorldMenuSheet(
     onCaptureOrDownload: () -> Unit,
     onShareUrl: () -> Unit,
     onOpenSiteInfo: () -> Unit,
+    onOpenAdBlockers: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenAddPageTo: () -> Unit,
+    onOpenTextSize: () -> Unit,
     onNewTab: () -> Unit,
     onNewPrivateTab: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -1022,9 +1027,19 @@ internal fun BrowserWorldMenuSheet(
                         },
                     )
                     SamsungMenuRowItem(
-                        icon = Icons.Outlined.Language,
+                        icon = Icons.Outlined.BookmarkBorder,
                         title = "Saved pages",
                         enabled = true,
+                        testTag = "browser_saved_pages_button",
+                        onClick = {
+                            onDismiss()
+                            onOpenBookmarks()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.Movie,
+                        title = "Capture video",
+                        enabled = !isHomeTab,
                         hasBadgeDot = hasActiveVideoDetected,
                         testTag = "browser_pull_video_button",
                         onClick = {
@@ -1039,11 +1054,8 @@ internal fun BrowserWorldMenuSheet(
                         isChecked = isCurrentBookmarked || isCurrentPinnedToHome,
                         testTag = "browser_pin_to_home_button",
                         onClick = {
-                            onToggleBookmark()
-                            if (!isCurrentPinnedToHome) {
-                                onTogglePinToHome()
-                            }
                             onDismiss()
+                            onOpenAddPageTo()
                         },
                     )
                     SamsungMenuRowItem(
@@ -1078,7 +1090,7 @@ internal fun BrowserWorldMenuSheet(
                         testTag = "browser_adblock_menu_button",
                         onClick = {
                             onDismiss()
-                            onOpenSiteInfo()
+                            onOpenAdBlockers()
                         },
                     )
                     SamsungMenuRowItem(
@@ -1088,7 +1100,7 @@ internal fun BrowserWorldMenuSheet(
                         testTag = "browser_menu_site_info_button",
                         onClick = {
                             onDismiss()
-                            onOpenSiteInfo()
+                            onOpenPrivacy()
                         },
                     )
                     SamsungMenuRowItem(
@@ -1115,6 +1127,16 @@ internal fun BrowserWorldMenuSheet(
                     SamsungMenuRowItem(
                         icon = Icons.Outlined.FormatSize,
                         title = "Text size",
+                        enabled = true,
+                        testTag = "browser_text_size_button",
+                        onClick = {
+                            onDismiss()
+                            onOpenTextSize()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.Language,
+                        title = "Reader mode",
                         enabled = !isHomeTab,
                         testTag = "browser_reader_mode_button",
                         onClick = {
@@ -1122,14 +1144,26 @@ internal fun BrowserWorldMenuSheet(
                             onOpenReaderMode()
                         },
                     )
+                    if (!isVaultPrivateBrowser) {
+                        SamsungMenuRowItem(
+                            icon = Icons.Outlined.AddBox,
+                            title = "New tab",
+                            enabled = true,
+                            testTag = "browser_menu_new_tab_button",
+                            onClick = {
+                                onDismiss()
+                                onNewTab()
+                            },
+                        )
+                    }
                     SamsungMenuRowItem(
-                        icon = Icons.Outlined.AddBox,
-                        title = "New tab",
+                        icon = Icons.Rounded.VisibilityOff,
+                        title = "New private tab",
                         enabled = true,
-                        testTag = "browser_menu_new_tab_button",
+                        testTag = "browser_menu_new_private_tab_button",
                         onClick = {
                             onDismiss()
-                            onNewTab()
+                            onNewPrivateTab()
                         },
                     )
                     SamsungMenuRowItem(

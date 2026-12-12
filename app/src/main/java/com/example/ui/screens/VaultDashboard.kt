@@ -389,7 +389,7 @@ fun VaultHomeCategoriesDashboard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.44f),
@@ -417,26 +417,31 @@ fun VaultHomeCategoriesDashboard(
                         timelineEntries.isEmpty() -> "Vault"
                         else -> activeDateLabel
                     }
-                    Surface(
-                        color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                        shape = RoundedCornerShape(50),
-                        shadowElevation = 6.dp,
-                        modifier = Modifier.height(42.dp),
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                        Surface(
+                            color = PhotosFloatingPillBg.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(50),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier.height(42.dp),
                         ) {
-                            Text(
-                                text = pillTitle,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                color = PhotosFloatingPillText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                            ) {
+                                Text(
+                                    text = pillTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = PhotosFloatingPillText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
 
@@ -647,7 +652,7 @@ fun VaultHomeCategoriesDashboard(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         ) {
             if (isSelectionActive) {
                 val chosenItems = filteredTimelineEntries.filter { it.uriString in selectedUris }
@@ -883,7 +888,7 @@ fun VaultCategoryDetailScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Surface(
                             color = Color.Black.copy(alpha = 0.44f),
@@ -911,26 +916,31 @@ fun VaultCategoryDetailScreen(
                         } else {
                             categoryTitle
                         }
-                        Surface(
-                            color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                            shape = RoundedCornerShape(50),
-                            shadowElevation = 6.dp,
-                            modifier = Modifier.height(42.dp),
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 20.dp),
+                            Surface(
+                                color = PhotosFloatingPillBg.copy(alpha = 0.94f),
+                                shape = RoundedCornerShape(50),
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.height(42.dp),
                             ) {
-                                Text(
-                                    text = pillLabel,
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    ),
-                                    color = PhotosFloatingPillText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                ) {
+                                    Text(
+                                        text = pillLabel,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        color = PhotosFloatingPillText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
 
@@ -2022,7 +2032,7 @@ private fun VaultFloatingBottomDock(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
             color = PhotosFloatingPillBg.copy(alpha = 0.95f),
@@ -2036,7 +2046,7 @@ private fun VaultFloatingBottomDock(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                    .padding(horizontal = 4.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2046,7 +2056,7 @@ private fun VaultFloatingBottomDock(
                     icon = if (activeTab == VaultBottomTab.TIMELINE) Icons.Rounded.PhotoLibrary else Icons.Outlined.PhotoLibrary,
                     onClick = onSelectTimeline,
                     testTag = "vault_nav_timeline",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.88f),
                 )
                 VaultDockCapsuleTab(
                     label = "Collections",
@@ -2054,9 +2064,9 @@ private fun VaultFloatingBottomDock(
                     icon = if (activeTab == VaultBottomTab.COLLECTIONS) Icons.Rounded.CollectionsBookmark else Icons.Outlined.CollectionsBookmark,
                     onClick = onSelectCollections,
                     testTag = "vault_nav_collections",
-                    modifier = Modifier.weight(1.1f),
+                    modifier = Modifier.weight(1.26f),
                 )
-                Box(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.weight(0.90f)) {
                     VaultDockCapsuleTab(
                         label = "Create",
                         selected = false,
@@ -2124,7 +2134,7 @@ private fun VaultFloatingBottomDock(
             shape = CircleShape,
             shadowElevation = 10.dp,
             modifier = Modifier
-                .size(58.dp)
+                .size(54.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onToggleSearch)
                 .minimumInteractiveComponentSize()
@@ -2135,7 +2145,7 @@ private fun VaultFloatingBottomDock(
                     imageVector = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
                     contentDescription = if (isSearchOpen) "Close search" else "Search vault",
                     tint = PhotosFloatingPillText,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(23.dp),
                 )
             }
         }
@@ -2164,7 +2174,7 @@ private fun VaultDockCapsuleTab(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2172,13 +2182,14 @@ private fun VaultDockCapsuleTab(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) PhotosFloatingPillText else PhotosFloatingPillMuted,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
+                    letterSpacing = (-0.2).sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 color = if (selected) PhotosFloatingPillText else PhotosFloatingPillMuted,

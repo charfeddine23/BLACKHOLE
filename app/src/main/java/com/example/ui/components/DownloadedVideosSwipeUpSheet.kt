@@ -471,7 +471,7 @@ fun DownloadedVideosSwipeUpSheet(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 // Subtle top-left collapse circle
                                 Surface(
@@ -502,31 +502,36 @@ fun DownloadedVideosSwipeUpSheet(
                                     selectedPlatform != null -> "$selectedPlatform · $activeDateLabel"
                                     else -> activeDateLabel
                                 }
-                                Surface(
-                                    color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                                    shape = RoundedCornerShape(50),
-                                    shadowElevation = 6.dp,
-                                    modifier = Modifier
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable(enabled = selectedPlatform != null) {
-                                            selectedPlatform = null
-                                        },
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.Center,
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                    Surface(
+                                        color = PhotosFloatingPillBg.copy(alpha = 0.94f),
+                                        shape = RoundedCornerShape(50),
+                                        shadowElevation = 6.dp,
+                                        modifier = Modifier
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable(enabled = selectedPlatform != null) {
+                                                selectedPlatform = null
+                                            },
                                     ) {
-                                        Text(
-                                            text = pillTitle,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                            color = PhotosFloatingPillText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        ) {
+                                            Text(
+                                                text = pillTitle,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontSize = 15.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = PhotosFloatingPillText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
 
@@ -688,8 +693,8 @@ fun DownloadedVideosSwipeUpSheet(
                             .fillMaxWidth()
                             .align(Alignment.BottomCenter)
                             .padding(
-                                start = 18.dp,
-                                end = 18.dp,
+                                start = 12.dp,
+                                end = 12.dp,
                                 bottom = safeInsets.bottom + 12.dp,
                             ),
                     ) {
@@ -767,7 +772,7 @@ private fun DownloadsFloatingBottomDock(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
             color = PhotosFloatingPillBg.copy(alpha = 0.95f),
@@ -781,7 +786,7 @@ private fun DownloadsFloatingBottomDock(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
+                    .padding(horizontal = 4.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -791,7 +796,7 @@ private fun DownloadsFloatingBottomDock(
                     icon = if (activeTab == DownloadsDockTab.VIDEOS) Icons.Rounded.VideoLibrary else Icons.Outlined.VideoLibrary,
                     onClick = onSelectVideos,
                     testTag = "downloads_nav_videos",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.86f),
                 )
                 DownloadsDockCapsuleTab(
                     label = "Collections",
@@ -799,7 +804,7 @@ private fun DownloadsFloatingBottomDock(
                     icon = if (activeTab == DownloadsDockTab.COLLECTIONS) Icons.Rounded.CollectionsBookmark else Icons.Outlined.CollectionsBookmark,
                     onClick = onSelectCollections,
                     testTag = "downloads_nav_collections",
-                    modifier = Modifier.weight(1.1f),
+                    modifier = Modifier.weight(1.28f),
                 )
                 DownloadsDockCapsuleTab(
                     label = "Browser",
@@ -807,7 +812,7 @@ private fun DownloadsFloatingBottomDock(
                     icon = Icons.Outlined.Public,
                     onClick = onOpenBrowser,
                     testTag = "downloaded_sheet_browser_toggle",
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.90f),
                 )
             }
         }
@@ -817,7 +822,7 @@ private fun DownloadsFloatingBottomDock(
             shape = CircleShape,
             shadowElevation = 10.dp,
             modifier = Modifier
-                .size(58.dp)
+                .size(54.dp)
                 .clip(CircleShape)
                 .clickable(onClick = onToggleSearch)
                 .minimumInteractiveComponentSize()
@@ -828,7 +833,7 @@ private fun DownloadsFloatingBottomDock(
                     imageVector = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
                     contentDescription = if (isSearchOpen) "Close search" else "Search downloads",
                     tint = PhotosFloatingPillText,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(23.dp),
                 )
             }
         }
@@ -857,7 +862,7 @@ private fun DownloadsDockCapsuleTab(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
@@ -865,13 +870,14 @@ private fun DownloadsDockCapsuleTab(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) PhotosFloatingPillText else PhotosFloatingPillMuted,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
+                    letterSpacing = (-0.2).sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 color = if (selected) PhotosFloatingPillText else PhotosFloatingPillMuted,

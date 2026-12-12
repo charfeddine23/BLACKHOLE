@@ -517,20 +517,26 @@ class CookieVaultManager private constructor(
         }
     }
 
-    suspend fun activateProfileSessionInWebView(): Int {
+    suspend fun activateProfileSessionInWebView(): Int = sessionSwitchMutex.withLock {
         val needsWipe = activeLiveBrowserProfile != null && activeLiveBrowserProfile != profile
         if (needsWipe || profile == BrowserProfile.VAULT) {
-            wipeLiveChromiumSessionData()
+            wipeLiveChromiumSessionDataLocked()
         }
         activeLiveBrowserProfile = profile
-        return if (_keepForeverEnabled.value) {
+        if (_keepForeverEnabled.value) {
             restoreVaultCookiesToWebView()
         } else {
             0
         }
     }
 
-    suspend fun wipeLiveChromiumSessionData() = withContext(Dispatchers.Main) {
+    suspend fun wipeLiveChromiumSessionData() {
+        sessionSwitchMutex.withLock {
+            wipeLiveChromiumSessionDataLocked()
+        }
+    }
+
+    private suspend fun wipeLiveChromiumSessionDataLocked() = withContext(Dispatchers.Main) {
         runCatching {
             val cm = CookieManager.getInstance()
             suspendCancellableCoroutine<Unit> { cont ->
@@ -895,6 +901,8 @@ class CookieVaultManager private constructor(
             "token_v2",
             "vuid",
         )
+
+        private val sessionSwitchMutex = Mutex()
 
         @Volatile
         private var activeLiveBrowserProfile: BrowserProfile? = null

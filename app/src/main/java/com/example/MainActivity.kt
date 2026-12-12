@@ -1,9 +1,11 @@
 package com.example
 
 import android.content.Intent
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -21,7 +23,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -33,7 +38,7 @@ class MainActivity : FragmentActivity() {
                     }
             }
         }
-        applyImmersiveFullscreen()
+        configureEdgeToEdgeBars()
         handleShareIntent(intent)
         setContent {
             BlackholeTheme {
@@ -44,13 +49,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        applyImmersiveFullscreen()
+        configureEdgeToEdgeBars()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
-            applyImmersiveFullscreen()
+            configureEdgeToEdgeBars()
         }
     }
 
@@ -60,11 +65,11 @@ class MainActivity : FragmentActivity() {
         handleShareIntent(intent)
     }
 
-    private fun applyImmersiveFullscreen() {
+    private fun configureEdgeToEdgeBars() {
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun handleShareIntent(intent: Intent?) {

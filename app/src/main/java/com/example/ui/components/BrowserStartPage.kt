@@ -192,9 +192,9 @@ internal fun BrowserStartPageHome(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.28f),
+                        color = Color.White.copy(alpha = 0.42f),
                         shape = CircleShape,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.42f)),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.55f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
@@ -243,18 +243,25 @@ internal fun BrowserStartPageHome(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(
-                        onClick = onOpenSettings,
+                    Surface(
+                        color = Color.White.copy(alpha = 0.42f),
+                        shape = CircleShape,
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.55f)),
                         modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenSettings)
                             .minimumInteractiveComponentSize()
                             .testTag("browser_start_settings_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Customize & Settings",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Customize & Settings",
+                                tint = Color(0xFF1A1D24),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
 
                     Box(
