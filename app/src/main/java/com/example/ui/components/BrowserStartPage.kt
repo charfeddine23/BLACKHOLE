@@ -2,6 +2,11 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -19,8 +24,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -30,13 +37,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,8 +67,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -77,7 +87,8 @@ import com.example.data.local.BrowserSearchEngine
 import com.example.data.local.SiteLogoFetcher
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.LogoLightBacking
+import com.example.ui.theme.SamsungFrostedHeroFill
+import com.example.ui.theme.SamsungFrostedSearchFill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -92,6 +103,11 @@ internal fun BrowserStartPageHome(
     enableEditableSpeedDials: Boolean,
     isVaultPrivateBrowser: Boolean,
     syncedDomainsCount: Int,
+    exitButtonLabel: String = "Videos",
+    heroBannerDismissed: Boolean = false,
+    onDismissHeroBanner: () -> Unit = {},
+    onHeroPrimaryAction: () -> Unit = {},
+    onExitBrowser: () -> Unit = {},
     onFocusSearchBar: () -> Unit,
     onOpenShortcut: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -152,117 +168,81 @@ internal fun BrowserStartPageHome(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
             .testTag("browser_start_page_home"),
     ) {
+        SamsungAuroraHomeBackground(isVaultPrivateBrowser = isVaultPrivateBrowser)
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // Clean Minimal Top Utility Row (Edit Speed Dials on start, Settings & Protection Badge on end)
+            // Top Header Row: Back pill on left + Sliders & Profile Badge on right (matches Samsung Browser Beta)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (enableEditableSpeedDials) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.28f),
+                        shape = CircleShape,
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.42f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onExitBrowser)
+                            .testTag("browser_exit_fullscreen_button"),
                     ) {
-                        Surface(
-                            color = palette.surfaceElevated,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { openAddSiteModal() }
-                                .testTag("browser_add_pinned_site_button"),
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Add,
-                                    contentDescription = "Add site",
-                                    tint = palette.accent,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Add",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = palette.textPrimary,
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = if (isEditingPinnedSites) palette.accentContainer else palette.surfaceElevated,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { isEditingPinnedSites = !isEditingPinnedSites }
-                                .testTag("browser_edit_pinned_sites_button"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Edit sites",
-                                    tint = if (isEditingPinnedSites) palette.accent else palette.textSecondary,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = if (isEditingPinnedSites) "Done" else "Edit",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (isEditingPinnedSites) palette.accent else palette.textPrimary,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Back to $exitButtonLabel",
+                                tint = Color(0xFF1A1D24),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = exitButtonLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color(0xFF1A1D24),
+                            )
                         }
                     }
-                } else {
-                    Spacer(modifier = Modifier.width(1.dp))
+
+                    if (enableEditableSpeedDials && isEditingPinnedSites) {
+                        Surface(
+                            color = Color(0xFF11131A),
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { isEditingPinnedSites = false }
+                                .testTag("browser_edit_pinned_sites_button"),
+                        ) {
+                            Text(
+                                text = "Done",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Surface(
-                        color = palette.surfaceElevated,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(onClick = onOpenSiteInfo)
-                            .testTag("browser_home_vault_badge"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (syncedDomainsCount > 0) EmeraldPulse else palette.accent),
-                            )
-                            Text(
-                                text = if (syncedDomainsCount > 0) "$syncedDomainsCount Protected" else "Protection",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = palette.textSecondary,
-                            )
-                        }
-                    }
-
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier
@@ -271,116 +251,206 @@ internal fun BrowserStartPageHome(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Browser settings",
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(20.dp),
+                            contentDescription = "Customize & Settings",
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
                         )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = if (isVaultPrivateBrowser) {
+                                        listOf(Color(0xFF5D54E8), Color(0xFF2F2878))
+                                    } else {
+                                        listOf(Color(0xFF3A82F6), Color(0xFF21469A))
+                                    },
+                                ),
+                            )
+                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            .clickable(onClick = onOpenSiteInfo)
+                            .testTag("browser_home_vault_badge"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isVaultPrivateBrowser) {
+                                Icons.Rounded.VisibilityOff
+                            } else {
+                                Icons.Rounded.VerifiedUser
+                            },
+                            contentDescription = "Privacy & Session Status",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp),
+                        )
+                        if (syncedDomainsCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(2.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(EmeraldPulse)
+                                    .border(1.dp, Color.White, CircleShape),
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // World-Class Browser Header (Calm Incognito vs Clean Standard Greeting)
-            if (palette.isIncognito || isVaultPrivateBrowser) {
-                Box(
+            // Frosted Glass Promo Hero Card (matches Samsung Browser Beta banner)
+            AnimatedVisibility(
+                visible = !heroBannerDismissed,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Surface(
+                    color = SamsungFrostedHeroFill,
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.52f)),
+                    shadowElevation = 2.dp,
                     modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(palette.accentContainer),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .padding(bottom = 18.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.VisibilityOff,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(28.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 18.dp),
+                    ) {
+                        // Tilted 3D Frosted Planet Orb on right
+                        SamsungGlassPlanetOrb(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .size(116.dp)
+                                .offset(x = 8.dp, y = 12.dp),
+                        )
+
+                        // Top-right close icon button
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.08f))
+                                .clickable(onClick = onDismissHeroBanner),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Dismiss banner",
+                                tint = Color(0xFF2B2F3A),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 108.dp),
+                        ) {
+                            Text(
+                                text = if (isVaultPrivateBrowser) "Private Browser" else "Media Browser",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color(0xFF101218),
+                            )
+                            Text(
+                                text = if (isVaultPrivateBrowser) "for Isolated Vault" else "for Downloads",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color(0xFF101218),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (isVaultPrivateBrowser) {
+                                    "Zero shared cookies, history, or traces."
+                                } else {
+                                    "Stream cleanly and save media faster."
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                color = Color(0xFF2E3340),
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Surface(
+                                color = Color(0xFF0A0B0F),
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onHeroPrimaryAction),
+                            ) {
+                                Text(
+                                    text = if (isVaultPrivateBrowser) "Privacy Shield" else "View Downloads",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = if (isVaultPrivateBrowser) "Vault Private Browser" else "Incognito Mode",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "History is never saved and session data stays isolated",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(palette.accentContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Public,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(27.dp),
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = "Fast & Private Browsing",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary,
-                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Centered Hero Search Pill (tap focuses Omnibox cleanly)
+            // Centered Translucent Pill Search Bar ("Search or URL")
             Surface(
-                color = palette.surface,
+                color = SamsungFrostedSearchFill,
                 shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(0.8.dp, palette.outline.copy(alpha = 0.5f)),
-                tonalElevation = 2.dp,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
-                    .height(50.dp)
+                    .height(52.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .clickable(onClick = onFocusSearchBar)
                     .testTag("browser_start_hero_search"),
             ) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = palette.accent,
-                        modifier = Modifier.size(21.dp),
+                        contentDescription = "Search",
+                        tint = Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(21.dp),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Search ${searchEngine.label} or type URL...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary,
+                        text = "Search or URL",
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Normal,
+                        ),
+                        color = Color.White.copy(alpha = 0.92f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // Clean 4-Column Quick Access Speed Dial Grid
+            // 5-Column Samsung Browser Beta Speed Dial Grid (Crisp White Squircle Icons + White Labels)
             LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(5),
                 contentPadding = PaddingValues(top = 4.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -400,12 +470,12 @@ internal fun BrowserStartPageHome(
                                     }
                                 },
                                 onLongClick = if (enableEditableSpeedDials) {
-                                    { openEditSiteModal(item) }
+                                    { isEditingPinnedSites = true; openEditSiteModal(item) }
                                 } else {
                                     null
                                 },
                             )
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 3.dp)
                             .testTag("speed_dial_${item.label.lowercase().replace(" ", "_")}"),
                     ) {
                         Column(
@@ -427,8 +497,13 @@ internal fun BrowserStartPageHome(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
+                                    shadow = Shadow(
+                                        color = Color.Black.copy(alpha = 0.18f),
+                                        offset = Offset(0f, 1f),
+                                        blurRadius = 3f,
+                                    ),
                                 ),
-                                color = palette.textPrimary,
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
@@ -458,7 +533,7 @@ internal fun BrowserStartPageHome(
                                     .align(Alignment.TopStart)
                                     .size(20.dp)
                                     .clip(CircleShape)
-                                    .background(palette.accent)
+                                    .background(Color(0xFF1A1D26))
                                     .clickable { openEditSiteModal(item) }
                                     .testTag("speed_dial_edit_${item.id}"),
                                 contentAlignment = Alignment.Center,
@@ -466,7 +541,7 @@ internal fun BrowserStartPageHome(
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
                                     contentDescription = "Edit ${item.label}",
-                                    tint = palette.onAccent,
+                                    tint = Color.White,
                                     modifier = Modifier.size(12.dp),
                                 )
                             }
@@ -481,37 +556,28 @@ internal fun BrowserStartPageHome(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable { openAddSiteModal() }
-                                .padding(vertical = 4.dp)
+                                .padding(vertical = 3.dp)
                                 .testTag("speed_dial_add_tile"),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(52.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(palette.surfaceElevated)
+                                    .clip(RoundedCornerShape(17.dp))
+                                    .background(Color.White.copy(alpha = 0.34f))
                                     .border(
-                                        width = 1.dp,
-                                        color = palette.outline.copy(alpha = 0.6f),
-                                        shape = RoundedCornerShape(18.dp),
+                                        width = 0.9.dp,
+                                        color = Color.White.copy(alpha = 0.42f),
+                                        shape = RoundedCornerShape(17.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Add new site",
-                                    tint = palette.accent,
+                                    tint = Color.White,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
-                            Spacer(modifier = Modifier.height(7.dp))
-                            Text(
-                                text = "Add Site",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                            )
                         }
                     }
                 }
@@ -572,7 +638,7 @@ internal fun BrowserStartPageHome(
                                         glyph = previewTitle.take(2).replaceFirstChar { it.uppercaseChar() },
                                         isPlayIcon = false,
                                         logoPath = previewLogoPath,
-                                        tileColors = listOf(palette.surfaceElevated, palette.surface),
+                                        tileColors = listOf(Color(0xFF3A82F6), Color(0xFF1E50C8)),
                                         isEditing = false,
                                     )
                                     if (isFetchingPreviewLogo) {
@@ -767,68 +833,84 @@ private fun SpeedDialSiteIconBox(
     }
 
     val logo = decodedLogo
-    val tileShape = RoundedCornerShape(18.dp)
-    val borderColor = if (isEditing) palette.accent else palette.outline.copy(alpha = 0.4f)
-    val borderWidth = if (isEditing) 1.4.dp else 0.75.dp
+    val tileShape = RoundedCornerShape(17.dp)
+    val borderColor = if (isEditing) palette.accent else Color.White.copy(alpha = 0.72f)
+    val borderWidth = if (isEditing) 1.5.dp else 0.75.dp
 
     if (logo != null) {
-        val backdropColor = when {
-            !logo.hasTransparentEdges -> Color.Transparent
-            logo.needsLightCardBacking -> LogoLightBacking
-            else -> palette.surfaceElevated
-        }
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(tileShape)
-                .background(backdropColor)
-                .border(width = borderWidth, color = borderColor, shape = tileShape),
-            contentAlignment = Alignment.Center,
+        Surface(
+            color = Color.White,
+            shape = tileShape,
+            shadowElevation = 2.dp,
+            border = BorderStroke(borderWidth, borderColor),
+            modifier = Modifier.size(52.dp),
         ) {
-            Image(
-                bitmap = logo.bitmap.asImageBitmap(),
-                contentDescription = label,
-                contentScale = if (logo.hasTransparentEdges) ContentScale.Fit else ContentScale.Crop,
-                modifier = if (logo.hasTransparentEdges) {
-                    Modifier
-                        .fillMaxSize()
-                        .padding(7.dp)
-                } else {
-                    Modifier.fillMaxSize()
-                },
-            )
-        }
-    } else {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(tileShape)
-                .background(
-                    if (tileColors.size > 1) {
-                        Brush.linearGradient(tileColors)
+            Box(contentAlignment = Alignment.Center) {
+                Image(
+                    bitmap = logo.bitmap.asImageBitmap(),
+                    contentDescription = label,
+                    contentScale = if (logo.hasTransparentEdges) ContentScale.Fit else ContentScale.Crop,
+                    modifier = if (logo.hasTransparentEdges) {
+                        Modifier
+                            .fillMaxSize()
+                            .padding(8.dp)
                     } else {
-                        SolidColor(tileColors.first())
+                        Modifier.fillMaxSize()
                     },
                 )
-                .border(width = borderWidth, color = borderColor, shape = tileShape),
-            contentAlignment = Alignment.Center,
+            }
+        }
+    } else {
+        val brandColor = tileColors.firstOrNull() ?: Color(0xFF1A73E8)
+        Surface(
+            color = Color.White,
+            shape = tileShape,
+            shadowElevation = 2.dp,
+            border = BorderStroke(borderWidth, borderColor),
+            modifier = Modifier.size(52.dp),
         ) {
-            if (isPlayIcon) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = label,
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp),
-                )
-            } else {
-                Text(
-                    text = glyph,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (glyph.length > 2) 14.sp else 19.sp,
-                    ),
-                    color = Color.White,
-                )
+            Box(contentAlignment = Alignment.Center) {
+                if (isPlayIcon) {
+                    Surface(
+                        color = brandColor,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(24.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = label,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (tileColors.size > 1) {
+                                    Brush.linearGradient(tileColors)
+                                } else {
+                                    SolidColor(brandColor)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = glyph,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (glyph.length > 2) 11.sp else 15.sp,
+                            ),
+                            color = Color.White,
+                        )
+                    }
+                }
             }
         }
     }

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,26 +31,25 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -64,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -75,14 +74,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.PhotosAccentBlue
 import com.example.ui.theme.PhotosAccentBlueContainer
-import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosMosaicBg
 import com.example.ui.theme.PhotosOnAccentBlue
 import com.example.ui.theme.PhotosOutlineSubtle
 import com.example.ui.theme.PhotosSurfaceDark
@@ -202,21 +200,115 @@ internal fun buildVaultTimelineSections(
     return result
 }
 
+private data class VaultMosaicSlot(
+    val entry: VaultFileEntry,
+    val weight: Float,
+)
+
+private data class VaultMosaicRow(
+    val key: String,
+    val datePillLabel: String,
+    val slots: List<VaultMosaicSlot>,
+    val rowHeight: Dp,
+)
+
+private fun buildVaultMosaicRows(
+    entries: List<VaultFileEntry>,
+    isWideScreen: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+): List<VaultMosaicRow> {
+    if (entries.isEmpty()) return emptyList()
+
+    val sorted = entries.sortedWith(
+        compareByDescending<VaultFileEntry> { it.lastModifiedMs }
+            .thenBy { it.displayTitle },
+    )
+
+    val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    val todayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+    cal.add(Calendar.DAY_OF_YEAR, -1)
+    val yesterdayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+    val pillFmt = SimpleDateFormat("EEE, MMM d", Locale.US)
+    val dayCal = Calendar.getInstance()
+
+    fun resolvePillLabel(ts: Long): String {
+        if (ts <= 0L) return "Vault"
+        dayCal.timeInMillis = ts
+        val key = dayCal.get(Calendar.YEAR) * 1000L + dayCal.get(Calendar.DAY_OF_YEAR)
+        return when (key) {
+            todayKey -> "Today"
+            yesterdayKey -> "Yesterday"
+            else -> pillFmt.format(Date(ts))
+        }
+    }
+
+    val rows = ArrayList<VaultMosaicRow>()
+    var idx = 0
+    var rowCycle = 0
+    val maxPerRow = if (isWideScreen) 3 else 2
+
+    while (idx < sorted.size) {
+        val remaining = sorted.size - idx
+        val takeCount = minOf(maxPerRow, remaining)
+        val slice = sorted.subList(idx, idx + takeCount)
+        val pillLabel = resolvePillLabel(slice.first().lastModifiedMs)
+
+        val (weights, heightDp) = if (isWideScreen) {
+            when (takeCount) {
+                1 -> listOf(1f) to 230.dp
+                2 -> if (rowCycle % 2 == 0) listOf(0.44f, 0.56f) to 260.dp else listOf(0.56f, 0.44f) to 260.dp
+                else -> when (rowCycle % 3) {
+                    0 -> listOf(0.32f, 0.38f, 0.30f) to 240.dp
+                    1 -> listOf(0.40f, 0.28f, 0.32f) to 260.dp
+                    else -> listOf(0.30f, 0.32f, 0.38f) to 250.dp
+                }
+            }
+        } else {
+            when (takeCount) {
+                1 -> listOf(1f) to 220.dp
+                else -> when (rowCycle % 3) {
+                    0 -> listOf(0.56f, 0.44f) to 210.dp
+                    1 -> listOf(0.42f, 0.58f) to 272.dp
+                    else -> listOf(0.58f, 0.42f) to 272.dp
+                }
+            }
+        }
+
+        val slots = slice.mapIndexed { i, e ->
+            VaultMosaicSlot(entry = e, weight = weights.getOrElse(i) { 1f })
+        }
+        rows += VaultMosaicRow(
+            key = "vault_row_${slice.joinToString("_") { it.uriString }}",
+            datePillLabel = pillLabel,
+            slots = slots,
+            rowHeight = heightDp,
+        )
+        idx += takeCount
+        rowCycle++
+    }
+    return rows
+}
+
 @Composable
 fun VaultPhotosTimelineGrid(
     entries: List<VaultFileEntry>,
     cipher: VaultCipher,
     selectedUris: Set<String>,
     onToggleSelection: (VaultFileEntry) -> Unit,
-    onToggleGroupSelection: (List<VaultFileEntry>) -> Unit,
     onOpenEntry: (VaultFileEntry) -> Unit,
     emptyStateContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    contentBottomPadding: Dp = 16.dp,
+    listState: LazyListState = rememberLazyListState(),
+    onActiveDateChanged: (String) -> Unit = {},
+    contentTopPadding: Dp = 0.dp,
+    contentBottomPadding: Dp = 104.dp,
 ) {
     if (entries.isEmpty()) {
         Box(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .background(PhotosMosaicBg)
+                .padding(top = contentTopPadding, bottom = contentBottomPadding),
             contentAlignment = Alignment.Center,
         ) {
             emptyStateContent()
@@ -224,9 +316,7 @@ fun VaultPhotosTimelineGrid(
         return
     }
 
-    val timelineItems = remember(entries) { buildVaultTimelineSections(entries) }
     val isSelectionMode = selectedUris.isNotEmpty()
-    val gridState = rememberLazyGridState()
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -234,89 +324,59 @@ fun VaultPhotosTimelineGrid(
     var isDraggingFastScroll by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
 
-    val scrollFraction by remember(timelineItems.size) {
-        derivedStateOf {
-            val total = (timelineItems.size - 1).coerceAtLeast(1)
-            val visibleCount = gridState.layoutInfo.visibleItemsInfo.size
-            val maxFirst = (timelineItems.size - visibleCount).coerceAtLeast(1)
-            (gridState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat())
-                .coerceIn(0f, 1f)
-                .takeIf { total > 0 } ?: 0f
-        }
-    }
-
-    val activeBubbleLabel by remember(timelineItems) {
-        derivedStateOf {
-            val firstIdx = gridState.firstVisibleItemIndex.coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
-            var label = ""
-            for (i in firstIdx downTo 0) {
-                val item = timelineItems[i]
-                if (item is VaultTimelineItem.Header) {
-                    label = item.bubbleLabel
-                    break
-                }
-            }
-            if (label.isBlank()) {
-                (timelineItems.firstOrNull() as? VaultTimelineItem.Header)?.bubbleLabel.orEmpty()
-            } else {
-                label
-            }
-        }
-    }
-
-    val showFastScroller = entries.size > 12 && timelineItems.isNotEmpty()
-    val showFastScrollOverlay = showFastScroller && (gridState.isScrollInProgress || isDraggingFastScroll)
-    val thumbFraction = if (isDraggingFastScroll) dragFraction else scrollFraction
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(PhotosBgDark),
+            .background(PhotosMosaicBg),
     ) {
-        val columnCount = when {
-            maxWidth >= 840.dp -> 5
-            maxWidth >= 600.dp -> 4
-            else -> 3
+        val isWideScreen = maxWidth >= 600.dp
+        val mosaicRows = remember(entries, isWideScreen) {
+            buildVaultMosaicRows(entries, isWideScreen = isWideScreen)
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columnCount),
-            state = gridState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = contentBottomPadding),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        val scrollFraction by remember(mosaicRows.size) {
+            derivedStateOf {
+                val visibleCount = listState.layoutInfo.visibleItemsInfo.size
+                val maxFirst = (mosaicRows.size - visibleCount).coerceAtLeast(1)
+                (listState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+            }
+        }
+
+        val activeDateLabel by remember(mosaicRows) {
+            derivedStateOf {
+                val firstIdx = listState.firstVisibleItemIndex.coerceIn(0, (mosaicRows.size - 1).coerceAtLeast(0))
+                mosaicRows.getOrNull(firstIdx)?.datePillLabel ?: "Vault"
+            }
+        }
+
+        LaunchedEffect(activeDateLabel) {
+            onActiveDateChanged(activeDateLabel)
+        }
+
+        val showFastScroller = mosaicRows.size > 6
+        val showFastScrollOverlay = showFastScroller && (listState.isScrollInProgress || isDraggingFastScroll)
+        val thumbFraction = if (isDraggingFastScroll) dragFraction else scrollFraction
+
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = contentTopPadding, bottom = contentBottomPadding),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("vault_gallery_grid"),
         ) {
             items(
-                items = timelineItems,
-                key = { item ->
-                    when (item) {
-                        is VaultTimelineItem.Header -> "hdr_${item.dayKey}"
-                        is VaultTimelineItem.MediaItem -> "media_${item.entry.uriString}"
-                    }
-                },
-                span = { item ->
-                    when (item) {
-                        is VaultTimelineItem.Header -> GridItemSpan(maxLineSpan)
-                        is VaultTimelineItem.MediaItem -> GridItemSpan(1)
-                    }
-                },
-            ) { item ->
-                when (item) {
-                    is VaultTimelineItem.Header -> {
-                        val allGroupSelected = item.entries.isNotEmpty() &&
-                            item.entries.all { it.uriString in selectedUris }
-                        VaultDateSectionHeader(
-                            title = item.title,
-                            isSelectionMode = isSelectionMode,
-                            allSelected = allGroupSelected,
-                            onToggleGroupSelection = { onToggleGroupSelection(item.entries) },
-                        )
-                    }
-                    is VaultTimelineItem.MediaItem -> {
-                        val entry = item.entry
+                items = mosaicRows,
+                key = { it.key },
+            ) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(row.rowHeight),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    row.slots.forEach { slot ->
+                        val entry = slot.entry
                         val isSelected = entry.uriString in selectedUris
                         VaultPhotosMediaTile(
                             entry = entry,
@@ -331,6 +391,9 @@ fun VaultPhotosTimelineGrid(
                                 }
                             },
                             onLongClick = { onToggleSelection(entry) },
+                            modifier = Modifier
+                                .weight(slot.weight)
+                                .fillMaxHeight(),
                         )
                     }
                 }
@@ -346,26 +409,26 @@ fun VaultPhotosTimelineGrid(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(48.dp)
-                    .padding(top = 12.dp, bottom = contentBottomPadding + 12.dp)
+                    .width(44.dp)
+                    .padding(top = 64.dp, bottom = contentBottomPadding + 8.dp)
                     .onSizeChanged { trackHeightPx = it.height }
-                    .pointerInput(timelineItems.size, trackHeightPx) {
+                    .pointerInput(mosaicRows.size, trackHeightPx) {
                         detectVerticalDragGestures(
                             onDragStart = { offset ->
                                 isDraggingFastScroll = true
                                 val frac = (offset.y / trackHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                                 dragFraction = frac
-                                val target = (frac * (timelineItems.size - 1)).roundToInt()
-                                    .coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
-                                coroutineScope.launch { gridState.scrollToItem(target) }
+                                val target = (frac * (mosaicRows.size - 1)).roundToInt()
+                                    .coerceIn(0, (mosaicRows.size - 1).coerceAtLeast(0))
+                                coroutineScope.launch { listState.scrollToItem(target) }
                             },
                             onVerticalDrag = { change, _ ->
                                 change.consume()
                                 val frac = (change.position.y / trackHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                                 dragFraction = frac
-                                val target = (frac * (timelineItems.size - 1)).roundToInt()
-                                    .coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
-                                coroutineScope.launch { gridState.scrollToItem(target) }
+                                val target = (frac * (mosaicRows.size - 1)).roundToInt()
+                                    .coerceIn(0, (mosaicRows.size - 1).coerceAtLeast(0))
+                                coroutineScope.launch { listState.scrollToItem(target) }
                             },
                             onDragEnd = { isDraggingFastScroll = false },
                             onDragCancel = { isDraggingFastScroll = false },
@@ -384,15 +447,15 @@ fun VaultPhotosTimelineGrid(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        if (activeBubbleLabel.isNotBlank()) {
+                        if (activeDateLabel.isNotBlank()) {
                             Surface(
-                                color = PhotosSurfaceElevated,
+                                color = PhotosSurfaceElevated.copy(alpha = 0.94f),
                                 shape = RoundedCornerShape(50),
                                 border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
-                                shadowElevation = 4.dp,
+                                shadowElevation = 6.dp,
                             ) {
                                 Text(
-                                    text = activeBubbleLabel,
+                                    text = activeDateLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = PhotosTextPrimary,
                                     maxLines = 1,
@@ -406,9 +469,9 @@ fun VaultPhotosTimelineGrid(
                             color = if (isDraggingFastScroll) PhotosAccentBlue else PhotosSurfaceElevated,
                             shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
                             border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
-                            shadowElevation = 4.dp,
+                            shadowElevation = 6.dp,
                             modifier = Modifier
-                                .width(36.dp)
+                                .width(34.dp)
                                 .height(48.dp)
                                 .testTag("vault_fast_scroller_thumb"),
                         ) {
@@ -428,48 +491,6 @@ fun VaultPhotosTimelineGrid(
     }
 }
 
-@Composable
-private fun VaultDateSectionHeader(
-    title: String,
-    isSelectionMode: Boolean,
-    allSelected: Boolean,
-    onToggleGroupSelection: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 0.dp, top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-            ),
-            color = PhotosTextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-
-        if (isSelectionMode) {
-            IconButton(
-                onClick = onToggleGroupSelection,
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    imageVector = if (allSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (allSelected) "Deselect $title" else "Select all from $title",
-                    tint = if (allSelected) PhotosAccentBlue else PhotosTextSecondary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VaultPhotosMediaTile(
@@ -479,6 +500,7 @@ private fun VaultPhotosMediaTile(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val isVideo = entry.category == VaultCategory.VIDEOS
@@ -499,11 +521,11 @@ private fun VaultPhotosMediaTile(
     }
 
     val tileScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.90f else 1f,
+        targetValue = if (isSelected) 0.88f else 1f,
         label = "vault_tile_scale",
     )
     val tileCorner by animateDpAsState(
-        targetValue = if (isSelected) 16.dp else 12.dp,
+        targetValue = if (isSelected) 12.dp else 0.dp,
         label = "vault_tile_corner",
     )
 
@@ -511,12 +533,9 @@ private fun VaultPhotosMediaTile(
     val durationMs = thumbResult?.durationMs ?: 0L
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.95f)
-            .clip(RoundedCornerShape(14.dp))
+        modifier = modifier
             .background(
-                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.35f) else Color.Transparent,
+                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.35f) else PhotosMosaicBg,
             )
             .combinedClickable(
                 onClick = onClick,
@@ -533,10 +552,16 @@ private fun VaultPhotosMediaTile(
                 }
                 .clip(RoundedCornerShape(tileCorner))
                 .background(PhotosSurfaceDark)
-                .border(
-                    width = if (isSelected) 1.5.dp else 0.6.dp,
-                    color = if (isSelected) PhotosAccentBlue else PhotosOutlineSubtle.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(tileCorner),
+                .then(
+                    if (isSelected) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = PhotosAccentBlue,
+                            shape = RoundedCornerShape(tileCorner),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
         ) {
             if (bitmap != null) {
@@ -550,7 +575,11 @@ private fun VaultPhotosMediaTile(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(PhotosSurfaceDark),
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(PhotosSurfaceDark, PhotosSurfaceElevated),
+                            ),
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -563,35 +592,44 @@ private fun VaultPhotosMediaTile(
             }
 
             if (isVideo) {
-                Surface(
-                    color = Color.Black.copy(alpha = 0.62f),
-                    shape = RoundedCornerShape(8.dp),
+                Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Video ${entry.displayTitle}",
-                            tint = Color.White,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        if (durationMs > 0L) {
-                            Spacer(modifier = Modifier.width(2.dp))
-                            Text(
-                                text = formatDurationMs(durationMs),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.42f),
+                                    Color.Transparent,
                                 ),
-                                color = Color.White,
-                            )
-                        }
+                            ),
+                        ),
+                )
+
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (durationMs > 0L) {
+                        Text(
+                            text = formatDurationMs(durationMs),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = Color.White,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircle,
+                        contentDescription = "Video ${entry.displayTitle}",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
                 }
             }
         }
@@ -630,7 +668,7 @@ private suspend fun loadVaultMediaThumb(
             decodeVideoThumbAndDuration(context, cipher, entry)
         } else {
             VaultCachedThumb(
-                bitmap = decodePhotoThumb(cipher, entry, maxDim = 420),
+                bitmap = decodePhotoThumb(cipher, entry, maxDim = 540),
                 durationMs = 0L,
             )
         }

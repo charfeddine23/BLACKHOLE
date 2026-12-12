@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,24 +31,21 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -76,7 +72,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -84,13 +79,12 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.DownloadedVideoEntity
 import com.example.ui.theme.PhotosAccentBlue
 import com.example.ui.theme.PhotosAccentBlueContainer
-import com.example.ui.theme.PhotosBgDark
+import com.example.ui.theme.PhotosMosaicBg
 import com.example.ui.theme.PhotosOnAccentBlue
 import com.example.ui.theme.PhotosOutlineSubtle
 import com.example.ui.theme.PhotosSurfaceDark
 import com.example.ui.theme.PhotosSurfaceElevated
 import com.example.ui.theme.PhotosTextPrimary
-import com.example.ui.theme.PhotosTextSecondary
 import com.example.util.formatDurationMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -200,19 +194,108 @@ internal fun buildDownloadTimelineSections(
     return result
 }
 
+private data class DownloadMosaicSlot(
+    val video: DownloadedVideoEntity,
+    val weight: Float,
+)
+
+private data class DownloadMosaicRow(
+    val key: String,
+    val datePillLabel: String,
+    val slots: List<DownloadMosaicSlot>,
+    val rowHeight: Dp,
+)
+
+private fun buildDownloadMosaicRows(
+    videos: List<DownloadedVideoEntity>,
+    isWideScreen: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+): List<DownloadMosaicRow> {
+    if (videos.isEmpty()) return emptyList()
+
+    val sorted = videos.sortedWith(
+        compareByDescending<DownloadedVideoEntity> { it.createdAt }
+            .thenBy { it.title },
+    )
+
+    val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    val todayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+    cal.add(Calendar.DAY_OF_YEAR, -1)
+    val yesterdayKey = cal.get(Calendar.YEAR) * 1000L + cal.get(Calendar.DAY_OF_YEAR)
+    val pillFmt = SimpleDateFormat("EEE, MMM d", Locale.US)
+    val dayCal = Calendar.getInstance()
+
+    fun resolvePillLabel(ts: Long): String {
+        if (ts <= 0L) return "Downloads"
+        dayCal.timeInMillis = ts
+        val key = dayCal.get(Calendar.YEAR) * 1000L + dayCal.get(Calendar.DAY_OF_YEAR)
+        return when (key) {
+            todayKey -> "Today"
+            yesterdayKey -> "Yesterday"
+            else -> pillFmt.format(Date(ts))
+        }
+    }
+
+    val rows = ArrayList<DownloadMosaicRow>()
+    var idx = 0
+    var rowCycle = 0
+    val maxPerRow = if (isWideScreen) 3 else 2
+
+    while (idx < sorted.size) {
+        val remaining = sorted.size - idx
+        val takeCount = minOf(maxPerRow, remaining)
+        val slice = sorted.subList(idx, idx + takeCount)
+        val pillLabel = resolvePillLabel(slice.first().createdAt)
+
+        val (weights, heightDp) = if (isWideScreen) {
+            when (takeCount) {
+                1 -> listOf(1f) to 230.dp
+                2 -> if (rowCycle % 2 == 0) listOf(0.44f, 0.56f) to 260.dp else listOf(0.56f, 0.44f) to 260.dp
+                else -> when (rowCycle % 3) {
+                    0 -> listOf(0.32f, 0.38f, 0.30f) to 240.dp
+                    1 -> listOf(0.40f, 0.28f, 0.32f) to 260.dp
+                    else -> listOf(0.30f, 0.32f, 0.38f) to 250.dp
+                }
+            }
+        } else {
+            when (takeCount) {
+                1 -> listOf(1f) to 220.dp
+                else -> when (rowCycle % 3) {
+                    0 -> listOf(0.56f, 0.44f) to 210.dp
+                    1 -> listOf(0.42f, 0.58f) to 272.dp
+                    else -> listOf(0.58f, 0.42f) to 272.dp
+                }
+            }
+        }
+
+        val slots = slice.mapIndexed { i, v ->
+            DownloadMosaicSlot(video = v, weight = weights.getOrElse(i) { 1f })
+        }
+        rows += DownloadMosaicRow(
+            key = "dl_row_${slice.joinToString("_") { it.id.toString() }}",
+            datePillLabel = pillLabel,
+            slots = slots,
+            rowHeight = heightDp,
+        )
+        idx += takeCount
+        rowCycle++
+    }
+    return rows
+}
+
 @Composable
 internal fun DownloadedVideosPhotosGrid(
     videos: List<DownloadedVideoEntity>,
-    gridState: LazyGridState,
+    listState: LazyListState,
     selectedIds: Set<Long>,
     onToggleSelection: (DownloadedVideoEntity) -> Unit,
-    onToggleGroupSelection: (List<DownloadedVideoEntity>) -> Unit,
     onOpenVideo: (DownloadedVideoEntity) -> Unit,
+    onActiveDateChanged: (String) -> Unit = {},
     onFastScrollDragChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
-    contentBottomPadding: Dp = 20.dp,
+    contentTopPadding: Dp = 0.dp,
+    contentBottomPadding: Dp = 104.dp,
 ) {
-    val timelineItems = remember(videos) { buildDownloadTimelineSections(videos) }
     val isSelectionMode = selectedIds.isNotEmpty()
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -225,90 +308,59 @@ internal fun DownloadedVideosPhotosGrid(
         onFastScrollDragChanged(isDraggingFastScroll)
     }
 
-    val scrollFraction by remember(timelineItems.size) {
-        derivedStateOf {
-            val total = (timelineItems.size - 1).coerceAtLeast(1)
-            val visibleCount = gridState.layoutInfo.visibleItemsInfo.size
-            val maxFirst = (timelineItems.size - visibleCount).coerceAtLeast(1)
-            (gridState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat())
-                .coerceIn(0f, 1f)
-                .takeIf { total > 0 } ?: 0f
-        }
-    }
-
-    val activeBubbleLabel by remember(timelineItems) {
-        derivedStateOf {
-            val firstIdx = gridState.firstVisibleItemIndex.coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
-            var label = ""
-            for (i in firstIdx downTo 0) {
-                val item = timelineItems[i]
-                if (item is DownloadTimelineItem.Header) {
-                    label = item.bubbleLabel
-                    break
-                }
-            }
-            if (label.isBlank()) {
-                (timelineItems.firstOrNull() as? DownloadTimelineItem.Header)?.bubbleLabel.orEmpty()
-            } else {
-                label
-            }
-        }
-    }
-
-    val showFastScroller = videos.size > 12 && timelineItems.isNotEmpty()
-    val showFastScrollOverlay = showFastScroller && (gridState.isScrollInProgress || isDraggingFastScroll)
-    val thumbFraction = if (isDraggingFastScroll) dragFraction else scrollFraction
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(PhotosBgDark),
+            .background(PhotosMosaicBg),
     ) {
-        val columnCount = when {
-            maxWidth >= 840.dp -> 5
-            maxWidth >= 600.dp -> 4
-            else -> 3
+        val isWideScreen = maxWidth >= 600.dp
+        val mosaicRows = remember(videos, isWideScreen) {
+            buildDownloadMosaicRows(videos, isWideScreen = isWideScreen)
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columnCount),
-            state = gridState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = contentBottomPadding),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        val scrollFraction by remember(mosaicRows.size) {
+            derivedStateOf {
+                val visibleCount = listState.layoutInfo.visibleItemsInfo.size
+                val maxFirst = (mosaicRows.size - visibleCount).coerceAtLeast(1)
+                (listState.firstVisibleItemIndex.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+            }
+        }
+
+        val activeDateLabel by remember(mosaicRows) {
+            derivedStateOf {
+                val firstIdx = listState.firstVisibleItemIndex.coerceIn(0, (mosaicRows.size - 1).coerceAtLeast(0))
+                mosaicRows.getOrNull(firstIdx)?.datePillLabel ?: "Downloads"
+            }
+        }
+
+        LaunchedEffect(activeDateLabel) {
+            onActiveDateChanged(activeDateLabel)
+        }
+
+        val showFastScroller = mosaicRows.size > 6
+        val showFastScrollOverlay = showFastScroller && (listState.isScrollInProgress || isDraggingFastScroll)
+        val thumbFraction = if (isDraggingFastScroll) dragFraction else scrollFraction
+
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(top = contentTopPadding, bottom = contentBottomPadding),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("downloads_photos_grid"),
         ) {
             items(
-                items = timelineItems,
-                key = { item ->
-                    when (item) {
-                        is DownloadTimelineItem.Header -> "dl_hdr_${item.dayKey}"
-                        is DownloadTimelineItem.VideoTile -> "dl_vid_${item.video.id}"
-                    }
-                },
-                span = { item ->
-                    when (item) {
-                        is DownloadTimelineItem.Header -> GridItemSpan(maxLineSpan)
-                        is DownloadTimelineItem.VideoTile -> GridItemSpan(1)
-                    }
-                },
-            ) { item ->
-                when (item) {
-                    is DownloadTimelineItem.Header -> {
-                        val allGroupSelected = item.videos.isNotEmpty() &&
-                            item.videos.all { it.id in selectedIds }
-                        DownloadDateSectionHeader(
-                            title = item.title,
-                            count = item.videos.size,
-                            isSelectionMode = isSelectionMode,
-                            allSelected = allGroupSelected,
-                            onToggleGroupSelection = { onToggleGroupSelection(item.videos) },
-                        )
-                    }
-                    is DownloadTimelineItem.VideoTile -> {
-                        val video = item.video
+                items = mosaicRows,
+                key = { it.key },
+            ) { row ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(row.rowHeight),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    row.slots.forEach { slot ->
+                        val video = slot.video
                         val isSelected = video.id in selectedIds
                         DownloadPhotosVideoTile(
                             video = video,
@@ -322,6 +374,9 @@ internal fun DownloadedVideosPhotosGrid(
                                 }
                             },
                             onLongClick = { onToggleSelection(video) },
+                            modifier = Modifier
+                                .weight(slot.weight)
+                                .fillMaxHeight(),
                         )
                     }
                 }
@@ -337,26 +392,26 @@ internal fun DownloadedVideosPhotosGrid(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(48.dp)
-                    .padding(top = 12.dp, bottom = contentBottomPadding + 12.dp)
+                    .width(44.dp)
+                    .padding(top = 64.dp, bottom = contentBottomPadding + 8.dp)
                     .onSizeChanged { trackHeightPx = it.height }
-                    .pointerInput(timelineItems.size, trackHeightPx) {
+                    .pointerInput(mosaicRows.size, trackHeightPx) {
                         detectVerticalDragGestures(
                             onDragStart = { offset ->
                                 isDraggingFastScroll = true
                                 val frac = (offset.y / trackHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                                 dragFraction = frac
-                                val target = (frac * (timelineItems.size - 1)).roundToInt()
-                                    .coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
-                                coroutineScope.launch { gridState.scrollToItem(target) }
+                                val target = (frac * (mosaicRows.size - 1)).roundToInt()
+                                    .coerceIn(0, (mosaicRows.size - 1).coerceAtLeast(0))
+                                coroutineScope.launch { listState.scrollToItem(target) }
                             },
                             onVerticalDrag = { change, _ ->
                                 change.consume()
                                 val frac = (change.position.y / trackHeightPx.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                                 dragFraction = frac
-                                val target = (frac * (timelineItems.size - 1)).roundToInt()
-                                    .coerceIn(0, (timelineItems.size - 1).coerceAtLeast(0))
-                                coroutineScope.launch { gridState.scrollToItem(target) }
+                                val target = (frac * (mosaicRows.size - 1)).roundToInt()
+                                    .coerceIn(0, (mosaicRows.size - 1).coerceAtLeast(0))
+                                coroutineScope.launch { listState.scrollToItem(target) }
                             },
                             onDragEnd = { isDraggingFastScroll = false },
                             onDragCancel = { isDraggingFastScroll = false },
@@ -375,15 +430,15 @@ internal fun DownloadedVideosPhotosGrid(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        if (activeBubbleLabel.isNotBlank()) {
+                        if (activeDateLabel.isNotBlank()) {
                             Surface(
-                                color = PhotosSurfaceElevated,
+                                color = PhotosSurfaceElevated.copy(alpha = 0.94f),
                                 shape = RoundedCornerShape(50),
                                 border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
                                 shadowElevation = 6.dp,
                             ) {
                                 Text(
-                                    text = activeBubbleLabel,
+                                    text = activeDateLabel,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = PhotosTextPrimary,
                                     maxLines = 1,
@@ -399,7 +454,7 @@ internal fun DownloadedVideosPhotosGrid(
                             border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
                             shadowElevation = 6.dp,
                             modifier = Modifier
-                                .width(36.dp)
+                                .width(34.dp)
                                 .height(48.dp)
                                 .testTag("downloads_fast_scroller_thumb"),
                         ) {
@@ -419,56 +474,6 @@ internal fun DownloadedVideosPhotosGrid(
     }
 }
 
-@Composable
-private fun DownloadDateSectionHeader(
-    title: String,
-    count: Int,
-    isSelectionMode: Boolean,
-    allSelected: Boolean,
-    onToggleGroupSelection: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 4.dp, end = 0.dp, top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = PhotosTextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = count.toString(),
-                style = MaterialTheme.typography.labelSmall,
-                color = PhotosTextSecondary,
-            )
-        }
-
-        if (isSelectionMode) {
-            IconButton(
-                onClick = onToggleGroupSelection,
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    imageVector = if (allSelected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = if (allSelected) "Deselect $title" else "Select all in $title",
-                    tint = if (allSelected) PhotosAccentBlue else PhotosTextSecondary,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DownloadPhotosVideoTile(
@@ -477,6 +482,7 @@ private fun DownloadPhotosVideoTile(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
 
@@ -496,11 +502,11 @@ private fun DownloadPhotosVideoTile(
     }
 
     val tileScale by animateFloatAsState(
-        targetValue = if (isSelected) 0.90f else 1f,
+        targetValue = if (isSelected) 0.88f else 1f,
         label = "download_tile_scale",
     )
     val tileCorner by animateDpAsState(
-        targetValue = if (isSelected) 16.dp else 12.dp,
+        targetValue = if (isSelected) 12.dp else 0.dp,
         label = "download_tile_corner",
     )
 
@@ -508,12 +514,9 @@ private fun DownloadPhotosVideoTile(
     val durationMs = (thumbResult?.durationMs ?: 0L).takeIf { it > 0L } ?: video.durationMs
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(0.92f)
-            .clip(RoundedCornerShape(14.dp))
+        modifier = modifier
             .background(
-                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.35f) else Color.Transparent,
+                if (isSelected) PhotosAccentBlueContainer.copy(alpha = 0.35f) else PhotosMosaicBg,
             )
             .combinedClickable(
                 onClick = onClick,
@@ -530,10 +533,16 @@ private fun DownloadPhotosVideoTile(
                 }
                 .clip(RoundedCornerShape(tileCorner))
                 .background(PhotosSurfaceDark)
-                .border(
-                    width = if (isSelected) 1.5.dp else 0.6.dp,
-                    color = if (isSelected) PhotosAccentBlue else PhotosOutlineSubtle.copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(tileCorner),
+                .then(
+                    if (isSelected) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = PhotosAccentBlue,
+                            shape = RoundedCornerShape(tileCorner),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
         ) {
             if (bitmap != null) {
@@ -558,74 +567,51 @@ private fun DownloadPhotosVideoTile(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = video.title,
                         tint = PhotosAccentBlue.copy(alpha = 0.7f),
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(32.dp),
                     )
                 }
             }
 
+            // Subtle top gradient for crisp Google Photos-style top-right timestamp readability
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
+                                Color.Black.copy(alpha = 0.42f),
                                 Color.Transparent,
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.58f),
                             ),
                         ),
                     ),
             )
 
-            Surface(
-                color = Color.Black.copy(alpha = 0.62f),
-                shape = RoundedCornerShape(8.dp),
+            // Exact Google Photos top-right duration + circular play icon
+            Row(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp),
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play ${video.title}",
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp),
-                    )
-                    if (durationMs > 0L) {
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(
-                            text = formatDurationMs(durationMs),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = Color.White,
-                        )
-                    }
-                }
-            }
-
-            if (video.qualityLabel.isNotBlank() && !isSelectionMode) {
-                Surface(
-                    color = PhotosSurfaceElevated.copy(alpha = 0.8f),
-                    shape = RoundedCornerShape(6.dp),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                ) {
+                if (durationMs > 0L) {
                     Text(
-                        text = video.qualityLabel,
+                        text = formatDurationMs(durationMs),
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         ),
-                        color = PhotosTextPrimary,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        color = Color.White,
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
                 }
+                Icon(
+                    imageVector = Icons.Rounded.PlayCircle,
+                    contentDescription = "Play ${video.title}",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
             }
         }
 
@@ -668,7 +654,7 @@ private suspend fun loadDownloadedVideoThumb(
                     BitmapFactory.decodeFile(thumbFile.absolutePath, bounds)
                     val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
                     var sampleSize = 1
-                    while (longest / sampleSize > 420 && sampleSize < 32) {
+                    while (longest / sampleSize > 540 && sampleSize < 32) {
                         sampleSize *= 2
                     }
                     val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }

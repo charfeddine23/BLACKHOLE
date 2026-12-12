@@ -3,6 +3,7 @@ package com.example.engine.cookies
 import android.content.Context
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import com.example.data.local.BrowserProfile
 import com.pulse.blackhole.data.vault.SessionVaultManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,14 +90,21 @@ data class StoredCookieEntry(
     }
 }
 
-class CookieVaultManager private constructor(private val appContext: Context) {
+class CookieVaultManager private constructor(
+    private val appContext: Context,
+    val profile: BrowserProfile = BrowserProfile.STANDARD,
+) {
 
     private val mutex = Mutex()
     private val vaultScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var debouncedPersistJob: Job? = null
 
-    val sessionVault = SessionVaultManager(appContext)
-    private val legacyPlaintextFile = File(appContext.filesDir, "blackhole_cookies_vault.json")
+    val sessionVault = SessionVaultManager(
+        context = appContext,
+        prefsName = profile.secureVaultName,
+        backupFileName = profile.backupVaultFileName,
+    )
+    private val legacyPlaintextFile = File(appContext.filesDir, profile.legacyCookiesFileName)
     private val cookieCache = ConcurrentHashMap<String, MutableList<StoredCookieEntry>>()
 
     private val _syncedDomains = MutableStateFlow<List<String>>(emptyList())
@@ -509,6 +517,36 @@ class CookieVaultManager private constructor(private val appContext: Context) {
         }
     }
 
+    suspend fun activateProfileSessionInWebView(): Int {
+        val needsWipe = activeLiveBrowserProfile != null && activeLiveBrowserProfile != profile
+        if (needsWipe || profile == BrowserProfile.VAULT) {
+            wipeLiveChromiumSessionData()
+        }
+        activeLiveBrowserProfile = profile
+        return if (_keepForeverEnabled.value) {
+            restoreVaultCookiesToWebView()
+        } else {
+            0
+        }
+    }
+
+    suspend fun wipeLiveChromiumSessionData() = withContext(Dispatchers.Main) {
+        runCatching {
+            val cm = CookieManager.getInstance()
+            suspendCancellableCoroutine<Unit> { cont ->
+                cm.removeAllCookies {
+                    cm.flush()
+                    if (cont.isActive) cont.resume(Unit)
+                }
+            }
+            runCatching { WebStorage.getInstance().deleteAllData() }
+            cm.flush()
+        }
+        if (activeLiveBrowserProfile == profile) {
+            activeLiveBrowserProfile = null
+        }
+    }
+
     suspend fun clearAllCookies() = withContext(Dispatchers.IO) {
         debouncedPersistJob?.cancel()
         mutex.withLock {
@@ -521,6 +559,7 @@ class CookieVaultManager private constructor(private val appContext: Context) {
             runCatching {
                 CookieManager.getInstance().removeAllCookies(null)
                 CookieManager.getInstance().flush()
+                runCatching { WebStorage.getInstance().deleteAllData() }
             }
         }
     }
@@ -858,11 +897,19 @@ class CookieVaultManager private constructor(private val appContext: Context) {
         )
 
         @Volatile
-        private var INSTANCE: CookieVaultManager? = null
+        private var activeLiveBrowserProfile: BrowserProfile? = null
 
-        fun getInstance(context: Context): CookieVaultManager {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: CookieVaultManager(context.applicationContext).also { INSTANCE = it }
+        private val INSTANCES = java.util.EnumMap<BrowserProfile, CookieVaultManager>(BrowserProfile::class.java)
+
+        fun getInstance(
+            context: Context,
+            profile: BrowserProfile = BrowserProfile.STANDARD,
+        ): CookieVaultManager {
+            return INSTANCES[profile] ?: synchronized(this) {
+                INSTANCES[profile] ?: CookieVaultManager(
+                    appContext = context.applicationContext,
+                    profile = profile,
+                ).also { INSTANCES[profile] = it }
             }
         }
     }

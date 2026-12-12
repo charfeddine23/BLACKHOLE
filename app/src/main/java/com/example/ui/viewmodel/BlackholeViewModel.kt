@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppPreferences
 import com.example.data.local.BlackholeDatabase
+import com.example.data.local.BrowserProfile
 import com.example.data.local.DownloadedVideoEntity
 import com.example.data.repository.VideoVaultRepository
 import com.example.engine.clipboard.ClipboardDetector
@@ -56,7 +57,7 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
     private val context = application.applicationContext
     private val appPreferences = AppPreferences.getInstance(context)
     private val clipboardDetector = ClipboardDetector(context)
-    private val cookieVault = CookieVaultManager.getInstance(context)
+    private val cookieVault = CookieVaultManager.getInstance(context, BrowserProfile.STANDARD)
     private val appUpdateManager = AppUpdateManager()
     private val repository = VideoVaultRepository(
         context = context,
@@ -367,7 +368,7 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun restoreBrowserCookies() {
         viewModelScope.launch {
-            cookieVault.restoreVaultCookiesToWebView()
+            cookieVault.activateProfileSessionInWebView()
         }
     }
 

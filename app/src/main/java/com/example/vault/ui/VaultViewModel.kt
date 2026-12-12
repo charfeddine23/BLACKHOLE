@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.AppPreferences
+import com.example.data.local.BrowserProfile
+import com.example.engine.cookies.CookieVaultManager
 import com.example.vault.data.DeviceMediaBrowser
 import com.example.vault.data.DeviceMediaItem
 import com.example.vault.data.PendingOriginalDeletion
@@ -106,12 +108,23 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SafVaultRepository(application.applicationContext, vaultCipher)
     private val deviceBrowser = DeviceMediaBrowser(application.applicationContext)
     private val requestRateLimiter = RequestRateLimiter()
+    private val vaultCookieVault = CookieVaultManager.getInstance(
+        context = application.applicationContext,
+        profile = BrowserProfile.VAULT,
+    )
     val rateLimiterStatus: StateFlow<RateLimiterUiStatus> = requestRateLimiter.status
+
+    val vaultSyncedDomains: StateFlow<List<String>> = vaultCookieVault.syncedDomains
+    val vaultStoredCookieCount: StateFlow<Int> = vaultCookieVault.storedCookieCount
+    val vaultPermanentCookieLock: StateFlow<Boolean> = vaultCookieVault.keepForeverEnabled
+    private val _vaultBrowserStatusMessage = MutableStateFlow<String?>(null)
+    val vaultBrowserStatusMessage: StateFlow<String?> = _vaultBrowserStatusMessage.asStateFlow()
 
     private val browserDownloadEngine by lazy {
         VaultBrowserDownloadEngine(
             context = application.applicationContext,
             vaultRepository = repository,
+            cookieVault = vaultCookieVault,
             rateLimiter = requestRateLimiter,
             backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
         )
@@ -214,6 +227,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openPrivateBrowser() {
+        activateVaultBrowserCookies()
         _uiState.update {
             it.copy(
                 isPrivateBrowserOpen = true,
@@ -225,6 +239,53 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closePrivateBrowser() {
         _uiState.update { it.copy(isPrivateBrowserOpen = false) }
+        wipeLiveSessionOnVaultBrowserExit()
+    }
+
+    fun activateVaultBrowserCookies() {
+        viewModelScope.launch {
+            vaultCookieVault.activateProfileSessionInWebView()
+        }
+    }
+
+    fun wipeLiveSessionOnVaultBrowserExit() {
+        viewModelScope.launch {
+            vaultCookieVault.wipeLiveChromiumSessionData()
+        }
+    }
+
+    fun toggleVaultPermanentCookieLock() {
+        val next = !vaultCookieVault.keepForeverEnabled.value
+        vaultCookieVault.setKeepForeverEnabled(next)
+        _vaultBrowserStatusMessage.value = if (next) {
+            "Isolated Vault session lock ON — logins stay inside Vault only."
+        } else {
+            "Ephemeral Vault session mode ON — cookies wipe on exit."
+        }
+    }
+
+    fun syncVaultBrowserSession(url: String, silent: Boolean = false) {
+        viewModelScope.launch {
+            val syncedCount = vaultCookieVault.syncFromWebView(url)
+            if (!silent || syncedCount > 0) {
+                _vaultBrowserStatusMessage.value = if (syncedCount > 0) {
+                    "Encrypted & isolated $syncedCount Vault session cookies."
+                } else {
+                    "No Vault session cookies captured yet — sign in once, then tap Sync."
+                }
+            }
+        }
+    }
+
+    fun clearVaultBrowserCookies() {
+        viewModelScope.launch {
+            vaultCookieVault.clearAllCookies()
+            _vaultBrowserStatusMessage.value = "Isolated Vault cookie store cleared."
+        }
+    }
+
+    fun clearVaultBrowserStatusMessage() {
+        _vaultBrowserStatusMessage.value = null
     }
 
     fun downloadSelectedCandidate(candidate: ResolvedMediaCandidate) {

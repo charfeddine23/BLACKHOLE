@@ -70,11 +70,34 @@ enum class BrowserSearchEngine(
     BING("Bing", "https://www.bing.com/search?q="),
 }
 
-class BrowserPreferencesStore private constructor(context: Context) {
+enum class BrowserProfile(
+    val prefsName: String,
+    val secureVaultName: String,
+    val backupVaultFileName: String,
+    val legacyCookiesFileName: String,
+) {
+    STANDARD(
+        prefsName = "blackhole_browser_prefs",
+        secureVaultName = "blackhole_secure_vault",
+        backupVaultFileName = "blackhole_eternal_vault.enc",
+        legacyCookiesFileName = "blackhole_cookies_vault.json",
+    ),
+    VAULT(
+        prefsName = "vault_private_browser_prefs",
+        secureVaultName = "vault_browser_secure_vault",
+        backupVaultFileName = "vault_browser_eternal_vault.enc",
+        legacyCookiesFileName = "vault_browser_cookies_vault.json",
+    ),
+}
+
+class BrowserPreferencesStore private constructor(
+    context: Context,
+    val profile: BrowserProfile = BrowserProfile.STANDARD,
+) {
 
     private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(profile.prefsName, Context.MODE_PRIVATE)
     private val stateLock = Any()
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -102,6 +125,22 @@ class BrowserPreferencesStore private constructor(context: Context) {
 
     private val _browserDownloads = MutableStateFlow(loadDownloads())
     val browserDownloads: StateFlow<List<BrowserDownloadRecord>> = _browserDownloads.asStateFlow()
+
+    private val _hasAcceptedOnboarding = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDING_ACCEPTED, false))
+    val hasAcceptedOnboarding: StateFlow<Boolean> = _hasAcceptedOnboarding.asStateFlow()
+
+    private val _heroBannerDismissed = MutableStateFlow(prefs.getBoolean(KEY_HERO_BANNER_DISMISSED, false))
+    val heroBannerDismissed: StateFlow<Boolean> = _heroBannerDismissed.asStateFlow()
+
+    fun acceptOnboarding() = synchronized(stateLock) {
+        _hasAcceptedOnboarding.value = true
+        prefs.edit().putBoolean(KEY_ONBOARDING_ACCEPTED, true).apply()
+    }
+
+    fun setHeroBannerDismissed(dismissed: Boolean) = synchronized(stateLock) {
+        _heroBannerDismissed.value = dismissed
+        prefs.edit().putBoolean(KEY_HERO_BANNER_DISMISSED, dismissed).apply()
+    }
 
     fun isBookmarked(url: String): Boolean {
         val normalized = url.trimEnd('/')
@@ -360,8 +399,16 @@ class BrowserPreferencesStore private constructor(context: Context) {
         true
     }
 
+    private fun defaultPinnedSitesForProfile(): List<BrowserPinnedSite> {
+        return if (profile == BrowserProfile.VAULT) {
+            DEFAULT_VAULT_PINNED_SITES
+        } else {
+            DEFAULT_PINNED_SITES
+        }
+    }
+
     fun resetPinnedSitesToDefault() = synchronized(stateLock) {
-        savePinnedSites(DEFAULT_PINNED_SITES)
+        savePinnedSites(defaultPinnedSitesForProfile())
     }
 
     private fun savePinnedSites(list: List<BrowserPinnedSite>) {
@@ -370,12 +417,13 @@ class BrowserPreferencesStore private constructor(context: Context) {
     }
 
     private fun loadPinnedSites(): List<BrowserPinnedSite> {
+        val defaults = defaultPinnedSitesForProfile()
         if (!prefs.contains(KEY_PINNED_SITES_JSON)) {
-            return DEFAULT_PINNED_SITES
+            return defaults
         }
-        val raw = prefs.getString(KEY_PINNED_SITES_JSON, null) ?: return DEFAULT_PINNED_SITES
+        val raw = prefs.getString(KEY_PINNED_SITES_JSON, null) ?: return defaults
         return runCatching { json.decodeFromString<List<BrowserPinnedSite>>(raw) }
-            .getOrDefault(DEFAULT_PINNED_SITES)
+            .getOrDefault(defaults)
     }
 
     private fun loadBookmarks(): List<BrowserBookmark> {
@@ -399,7 +447,12 @@ class BrowserPreferencesStore private constructor(context: Context) {
     }
 
     private fun entriesOrDefault(raw: String?): BrowserSearchEngine {
-        return BrowserSearchEngine.entries.firstOrNull { it.name == raw } ?: BrowserSearchEngine.GOOGLE
+        val fallback = if (profile == BrowserProfile.VAULT) {
+            BrowserSearchEngine.DUCKDUCKGO
+        } else {
+            BrowserSearchEngine.GOOGLE
+        }
+        return BrowserSearchEngine.entries.firstOrNull { it.name == raw } ?: fallback
     }
 
     private fun normalizePinnedUrl(rawUrl: String): String? {
@@ -437,7 +490,6 @@ class BrowserPreferencesStore private constructor(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "blackhole_browser_prefs"
         private const val KEY_BOOKMARKS_JSON = "KEY_BOOKMARKS_JSON"
         private const val KEY_HISTORY_JSON = "KEY_HISTORY_JSON"
         private const val KEY_AD_BLOCK_ENABLED = "KEY_AD_BLOCK_ENABLED"
@@ -446,6 +498,8 @@ class BrowserPreferencesStore private constructor(context: Context) {
         private const val KEY_BOTTOM_ADDRESS_BAR = "KEY_BOTTOM_ADDRESS_BAR"
         private const val KEY_FORCE_DARK_WEB = "KEY_FORCE_DARK_WEB"
         private const val KEY_DOWNLOADS_JSON = "KEY_DOWNLOADS_JSON"
+        private const val KEY_ONBOARDING_ACCEPTED = "KEY_ONBOARDING_ACCEPTED"
+        private const val KEY_HERO_BANNER_DISMISSED = "KEY_HERO_BANNER_DISMISSED"
         private const val MAX_HISTORY_ITEMS = 150
         private const val MAX_DOWNLOAD_ITEMS = 100
 
@@ -459,29 +513,44 @@ class BrowserPreferencesStore private constructor(context: Context) {
         )
 
         val DEFAULT_PINNED_SITES: List<BrowserPinnedSite> = listOf(
+            BrowserPinnedSite("default_google", "Google", "https://www.google.com/", "G", 0xFF4285F4L, 0xFF1A73E8L),
+            BrowserPinnedSite("default_wiki", "Wikipedia", "https://en.wikipedia.org/", "W", 0xFF2B2D33L, 0xFF14161AL),
+            BrowserPinnedSite("default_amazon", "Amazon", "https://www.amazon.com/", "a", 0xFF232F3EL, 0xFF131921L),
             BrowserPinnedSite("default_fb", "Facebook", "https://m.facebook.com/", "f", 0xFF1877F2L, 0xFF0E5AD6L),
-            BrowserPinnedSite("default_x", "X", "https://x.com/", "𝕏", 0xFF0C0D10L, 0xFF040507L),
-            BrowserPinnedSite("default_yt", "YouTube", "https://m.youtube.com/", "▶", 0xFFFF0033L, 0xFFD50026L, isPlayIcon = true),
+            BrowserPinnedSite("default_x", "X", "https://x.com/", "X", 0xFF0C0D10L, 0xFF040507L),
+            BrowserPinnedSite("default_yt", "YouTube", "https://m.youtube.com/", "YT", 0xFFFF0033L, 0xFFD50026L, isPlayIcon = true),
+            BrowserPinnedSite("default_weather", "Weather", "https://www.accuweather.com/", "W", 0xFFF05514L, 0xFFD94300L),
             BrowserPinnedSite("default_ig", "Instagram", "https://www.instagram.com/", "IG", 0xFFF58529L, 0xFF8134AFL),
-            BrowserPinnedSite("default_tt", "TikTok", "https://www.tiktok.com/", "♪", 0xFF14161AL, 0xFF08090BL),
-            BrowserPinnedSite("default_yt_login", "YT Sign-In", "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F", "G", 0xFF4285F4L, 0xFF2B6DE0L),
-            BrowserPinnedSite("default_ig_login", "IG Login", "https://www.instagram.com/accounts/login/", "IG+", 0xFFC13584L, 0xFF833AB4L),
-            BrowserPinnedSite("default_fb_login", "FB Login", "https://m.facebook.com/login/", "FB+", 0xFF2563EBL, 0xFF1D4ED8L),
-            BrowserPinnedSite("default_vimeo", "Vimeo", "https://vimeo.com/", "v", 0xFF1AB7EAL, 0xFF0F94C2L),
+            BrowserPinnedSite("default_tt", "TikTok", "https://www.tiktok.com/", "TT", 0xFF14161AL, 0xFF08090BL),
             BrowserPinnedSite("default_reddit", "Reddit", "https://www.reddit.com/", "R", 0xFFFF4500L, 0xFFD93800L),
-            BrowserPinnedSite("default_ig_reels", "IG Reels", "https://www.instagram.com/reels/", "Rls", 0xFFE4405FL, 0xFFC92A4CL),
-            BrowserPinnedSite("default_fb_watch", "FB Watch", "https://m.facebook.com/watch/", "W", 0xFF3B5998L, 0xFF283E6EL),
-            BrowserPinnedSite("default_yt_shorts", "YT Shorts", "https://m.youtube.com/shorts/", "S", 0xFFFF1744L, 0xFFD50000L),
-            BrowserPinnedSite("default_google", "Google", "https://www.google.com/", "G", 0xFF1F2736L, 0xFF111722L),
+            BrowserPinnedSite("default_vimeo", "Vimeo", "https://vimeo.com/", "v", 0xFF1AB7EAL, 0xFF0F94C2L),
             BrowserPinnedSite("default_twitch", "Twitch", "https://m.twitch.tv/", "Tw", 0xFF9146FFL, 0xFF6B28D9L),
         )
 
-        @Volatile
-        private var INSTANCE: BrowserPreferencesStore? = null
+        val DEFAULT_VAULT_PINNED_SITES: List<BrowserPinnedSite> = listOf(
+            BrowserPinnedSite("vault_ddg", "DuckDuckGo", "https://duckduckgo.com/", "D", 0xFFDE5833L, 0xFFB83E1BL),
+            BrowserPinnedSite("vault_wiki", "Wikipedia", "https://en.wikipedia.org/", "W", 0xFF2B2D33L, 0xFF14161AL),
+            BrowserPinnedSite("vault_yt", "YouTube", "https://m.youtube.com/", "YT", 0xFFFF0033L, 0xFFD50026L, isPlayIcon = true),
+            BrowserPinnedSite("vault_ig", "Instagram", "https://www.instagram.com/", "IG", 0xFFF58529L, 0xFF8134AFL),
+            BrowserPinnedSite("vault_tt", "TikTok", "https://www.tiktok.com/", "TT", 0xFF14161AL, 0xFF08090BL),
+            BrowserPinnedSite("vault_x", "X", "https://x.com/", "X", 0xFF0C0D10L, 0xFF040507L),
+            BrowserPinnedSite("vault_fb", "Facebook", "https://m.facebook.com/", "f", 0xFF1877F2L, 0xFF0E5AD6L),
+            BrowserPinnedSite("vault_reddit", "Reddit", "https://www.reddit.com/", "R", 0xFFFF4500L, 0xFFD93800L),
+            BrowserPinnedSite("vault_vimeo", "Vimeo", "https://vimeo.com/", "v", 0xFF1AB7EAL, 0xFF0F94C2L),
+            BrowserPinnedSite("vault_twitch", "Twitch", "https://m.twitch.tv/", "Tw", 0xFF9146FFL, 0xFF6B28D9L),
+        )
 
-        fun getInstance(context: Context): BrowserPreferencesStore {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: BrowserPreferencesStore(context.applicationContext).also { INSTANCE = it }
+        private val INSTANCES = java.util.EnumMap<BrowserProfile, BrowserPreferencesStore>(BrowserProfile::class.java)
+
+        fun getInstance(
+            context: Context,
+            profile: BrowserProfile = BrowserProfile.STANDARD,
+        ): BrowserPreferencesStore {
+            return INSTANCES[profile] ?: synchronized(this) {
+                INSTANCES[profile] ?: BrowserPreferencesStore(
+                    context = context.applicationContext,
+                    profile = profile,
+                ).also { INSTANCES[profile] = it }
             }
         }
     }

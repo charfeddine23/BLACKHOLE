@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,39 +40,49 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.AddBox
+import androidx.compose.material.icons.outlined.AddCircleOutline
+import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPasteGo
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.DesktopWindows
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -99,7 +112,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -142,6 +158,13 @@ import com.example.ui.theme.ReaderSepiaBg
 import com.example.ui.theme.ReaderSepiaSecondary
 import com.example.ui.theme.ReaderSepiaSurface
 import com.example.ui.theme.ReaderSepiaText
+import com.example.ui.theme.SamsungBottomBarBg
+import com.example.ui.theme.SamsungBottomBarInk
+import com.example.ui.theme.SamsungMenuBottom
+import com.example.ui.theme.SamsungMenuInk
+import com.example.ui.theme.SamsungMenuMid
+import com.example.ui.theme.SamsungMenuTop
+import com.example.ui.theme.SamsungOrbBlue
 
 @Immutable
 internal data class BrowserThemePalette(
@@ -252,7 +275,8 @@ internal fun BrowserSmartOmniboxBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(palette.bg),
+            .background(palette.bg)
+            .then(if (!isBottomPlacement) Modifier.statusBarsPadding() else Modifier),
     ) {
         if (isBottomPlacement) {
             AnimatedVisibility(
@@ -738,24 +762,30 @@ internal fun BrowserBottomNavBar(
     onBack: () -> Unit,
     onForward: () -> Unit,
     onHomeOrSearch: () -> Unit,
+    onPullOrCaptureMedia: () -> Unit = {},
+    onOpenBookmarks: () -> Unit = {},
     onOpenTabs: () -> Unit,
     onToggleMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = palette.surface,
-        tonalElevation = 3.dp,
+        color = SamsungBottomBarBg,
+        tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("browser_bottom_nav_bar"),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = palette.outline.copy(alpha = 0.25f), thickness = 0.6.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            HorizontalDivider(color = Color.Black.copy(alpha = 0.08f), thickness = 0.6.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp)
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -767,10 +797,10 @@ internal fun BrowserBottomNavBar(
                         .testTag("browser_nav_back"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = "Back",
-                        tint = if (canGoBack) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f),
-                        modifier = Modifier.size(22.dp),
+                        tint = if (canGoBack) SamsungBottomBarInk else SamsungBottomBarInk.copy(alpha = 0.28f),
+                        modifier = Modifier.size(25.dp),
                     )
                 }
 
@@ -782,10 +812,10 @@ internal fun BrowserBottomNavBar(
                         .testTag("browser_nav_forward"),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                         contentDescription = "Forward",
-                        tint = if (canGoForward) palette.textPrimary else palette.textSecondary.copy(alpha = 0.35f),
-                        modifier = Modifier.size(22.dp),
+                        tint = if (canGoForward) SamsungBottomBarInk else SamsungBottomBarInk.copy(alpha = 0.28f),
+                        modifier = Modifier.size(25.dp),
                     )
                 }
 
@@ -796,9 +826,49 @@ internal fun BrowserBottomNavBar(
                         .testTag("browser_nav_home"),
                 ) {
                     Icon(
-                        imageVector = if (isHomeTab) Icons.Rounded.Search else Icons.Outlined.Home,
-                        contentDescription = if (isHomeTab) "Search" else "Home",
-                        tint = palette.textPrimary,
+                        imageVector = if (isHomeTab) Icons.Rounded.Home else Icons.Outlined.Home,
+                        contentDescription = "Home",
+                        tint = SamsungBottomBarInk,
+                        modifier = Modifier.size(23.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onPullOrCaptureMedia)
+                        .testTag("browser_nav_sparkles"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Smart Capture",
+                        tint = if (hasActiveVideoBadge) SamsungOrbBlue else SamsungBottomBarInk.copy(alpha = 0.62f),
+                        modifier = Modifier.size(21.dp),
+                    )
+                    if (hasActiveVideoBadge) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldPulse),
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onOpenBookmarks,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("browser_nav_bookmarks"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.StarOutline,
+                        contentDescription = "Bookmarks",
+                        tint = SamsungBottomBarInk,
                         modifier = Modifier.size(23.dp),
                     )
                 }
@@ -813,11 +883,11 @@ internal fun BrowserBottomNavBar(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(20.dp)
                             .border(
-                                width = 1.8.dp,
-                                color = palette.textPrimary,
-                                shape = RoundedCornerShape(6.dp),
+                                width = 1.6.dp,
+                                color = SamsungBottomBarInk,
+                                shape = RoundedCornerShape(5.dp),
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -827,7 +897,7 @@ internal fun BrowserBottomNavBar(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                             ),
-                            color = palette.textPrimary,
+                            color = SamsungBottomBarInk,
                         )
                     }
                 }
@@ -843,19 +913,9 @@ internal fun BrowserBottomNavBar(
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "Menu",
-                        tint = if (isMenuOpen) palette.accent else palette.textPrimary,
-                        modifier = Modifier.size(23.dp),
+                        tint = if (isMenuOpen) SamsungOrbBlue else SamsungBottomBarInk,
+                        modifier = Modifier.size(22.dp),
                     )
-                    if (hasActiveVideoBadge) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp)
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(EmeraldPulse),
-                        )
-                    }
                 }
             }
         }
@@ -872,6 +932,7 @@ internal fun BrowserWorldMenuSheet(
     isDesktopMode: Boolean,
     isForceDarkWeb: Boolean,
     isBottomAddressBar: Boolean,
+    adBlockEnabled: Boolean = true,
     hasActiveVideoDetected: Boolean,
     onDismiss: () -> Unit,
     onReload: () -> Unit,
@@ -901,22 +962,23 @@ internal fun BrowserWorldMenuSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.scrim)
+                .background(Color.Black.copy(alpha = 0.14f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onDismiss,
                 ),
-            contentAlignment = Alignment.BottomCenter,
+            contentAlignment = Alignment.BottomEnd,
         ) {
             Surface(
-                color = palette.surface,
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                tonalElevation = 8.dp,
-                border = BorderStroke(0.75.dp, palette.outline.copy(alpha = 0.4f)),
+                color = Color.Transparent,
+                shape = RoundedCornerShape(26.dp),
+                shadowElevation = 18.dp,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 540.dp)
+                    .padding(end = 12.dp, bottom = 10.dp)
+                    .navigationBarsPadding()
+                    .width(248.dp)
                     .heightIn(max = 560.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -927,226 +989,158 @@ internal fun BrowserWorldMenuSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    SamsungMenuTop,
+                                    SamsungMenuMid,
+                                    SamsungMenuBottom,
+                                ),
+                            ),
+                        )
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                 ) {
-                    // Drag handle
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .width(38.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(palette.outline),
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    // Top Quick Action Strip (Chrome/Samsung-style circular icon row)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        MenuQuickActionButton(
-                            palette = palette,
-                            icon = Icons.Rounded.Refresh,
-                            label = "Reload",
-                            enabled = !isHomeTab,
-                            onClick = {
-                                onReload()
-                                onDismiss()
-                            },
-                            testTag = "browser_reload_button",
-                        )
-                        MenuQuickActionButton(
-                            palette = palette,
-                            icon = if (isCurrentBookmarked) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
-                            label = if (isCurrentBookmarked) "Saved" else "Save",
-                            highlighted = isCurrentBookmarked,
-                            enabled = !isHomeTab,
-                            onClick = {
-                                onToggleBookmark()
-                                onDismiss()
-                            },
-                            testTag = "browser_bookmark_toggle_button",
-                        )
-                        MenuQuickActionButton(
-                            palette = palette,
-                            icon = Icons.Rounded.ArrowDownward,
-                            label = "Capture",
-                            highlighted = hasActiveVideoDetected,
-                            highlightColor = EmeraldPulse,
-                            onClick = {
-                                onCaptureOrDownload()
-                                onDismiss()
-                            },
-                            testTag = "browser_pull_video_button",
-                        )
-                        MenuQuickActionButton(
-                            palette = palette,
-                            icon = Icons.Rounded.Share,
-                            label = "Share",
-                            enabled = !isHomeTab,
-                            onClick = {
-                                onShareUrl()
-                                onDismiss()
-                            },
-                            testTag = "browser_share_button",
-                        )
-                        MenuQuickActionButton(
-                            palette = palette,
-                            icon = Icons.Outlined.Info,
-                            label = "Site Info",
-                            onClick = {
-                                onDismiss()
-                                onOpenSiteInfo()
-                            },
-                            testTag = "browser_menu_site_info_button",
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    HorizontalDivider(color = palette.outline.copy(alpha = 0.25f), thickness = 0.6.dp)
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    MenuListItem(
-                        palette = palette,
-                        icon = Icons.Rounded.Add,
-                        title = "New Tab",
-                        onClick = {
-                            onDismiss()
-                            onNewTab()
-                        },
-                        testTag = "browser_menu_new_tab_button",
-                    )
-                    MenuListItem(
-                        palette = palette,
-                        icon = Icons.Rounded.VisibilityOff,
-                        title = "New Incognito Tab",
-                        accent = BrowserIncognitoAccent,
-                        onClick = {
-                            onDismiss()
-                            onNewPrivateTab()
-                        },
-                        testTag = "browser_new_private_tab_button",
-                    )
-
-                    HorizontalDivider(
-                        color = palette.outline.copy(alpha = 0.2f),
-                        thickness = 0.6.dp,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-
-                    MenuListItem(
-                        palette = palette,
-                        icon = Icons.Rounded.History,
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.History,
                         title = "History",
+                        enabled = true,
+                        testTag = "browser_history_tray_button",
                         onClick = {
                             onDismiss()
                             onOpenHistory()
                         },
-                        testTag = "browser_history_tray_button",
                     )
-                    MenuListItem(
-                        palette = palette,
-                        icon = Icons.Rounded.Download,
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.Download,
                         title = "Downloads",
+                        enabled = true,
+                        testTag = "browser_downloads_tray_button",
                         onClick = {
                             onDismiss()
                             onOpenDownloads()
                         },
-                        testTag = "browser_downloads_tray_button",
                     )
-                    MenuListItem(
-                        palette = palette,
-                        icon = Icons.Rounded.Bookmarks,
-                        title = "Bookmarks",
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.Language,
+                        title = "Saved pages",
+                        enabled = true,
+                        hasBadgeDot = hasActiveVideoDetected,
+                        testTag = "browser_pull_video_button",
                         onClick = {
                             onDismiss()
-                            onOpenBookmarks()
+                            onCaptureOrDownload()
                         },
-                        testTag = "browser_bookmarks_tray_button",
                     )
-
-                    HorizontalDivider(
-                        color = palette.outline.copy(alpha = 0.2f),
-                        thickness = 0.6.dp,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-
-                    if (!isHomeTab) {
-                        MenuListItem(
-                            palette = palette,
-                            icon = Icons.AutoMirrored.Rounded.MenuBook,
-                            title = "Reader Mode",
-                            onClick = {
-                                onDismiss()
-                                onOpenReaderMode()
-                            },
-                            testTag = "browser_reader_mode_button",
-                        )
-                        MenuListItem(
-                            palette = palette,
-                            icon = Icons.Rounded.Search,
-                            title = "Find in Page",
-                            onClick = {
-                                onDismiss()
-                                onOpenFindInPage()
-                            },
-                            testTag = "browser_find_button",
-                        )
-                        MenuListItem(
-                            palette = palette,
-                            icon = Icons.Rounded.PushPin,
-                            title = if (isCurrentPinnedToHome) "Remove from Home" else "Pin to Home",
-                            highlighted = isCurrentPinnedToHome,
-                            onClick = {
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.AddCircleOutline,
+                        title = "Add page to",
+                        enabled = !isHomeTab,
+                        isChecked = isCurrentBookmarked || isCurrentPinnedToHome,
+                        testTag = "browser_pin_to_home_button",
+                        onClick = {
+                            onToggleBookmark()
+                            if (!isCurrentPinnedToHome) {
                                 onTogglePinToHome()
-                                onDismiss()
-                            },
-                            testTag = "browser_pin_to_home_button",
-                        )
-                    }
-
-                    MenuSwitchItem(
-                        palette = palette,
-                        icon = Icons.Rounded.DarkMode,
-                        title = "Force Dark Pages",
-                        checked = isForceDarkWeb,
-                        onCheckedChange = onToggleForceDarkWeb,
-                        testTag = "browser_force_dark_switch",
+                            }
+                            onDismiss()
+                        },
                     )
-                    MenuSwitchItem(
-                        palette = palette,
-                        icon = Icons.Rounded.DesktopWindows,
-                        title = "Desktop Site",
-                        checked = isDesktopMode,
-                        onCheckedChange = { onToggleDesktopMode() },
-                        testTag = "browser_desktop_mode_button",
-                    )
-                    MenuSwitchItem(
-                        palette = palette,
-                        icon = Icons.Rounded.VerticalAlignBottom,
-                        title = "Bottom Address Bar",
-                        checked = isBottomAddressBar,
-                        onCheckedChange = onToggleBottomAddressBar,
-                        testTag = "browser_bottom_bar_switch",
-                    )
-
-                    HorizontalDivider(
-                        color = palette.outline.copy(alpha = 0.2f),
-                        thickness = 0.6.dp,
-                        modifier = Modifier.padding(vertical = 4.dp),
-                    )
-
-                    MenuListItem(
-                        palette = palette,
+                    SamsungMenuRowItem(
                         icon = Icons.Outlined.Settings,
-                        title = "Browser & Privacy Settings",
+                        title = "Settings",
+                        enabled = true,
+                        testTag = "browser_open_settings_window_button",
                         onClick = {
                             onDismiss()
                             onOpenSettings()
                         },
-                        testTag = "browser_open_settings_window_button",
+                    )
+
+                    SamsungMenuDottedDivider()
+
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.DesktopWindows,
+                        title = "Desktop site",
+                        enabled = !isHomeTab,
+                        isChecked = isDesktopMode,
+                        testTag = "browser_desktop_mode_button",
+                        onClick = {
+                            onToggleDesktopMode()
+                            onDismiss()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.Shield,
+                        title = "Ad blockers",
+                        enabled = true,
+                        isChecked = adBlockEnabled,
+                        testTag = "browser_adblock_menu_button",
+                        onClick = {
+                            onDismiss()
+                            onOpenSiteInfo()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.AdminPanelSettings,
+                        title = "Privacy",
+                        enabled = true,
+                        testTag = "browser_menu_site_info_button",
+                        onClick = {
+                            onDismiss()
+                            onOpenSiteInfo()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.DarkMode,
+                        title = "Dark sites",
+                        enabled = !isHomeTab,
+                        isChecked = isForceDarkWeb,
+                        testTag = "browser_force_dark_switch",
+                        onClick = {
+                            onToggleForceDarkWeb(!isForceDarkWeb)
+                            onDismiss()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.FindInPage,
+                        title = "Find on page",
+                        enabled = !isHomeTab,
+                        testTag = "browser_find_button",
+                        onClick = {
+                            onDismiss()
+                            onOpenFindInPage()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.FormatSize,
+                        title = "Text size",
+                        enabled = !isHomeTab,
+                        testTag = "browser_reader_mode_button",
+                        onClick = {
+                            onDismiss()
+                            onOpenReaderMode()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.AddBox,
+                        title = "New tab",
+                        enabled = true,
+                        testTag = "browser_menu_new_tab_button",
+                        onClick = {
+                            onDismiss()
+                            onNewTab()
+                        },
+                    )
+                    SamsungMenuRowItem(
+                        icon = Icons.Outlined.Share,
+                        title = "Share",
+                        enabled = !isHomeTab,
+                        testTag = "browser_share_button",
+                        onClick = {
+                            onDismiss()
+                            onShareUrl()
+                        },
                     )
                 }
             }
@@ -1155,62 +1149,77 @@ internal fun BrowserWorldMenuSheet(
 }
 
 @Composable
-private fun MenuQuickActionButton(
-    palette: BrowserThemePalette,
+private fun SamsungMenuRowItem(
     icon: ImageVector,
-    label: String,
-    highlighted: Boolean = false,
-    highlightColor: Color = palette.accent,
-    enabled: Boolean = true,
+    title: String,
+    enabled: Boolean,
+    isChecked: Boolean = false,
+    hasBadgeDot: Boolean = false,
     testTag: String,
     onClick: () -> Unit,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val contentAlpha = if (enabled) 1f else 0.34f
+    val tint = if (isChecked && enabled) SamsungOrbBlue else SamsungMenuInk.copy(alpha = contentAlpha)
+    Row(
         modifier = Modifier
-            .width(60.dp)
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        !enabled -> palette.surfaceElevated.copy(alpha = 0.45f)
-                        highlighted -> highlightColor.copy(alpha = 0.20f)
-                        else -> palette.surfaceElevated
-                    },
-                )
-                .border(
-                    width = if (highlighted) 1.dp else 0.6.dp,
-                    color = if (highlighted) highlightColor.copy(alpha = 0.7f) else palette.outline.copy(alpha = 0.3f),
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = when {
-                    !enabled -> palette.textSecondary.copy(alpha = 0.35f)
-                    highlighted -> highlightColor
-                    else -> palette.textPrimary
-                },
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(modifier = Modifier.height(5.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(21.dp),
+        )
+        Spacer(modifier = Modifier.width(14.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-            color = if (enabled) palette.textSecondary else palette.textSecondary.copy(alpha = 0.35f),
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 15.sp,
+                fontWeight = if (isChecked && enabled) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            color = if (isChecked && enabled) SamsungOrbBlue else SamsungMenuInk.copy(alpha = contentAlpha),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        if (hasBadgeDot && enabled) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(EmeraldPulse),
+            )
+        } else if (isChecked && enabled) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = SamsungOrbBlue,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SamsungMenuDottedDivider() {
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .height(1.dp),
+    ) {
+        drawLine(
+            color = SamsungMenuInk.copy(alpha = 0.16f),
+            start = Offset(0f, size.height / 2f),
+            end = Offset(size.width, size.height / 2f),
+            strokeWidth = 2f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 8f), 0f),
         )
     }
 }
@@ -1247,49 +1256,6 @@ private fun MenuListItem(
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = if (highlighted) palette.accent else palette.textPrimary,
             modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun MenuSwitchItem(
-    palette: BrowserThemePalette,
-    icon: ImageVector,
-    title: String,
-    checked: Boolean,
-    testTag: String,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (checked) palette.accent else palette.textPrimary,
-            modifier = Modifier.size(21.dp),
-        )
-        Spacer(modifier = Modifier.width(14.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = palette.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.onAccent,
-                checkedTrackColor = palette.accent,
-            ),
         )
     }
 }
@@ -1662,7 +1628,7 @@ internal fun BrowserContextMenuSheet(
                     if (currentTarget.type == BrowserContextTargetType.IMAGE) {
                         MenuListItem(
                             palette = palette,
-                            icon = Icons.Rounded.Download,
+                            icon = Icons.Outlined.Download,
                             title = if (isVaultPrivateBrowser) "Download Image Privately" else "Save Image to Device",
                             highlighted = true,
                             testTag = "browser_context_save_image",

@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.BrowserPreferencesStore
+import com.example.data.local.BrowserProfile
 import com.example.data.local.BrowserSearchEngine
 import com.example.data.local.SiteLogoFetcher
 import com.example.engine.extractor.MetaVideoPowerExtractor
@@ -351,7 +352,12 @@ fun DownloadedVideosBrowserPanel(
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
 
-    val browserPrefs = remember(context) { BrowserPreferencesStore.getInstance(context) }
+    val browserProfile = if (isVaultPrivateBrowser) BrowserProfile.VAULT else BrowserProfile.STANDARD
+    val browserPrefs = remember(context, browserProfile) {
+        BrowserPreferencesStore.getInstance(context, browserProfile)
+    }
+    val hasAcceptedOnboarding by browserPrefs.hasAcceptedOnboarding.collectAsStateWithLifecycle()
+    val heroBannerDismissed by browserPrefs.heroBannerDismissed.collectAsStateWithLifecycle()
     val bookmarks by browserPrefs.bookmarks.collectAsStateWithLifecycle()
     val historyEntries by browserPrefs.history.collectAsStateWithLifecycle()
     val browserDownloads by browserPrefs.browserDownloads.collectAsStateWithLifecycle()
@@ -366,6 +372,16 @@ fun DownloadedVideosBrowserPanel(
     val isEphemeralSession by ephemeralSessionManager.isEphemeralMode.collectAsStateWithLifecycle()
     val latestPermanentCookieLock by rememberUpdatedState(isPermanentCookieLock)
     val latestOnAutoSyncCookies by rememberUpdatedState(onAutoSyncCookies)
+
+    if (!hasAcceptedOnboarding) {
+        BrowserOnboardingScreen(
+            isVaultPrivateBrowser = isVaultPrivateBrowser,
+            onContinue = { browserPrefs.acceptOnboarding() },
+            onExitBrowser = onExitBrowser,
+            modifier = modifier,
+        )
+        return
+    }
 
     val tabs = remember(isVaultPrivateBrowser) {
         mutableStateListOf(BrowserTabState(isIncognito = isVaultPrivateBrowser))
@@ -553,6 +569,10 @@ fun DownloadedVideosBrowserPanel(
         }
     }
 
+    LaunchedEffect(browserProfile) {
+        onRestoreCookiesToBrowser()
+    }
+
     LaunchedEffect(isPermanentCookieLock) {
         ephemeralSessionManager.setEphemeralMode(!isPermanentCookieLock, activeWebView)
         if (isPermanentCookieLock) {
@@ -576,7 +596,7 @@ fun DownloadedVideosBrowserPanel(
         }
     }
 
-    DisposableEffect(webViewMonitor, ephemeralSessionManager) {
+    DisposableEffect(webViewMonitor, ephemeralSessionManager, browserProfile) {
         onDispose {
             runCatching { customViewCallback?.onCustomViewHidden() }
             customFullscreenView = null
@@ -593,7 +613,7 @@ fun DownloadedVideosBrowserPanel(
                     ephemeralSessionManager.disposeWebView(wv)
                 }
             }
-            if (!latestPermanentCookieLock) {
+            if (!latestPermanentCookieLock || isVaultPrivateBrowser) {
                 ephemeralSessionManager.clearSessionData(null)
             }
             webViews.clear()
@@ -1159,10 +1179,10 @@ fun DownloadedVideosBrowserPanel(
             .testTag("downloaded_videos_browser_panel"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Smart Omnibox (when not placed at Bottom) with Smooth Scroll Auto-Hide
+            // Top Smart Omnibox (hidden on clean Start Page unless Search is focused)
             if (!isBottomAddressBar) {
                 AnimatedVisibility(
-                    visible = barsVisible,
+                    visible = barsVisible && (!activeTab.isHome || isUrlFocused),
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
@@ -1184,6 +1204,17 @@ fun DownloadedVideosBrowserPanel(
                         enableEditableSpeedDials = enableEditableSpeedDials,
                         isVaultPrivateBrowser = isVaultPrivateBrowser,
                         syncedDomainsCount = syncedDomains.size,
+                        exitButtonLabel = exitButtonLabel,
+                        heroBannerDismissed = heroBannerDismissed,
+                        onDismissHeroBanner = { browserPrefs.setHeroBannerDismissed(true) },
+                        onHeroPrimaryAction = {
+                            if (isVaultPrivateBrowser) {
+                                showSiteInfoSheet = true
+                            } else {
+                                openFeatureWindow(BrowserFeatureWindow.DOWNLOADS)
+                            }
+                        },
+                        onExitBrowser = onExitBrowser,
                         onFocusSearchBar = {
                             isUrlFocused = true
                             runCatching { omniboxFocusRequester.requestFocus() }
@@ -1948,6 +1979,8 @@ fun DownloadedVideosBrowserPanel(
                                 openUrlInActiveTab("")
                             }
                         },
+                        onPullOrCaptureMedia = { triggerPullFromTopUrl() },
+                        onOpenBookmarks = { openFeatureWindow(BrowserFeatureWindow.BOOKMARKS) },
                         onOpenTabs = {
                             if (!activeTab.isHome) {
                                 captureTabThumbnail(activeTab.id, webViews[activeTab.id])
@@ -1962,7 +1995,7 @@ fun DownloadedVideosBrowserPanel(
             }
         }
 
-        // 1. Chrome/Samsung-Style World-Class Browser Menu Sheet
+        // 1. Samsung Browser Beta Floating Menu Popover
         BrowserWorldMenuSheet(
             visible = showMenuSheet,
             palette = palette,
@@ -1972,6 +2005,7 @@ fun DownloadedVideosBrowserPanel(
             isDesktopMode = isDesktopMode,
             isForceDarkWeb = isForceDarkWeb,
             isBottomAddressBar = isBottomAddressBar,
+            adBlockEnabled = adBlockEnabled,
             hasActiveVideoDetected = !activeTab.isHome && (
                 sniffedVideoUrlsByTab[activeTab.id].orEmpty().isNotEmpty() ||
                     (activeDetectedVideo != null && !activeDetectedVideo!!.isLikelyAd)

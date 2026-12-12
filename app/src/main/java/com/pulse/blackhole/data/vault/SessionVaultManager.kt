@@ -13,7 +13,11 @@ import java.nio.charset.StandardCharsets
  * Hardware-backed AES-256-GCM persistent cookie vault with atomic commits and redundant
  * encrypted backup so user login sessions remain locked safely forever ("login once only").
  */
-class SessionVaultManager(context: Context) {
+class SessionVaultManager(
+    context: Context,
+    private val prefsName: String = DEFAULT_PREFS_NAME,
+    private val backupFileName: String = DEFAULT_BACKUP_ENCRYPTED_FILE_NAME,
+) {
 
     private val appContext = context.applicationContext
     private val vaultLock = Any()
@@ -29,13 +33,13 @@ class SessionVaultManager(context: Context) {
     }
 
     private val backupVaultFile: File
-        get() = File(appContext.filesDir, BACKUP_ENCRYPTED_FILE_NAME)
+        get() = File(appContext.filesDir, backupFileName)
 
     private fun createEncryptedPrefs(): SharedPreferences {
         return try {
             EncryptedSharedPreferences.create(
                 appContext,
-                PREFS_NAME,
+                prefsName,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
@@ -43,12 +47,12 @@ class SessionVaultManager(context: Context) {
         } catch (_: Exception) {
             val recoveredFromBackup = readFromEncryptedBackupFile()
             runCatching {
-                val prefsFile = File(appContext.filesDir.parentFile, "shared_prefs/$PREFS_NAME.xml")
+                val prefsFile = File(appContext.filesDir.parentFile, "shared_prefs/$prefsName.xml")
                 if (prefsFile.exists()) prefsFile.delete()
             }
             val recreated = EncryptedSharedPreferences.create(
                 appContext,
-                PREFS_NAME,
+                prefsName,
                 masterKey,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
@@ -155,7 +159,7 @@ class SessionVaultManager(context: Context) {
 
     private fun writeToEncryptedBackupFile(content: String) {
         runCatching {
-            val staging = File(appContext.filesDir, "$BACKUP_ENCRYPTED_FILE_NAME.tmp")
+            val staging = File(appContext.filesDir, "$backupFileName.tmp")
             if (staging.exists()) staging.delete()
             val encryptedFile = EncryptedFile.Builder(
                 appContext,
@@ -237,8 +241,8 @@ class SessionVaultManager(context: Context) {
     }
 
     companion object {
-        private const val PREFS_NAME = "blackhole_secure_vault"
-        private const val BACKUP_ENCRYPTED_FILE_NAME = "blackhole_eternal_vault.enc"
+        private const val DEFAULT_PREFS_NAME = "blackhole_secure_vault"
+        private const val DEFAULT_BACKUP_ENCRYPTED_FILE_NAME = "blackhole_eternal_vault.enc"
         private const val KEY_COOKIES_CONTENT = "KEY_COOKIES_CONTENT"
         private const val KEY_PERMANENT_LOCK = "KEY_PERMANENT_LOCK"
         private const val KEY_LAST_SAVED_MS = "KEY_LAST_SAVED_MS"

@@ -1,5 +1,7 @@
 package com.example
 
+import com.example.data.local.BrowserPreferencesStore
+import com.example.data.local.BrowserProfile
 import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.network.ClientSpoofer
 import com.example.engine.network.DnsPacketCodec
@@ -132,6 +134,26 @@ class BlackholeCoreUnitTest {
         assertEquals("https://www.instagram.com/", headers["Referer"])
         assertTrue(headers["Sec-CH-UA"].orEmpty().contains("133"))
         assertTrue(headers["User-Agent"].orEmpty().contains("Chrome/133"))
+    }
+
+    @Test
+    fun `standard and vault browser profiles use completely disjoint storage and english labels`() {
+        val standard = BrowserProfile.STANDARD
+        val vault = BrowserProfile.VAULT
+        assertFalse(standard.prefsName == vault.prefsName)
+        assertFalse(standard.secureVaultName == vault.secureVaultName)
+        assertFalse(standard.backupVaultFileName == vault.backupVaultFileName)
+        assertFalse(standard.legacyCookiesFileName == vault.legacyCookiesFileName)
+
+        val allDefaultLabels = BrowserPreferencesStore.DEFAULT_PINNED_SITES.map { it.label } +
+            BrowserPreferencesStore.DEFAULT_VAULT_PINNED_SITES.map { it.label }
+        assertTrue(allDefaultLabels.isNotEmpty())
+        allDefaultLabels.forEach { label ->
+            assertFalse(
+                "Label '$label' must not contain Arabic characters",
+                label.any { ch -> ch in '\u0600'..'\u06FF' },
+            )
+        }
     }
 }
 
