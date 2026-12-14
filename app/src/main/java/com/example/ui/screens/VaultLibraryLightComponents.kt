@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,18 +75,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.PhotosAccentBlue
+import com.example.ui.theme.PhotosAccentBlueContainer
+import com.example.ui.theme.PhotosMosaicBg
+import com.example.ui.theme.PhotosOutlineSubtle
+import com.example.ui.theme.PhotosSurfaceDark
+import com.example.ui.theme.PhotosSurfaceElevated
+import com.example.ui.theme.PhotosTextPrimary
+import com.example.ui.theme.PhotosTextSecondary
 import com.example.ui.theme.VaultHeroCardBottom
 import com.example.ui.theme.VaultHeroCardMid
 import com.example.ui.theme.VaultHeroCardMuted
 import com.example.ui.theme.VaultHeroCardTop
-import com.example.ui.theme.VaultLightBg
-import com.example.ui.theme.VaultLightChevron
-import com.example.ui.theme.VaultLightDivider
-import com.example.ui.theme.VaultLightInk
-import com.example.ui.theme.VaultLightMutedInk
-import com.example.ui.theme.VaultLightPillBg
-import com.example.ui.theme.VaultLightSelectedPill
-import com.example.ui.theme.VaultLightTileBg
 import com.example.util.formatByteSize
 import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
@@ -125,7 +124,7 @@ internal fun VaultLibraryLightScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(VaultLightBg)
+            .background(PhotosMosaicBg)
             .testTag("vault_home_library_list"),
         contentPadding = PaddingValues(
             top = topSafeInset + 10.dp,
@@ -141,8 +140,9 @@ internal fun VaultLibraryLightScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Surface(
-                    color = VaultLightTileBg.copy(alpha = 0.86f),
+                    color = PhotosSurfaceDark,
                     shape = CircleShape,
+                    border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
@@ -154,17 +154,17 @@ internal fun VaultLibraryLightScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Back",
-                            tint = VaultLightInk,
+                            tint = PhotosTextPrimary,
                             modifier = Modifier.size(20.dp),
                         )
                     }
                 }
 
                 Surface(
-                    color = Color.White,
+                    color = PhotosSurfaceDark,
                     shape = RoundedCornerShape(50),
                     shadowElevation = 6.dp,
-                    border = BorderStroke(0.75.dp, VaultLightDivider),
+                    border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -183,13 +183,13 @@ internal fun VaultLibraryLightScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = "Lock vault",
-                                tint = VaultLightInk,
+                                tint = PhotosTextPrimary,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
 
                         Surface(
-                            color = VaultLightSelectedPill,
+                            color = PhotosSurfaceElevated,
                             shape = CircleShape,
                             modifier = Modifier
                                 .size(36.dp)
@@ -202,7 +202,7 @@ internal fun VaultLibraryLightScreen(
                                 Icon(
                                     imageVector = Icons.Outlined.Settings,
                                     contentDescription = "Vault settings",
-                                    tint = VaultLightInk,
+                                    tint = PhotosTextPrimary,
                                     modifier = Modifier.size(19.dp),
                                 )
                             }
@@ -220,7 +220,7 @@ internal fun VaultLibraryLightScreen(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.9).sp,
                 ),
-                color = VaultLightInk,
+                color = PhotosTextPrimary,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
             )
         }
@@ -277,7 +277,7 @@ internal fun VaultLibraryLightScreen(
         }
 
         item(key = "category_photos") {
-            VaultLightCategoryRow(
+            VaultDarkCategoryRow(
                 icon = Icons.Rounded.PhotoLibrary,
                 title = "Photos",
                 count = photoEntries.size,
@@ -287,12 +287,12 @@ internal fun VaultLibraryLightScreen(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 58.dp, end = 20.dp),
                 thickness = 0.8.dp,
-                color = VaultLightDivider,
+                color = PhotosOutlineSubtle.copy(alpha = 0.65f),
             )
         }
 
         item(key = "category_videos") {
-            VaultLightCategoryRow(
+            VaultDarkCategoryRow(
                 icon = Icons.Rounded.VideoLibrary,
                 title = "Videos",
                 count = videoEntries.size,
@@ -302,12 +302,12 @@ internal fun VaultLibraryLightScreen(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 58.dp, end = 20.dp),
                 thickness = 0.8.dp,
-                color = VaultLightDivider,
+                color = PhotosOutlineSubtle.copy(alpha = 0.65f),
             )
         }
 
         item(key = "category_files") {
-            VaultLightCategoryRow(
+            VaultDarkCategoryRow(
                 icon = Icons.Rounded.FolderCopy,
                 title = "Files",
                 count = fileEntries.size,
@@ -324,7 +324,7 @@ internal fun VaultLibraryLightScreen(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
                 ),
-                color = VaultLightInk,
+                color = PhotosTextPrimary,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp),
             )
         }
@@ -346,7 +346,7 @@ internal fun VaultLibraryLightScreen(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Import media to vault",
-                        tint = VaultLightInk,
+                        tint = PhotosTextPrimary,
                         modifier = Modifier.size(38.dp),
                     )
                 }
@@ -359,15 +359,16 @@ internal fun VaultLibraryLightScreen(
                     modifier = Modifier.weight(1f),
                 ) {
                     Surface(
-                        color = VaultLightInk,
+                        color = PhotosAccentBlueContainer,
                         shape = CircleShape,
-                        modifier = Modifier.size(48.dp),
+                        border = BorderStroke(0.75.dp, PhotosAccentBlue.copy(alpha = 0.35f)),
+                        modifier = Modifier.size(50.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.VisibilityOff,
                                 contentDescription = "Open Private Browser",
-                                tint = Color.White,
+                                tint = PhotosAccentBlue,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
@@ -393,7 +394,7 @@ internal fun VaultLibraryLightScreen(
                     Icon(
                         imageVector = Icons.Outlined.FolderOpen,
                         contentDescription = "Import device files",
-                        tint = VaultLightInk,
+                        tint = PhotosTextPrimary,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -408,7 +409,7 @@ internal fun VaultLibraryLightScreen(
                     Icon(
                         imageVector = Icons.Rounded.GridView,
                         contentDescription = "Open media timeline",
-                        tint = VaultLightInk,
+                        tint = PhotosTextPrimary,
                         modifier = Modifier.size(32.dp),
                     )
                 }
@@ -433,7 +434,7 @@ private fun VaultHeroStatsCard(
     Surface(
         color = VaultHeroCardBottom,
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
+        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.14f)),
         shadowElevation = 6.dp,
         modifier = Modifier
             .width(304.dp)
@@ -459,14 +460,14 @@ private fun VaultHeroStatsCard(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.08f),
+                            PhotosAccentBlue.copy(alpha = 0.14f),
                             Color.Transparent,
                         ),
-                        center = Offset(size.width * 0.28f, size.height * 0.16f),
+                        center = Offset(size.width * 0.24f, size.height * 0.16f),
                         radius = size.width * 0.72f,
                     ),
                     radius = size.width * 0.72f,
-                    center = Offset(size.width * 0.28f, size.height * 0.16f),
+                    center = Offset(size.width * 0.24f, size.height * 0.16f),
                 )
             }
 
@@ -599,7 +600,7 @@ private fun VaultHeroStatsCard(
 }
 
 @Composable
-private fun VaultLightCategoryRow(
+private fun VaultDarkCategoryRow(
     icon: ImageVector,
     title: String,
     count: Int,
@@ -618,7 +619,7 @@ private fun VaultLightCategoryRow(
         Icon(
             imageVector = icon,
             contentDescription = title,
-            tint = VaultLightInk,
+            tint = PhotosTextPrimary,
             modifier = Modifier.size(22.dp),
         )
         Spacer(modifier = Modifier.width(16.dp))
@@ -628,7 +629,7 @@ private fun VaultLightCategoryRow(
                 fontSize = 16.5.sp,
                 fontWeight = FontWeight.Normal,
             ),
-            color = VaultLightInk,
+            color = PhotosTextPrimary,
             modifier = Modifier.weight(1f),
         )
         if (count > 0) {
@@ -638,14 +639,14 @@ private fun VaultLightCategoryRow(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 ),
-                color = VaultLightMutedInk,
+                color = PhotosTextSecondary,
                 modifier = Modifier.padding(end = 6.dp),
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = VaultLightChevron,
+            tint = PhotosTextSecondary.copy(alpha = 0.75f),
             modifier = Modifier.size(20.dp),
         )
     }
@@ -662,8 +663,9 @@ private fun VaultSquareCollectionCard(
 ) {
     Column(modifier = modifier) {
         Surface(
-            color = VaultLightTileBg,
+            color = PhotosSurfaceDark,
             shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(0.75.dp, PhotosOutlineSubtle.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -682,14 +684,14 @@ private fun VaultSquareCollectionCard(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
-            color = VaultLightInk,
+            color = PhotosTextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = VaultLightMutedInk,
+            color = PhotosTextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -722,10 +724,10 @@ internal fun VaultFloatingMiniBar(
     }
 
     Surface(
-        color = VaultLightPillBg.copy(alpha = 0.97f),
+        color = PhotosSurfaceElevated.copy(alpha = 0.96f),
         shape = RoundedCornerShape(30.dp),
         shadowElevation = 10.dp,
-        border = BorderStroke(0.75.dp, VaultLightDivider),
+        border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
         modifier = modifier
             .fillMaxWidth()
             .height(60.dp)
@@ -747,7 +749,7 @@ internal fun VaultFloatingMiniBar(
         ) {
             val bitmap = thumbResult?.bitmap
             Surface(
-                color = if (latestEntry != null) VaultLightTileBg else VaultLightInk,
+                color = if (latestEntry != null) PhotosSurfaceDark else PhotosAccentBlueContainer,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -769,7 +771,7 @@ internal fun VaultFloatingMiniBar(
                                     VaultCategory.FILES -> Icons.Outlined.Description
                                 },
                                 contentDescription = latestEntry.displayTitle,
-                                tint = VaultLightInk,
+                                tint = PhotosAccentBlue,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -777,7 +779,7 @@ internal fun VaultFloatingMiniBar(
                             Icon(
                                 imageVector = Icons.Rounded.Shield,
                                 contentDescription = "Vault protected",
-                                tint = Color.White,
+                                tint = PhotosAccentBlue,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -794,7 +796,7 @@ internal fun VaultFloatingMiniBar(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = VaultLightInk,
+                    color = PhotosTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -810,7 +812,7 @@ internal fun VaultFloatingMiniBar(
                         "AES-256 · Tap + to encrypt media"
                     },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                    color = VaultLightMutedInk,
+                    color = PhotosTextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -833,7 +835,7 @@ internal fun VaultFloatingMiniBar(
                 Icon(
                     imageVector = if (latestEntry != null) Icons.Rounded.PlayArrow else Icons.Rounded.Add,
                     contentDescription = if (latestEntry != null) "Open latest encrypted item" else "Import media",
-                    tint = VaultLightInk,
+                    tint = PhotosTextPrimary,
                     modifier = Modifier.size(24.dp),
                 )
             }
@@ -849,7 +851,7 @@ internal fun VaultFloatingMiniBar(
                 Icon(
                     imageVector = Icons.Rounded.Lock,
                     contentDescription = "Lock vault now",
-                    tint = VaultLightInk,
+                    tint = PhotosTextPrimary,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -874,10 +876,10 @@ internal fun VaultFiveTabFloatingDock(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = VaultLightPillBg.copy(alpha = 0.98f),
+        color = PhotosSurfaceElevated.copy(alpha = 0.97f),
         shape = RoundedCornerShape(50),
         shadowElevation = 12.dp,
-        border = BorderStroke(0.75.dp, VaultLightDivider),
+        border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
@@ -938,48 +940,48 @@ internal fun VaultFiveTabFloatingDock(
                 DropdownMenu(
                     expanded = showCreateMenu,
                     onDismissRequest = onDismissCreateMenu,
-                    modifier = Modifier.background(Color.White),
+                    modifier = Modifier.background(PhotosSurfaceElevated),
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Add Photos", color = VaultLightInk) },
+                        text = { Text("Add Photos", color = PhotosTextPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.PhotoLibrary,
                                 contentDescription = null,
-                                tint = VaultLightInk,
+                                tint = PhotosAccentBlue,
                             )
                         },
                         onClick = onCreatePhotos,
                     )
                     DropdownMenuItem(
-                        text = { Text("Add Videos", color = VaultLightInk) },
+                        text = { Text("Add Videos", color = PhotosTextPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.VideoLibrary,
                                 contentDescription = null,
-                                tint = VaultLightInk,
+                                tint = PhotosAccentBlue,
                             )
                         },
                         onClick = onCreateVideos,
                     )
                     DropdownMenuItem(
-                        text = { Text("Import Device Files", color = VaultLightInk) },
+                        text = { Text("Import Device Files", color = PhotosTextPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Outlined.FolderOpen,
                                 contentDescription = null,
-                                tint = VaultLightInk,
+                                tint = PhotosAccentBlue,
                             )
                         },
                         onClick = onCreateFiles,
                     )
                     DropdownMenuItem(
-                        text = { Text("Private Browser", color = VaultLightInk) },
+                        text = { Text("Private Browser", color = PhotosTextPrimary) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.VisibilityOff,
                                 contentDescription = null,
-                                tint = VaultLightInk,
+                                tint = PhotosAccentBlue,
                             )
                         },
                         onClick = {
@@ -1012,7 +1014,7 @@ private fun VaultFiveTabItem(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = if (selected) VaultLightSelectedPill else Color.Transparent,
+        color = if (selected) PhotosAccentBlueContainer else Color.Transparent,
         shape = RoundedCornerShape(50),
         modifier = modifier
             .fillMaxHeight()
@@ -1031,7 +1033,7 @@ private fun VaultFiveTabItem(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) VaultLightInk else VaultLightMutedInk,
+                tint = if (selected) PhotosAccentBlue else PhotosTextSecondary,
                 modifier = Modifier.size(21.dp),
             )
             Spacer(modifier = Modifier.height(2.dp))
@@ -1042,7 +1044,7 @@ private fun VaultFiveTabItem(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = (-0.1).sp,
                 ),
-                color = if (selected) VaultLightInk else VaultLightMutedInk,
+                color = if (selected) PhotosTextPrimary else PhotosTextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

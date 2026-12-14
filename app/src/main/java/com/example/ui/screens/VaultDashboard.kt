@@ -99,12 +99,6 @@ import com.example.ui.theme.PhotosSurfaceDark
 import com.example.ui.theme.PhotosSurfaceElevated
 import com.example.ui.theme.PhotosTextPrimary
 import com.example.ui.theme.PhotosTextSecondary
-import com.example.ui.theme.VaultLightBg
-import com.example.ui.theme.VaultLightDivider
-import com.example.ui.theme.VaultLightInk
-import com.example.ui.theme.VaultLightMutedInk
-import com.example.ui.theme.VaultLightPillBg
-import com.example.ui.theme.VaultLightTileBg
 import com.example.util.formatByteSize
 import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
@@ -132,7 +126,6 @@ fun VaultHomeCategoriesDashboard(
     onDismissPendingOriginals: () -> Unit,
     onCancelTransfer: () -> Unit,
     onDismissStatus: () -> Unit,
-    onLightThemeActiveChanged: (Boolean) -> Unit = {},
     topSafeInset: Dp = 0.dp,
 ) {
     var activeTab by rememberSaveable { mutableStateOf(VaultBottomTab.LIBRARY) }
@@ -144,11 +137,6 @@ fun VaultHomeCategoriesDashboard(
     var searchQuery by remember { mutableStateOf("") }
     var activeDateLabel by remember { mutableStateOf("Vault") }
     val timelineListState = rememberLazyListState()
-
-    val isLightMode = activeTab == VaultBottomTab.LIBRARY
-    LaunchedEffect(isLightMode) {
-        onLightThemeActiveChanged(isLightMode)
-    }
 
     val videoEntries = remember(uiState.entries) {
         uiState.entries.filter { it.category == VaultCategory.VIDEOS }
@@ -202,7 +190,7 @@ fun VaultHomeCategoriesDashboard(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (isLightMode) VaultLightBg else PhotosMosaicBg),
+            .background(PhotosMosaicBg),
     ) {
         when (activeTab) {
             VaultBottomTab.LIBRARY -> {
@@ -231,7 +219,7 @@ fun VaultHomeCategoriesDashboard(
                             onRequestAllFilesAccess = onRequestAllFilesAccess,
                             onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
                             onDismissPendingOriginals = onDismissPendingOriginals,
-                            lightTheme = true,
+                            lightTheme = false,
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -515,12 +503,9 @@ fun VaultHomeCategoriesDashboard(
                     exit = fadeOut() + slideOutVertically { it / 2 },
                 ) {
                     Surface(
-                        color = if (isLightMode) VaultLightPillBg.copy(alpha = 0.98f) else PhotosSurfaceElevated.copy(alpha = 0.96f),
+                        color = PhotosSurfaceElevated.copy(alpha = 0.96f),
                         shape = RoundedCornerShape(28.dp),
-                        border = BorderStroke(
-                            0.8.dp,
-                            if (isLightMode) VaultLightDivider else PhotosOutlineSubtle,
-                        ),
+                        border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
                         shadowElevation = 10.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -533,7 +518,7 @@ fun VaultHomeCategoriesDashboard(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = null,
-                                tint = if (isLightMode) VaultLightMutedInk else PhotosTextSecondary,
+                                tint = PhotosTextSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(10.dp))
@@ -542,7 +527,7 @@ fun VaultHomeCategoriesDashboard(
                                     Text(
                                         text = "Search encrypted photos & videos...",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isLightMode) VaultLightMutedInk else PhotosTextSecondary,
+                                        color = PhotosTextSecondary,
                                     )
                                 }
                                 BasicTextField(
@@ -555,9 +540,9 @@ fun VaultHomeCategoriesDashboard(
                                     },
                                     singleLine = true,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = if (isLightMode) VaultLightInk else PhotosTextPrimary,
+                                        color = PhotosTextPrimary,
                                     ),
-                                    cursorBrush = SolidColor(if (isLightMode) VaultLightInk else PhotosAccentBlue),
+                                    cursorBrush = SolidColor(PhotosAccentBlue),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("vault_search_input"),
@@ -576,7 +561,7 @@ fun VaultHomeCategoriesDashboard(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Clear search",
-                                    tint = if (isLightMode) VaultLightMutedInk else PhotosTextSecondary,
+                                    tint = PhotosTextSecondary,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -1595,13 +1580,13 @@ private fun VaultTransferAndStatusSection(
     onRequestAllFilesAccess: () -> Unit,
     onRetryDeletePendingOriginals: () -> Unit,
     onDismissPendingOriginals: () -> Unit,
-    lightTheme: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") lightTheme: Boolean = false,
 ) {
-    val cardSurface = if (lightTheme) VaultLightTileBg else PhotosSurfaceDark.copy(alpha = 0.94f)
-    val primaryText = if (lightTheme) VaultLightInk else PhotosTextPrimary
-    val secondaryText = if (lightTheme) VaultLightMutedInk else PhotosTextSecondary
-    val accentColor = if (lightTheme) VaultLightInk else PhotosAccentBlue
-    val outlineColor = if (lightTheme) VaultLightDivider else PhotosOutlineSubtle
+    val cardSurface = PhotosSurfaceDark.copy(alpha = 0.94f)
+    val primaryText = PhotosTextPrimary
+    val secondaryText = PhotosTextSecondary
+    val accentColor = PhotosAccentBlue
+    val outlineColor = PhotosOutlineSubtle
 
     val transfer = uiState.transferState
     if (transfer is VaultTransferUiState.Running) {
@@ -1609,8 +1594,8 @@ private fun VaultTransferAndStatusSection(
         Surface(
             color = cardSurface,
             shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(0.8.dp, accentColor.copy(alpha = if (lightTheme) 0.25f else 0.55f)),
-            shadowElevation = if (lightTheme) 2.dp else 6.dp,
+            border = BorderStroke(0.8.dp, accentColor.copy(alpha = 0.55f)),
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("vault_transfer_progress_card"),
@@ -1644,7 +1629,7 @@ private fun VaultTransferAndStatusSection(
                 LinearProgressIndicator(
                     progress = { transfer.progress.coerceIn(0f, 1f) },
                     color = accentColor,
-                    trackColor = outlineColor.copy(alpha = if (lightTheme) 0.9f else 0.4f),
+                    trackColor = outlineColor.copy(alpha = 0.4f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
@@ -1684,13 +1669,11 @@ private fun VaultTransferAndStatusSection(
                     0.8.dp,
                     if (uiState.isErrorStatus) {
                         CrimsonAlert.copy(alpha = 0.55f)
-                    } else if (lightTheme) {
-                        VaultLightDivider
                     } else {
                         PhotosAccentBlue.copy(alpha = 0.55f)
                     },
                 ),
-                shadowElevation = if (lightTheme) 2.dp else 6.dp,
+                shadowElevation = 6.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),
