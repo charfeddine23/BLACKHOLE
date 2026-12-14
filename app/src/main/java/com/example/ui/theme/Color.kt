@@ -96,3 +96,18 @@ val SamsungMenuMid = Color(0xFAF8F0FA)
 val SamsungMenuBottom = Color(0xFAFAEAFC)
 val SamsungMenuInk = Color(0xFF1B1C22)
 
+// Vault Light Editorial Library Palette
+val VaultLightBg = Color(0xFFFFFFFF)
+val VaultLightTileBg = Color(0xFFF2F3F7)
+val VaultLightPillBg = Color(0xFFFCFCFE)
+val VaultLightSelectedPill = Color(0xFFECEEF3)
+val VaultLightInk = Color(0xFF0E1015)
+val VaultLightMutedInk = Color(0xFF6E737D)
+val VaultLightChevron = Color(0xFF9EA4B0)
+val VaultLightDivider = Color(0xFFECEEF2)
+val VaultHeroCardTop = Color(0xFF39353D)
+val VaultHeroCardMid = Color(0xFF232127)
+val VaultHeroCardBottom = Color(0xFF151418)
+val VaultHeroCardMuted = Color(0xFFB7B4C0)
+
+

@@ -107,7 +107,7 @@ data class VaultCachedThumb(
     val durationMs: Long,
 )
 
-private object VaultThumbCache {
+internal object VaultThumbCache {
     private val cache = object : LruCache<String, VaultCachedThumb>(180) {}
 
     private fun buildKey(entry: VaultFileEntry): String =
@@ -657,7 +657,7 @@ private fun VaultPhotosMediaTile(
     }
 }
 
-private suspend fun loadVaultMediaThumb(
+internal suspend fun loadVaultMediaThumb(
     context: Context,
     cipher: VaultCipher,
     entry: VaultFileEntry,

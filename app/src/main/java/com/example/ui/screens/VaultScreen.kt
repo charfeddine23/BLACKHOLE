@@ -67,11 +67,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -94,6 +96,7 @@ import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.PhotosMosaicBg
 import com.example.ui.theme.PlasmaViolet
+import com.example.ui.theme.VaultLightBg
 import com.example.ui.viewmodel.BlackholeViewModel
 import com.example.vault.browser.EphemeralSessionManager
 import com.example.vault.browser.VaultInspectorUiState
@@ -137,6 +140,7 @@ fun VaultScreen(
     val instagramCooldownSec by vaultViewModel.instagramCooldownSec.collectAsStateWithLifecycle()
     var showVaultSettings by remember { mutableStateOf(false) }
     var vaultBrowserWebViewRef by remember { mutableStateOf<WebView?>(null) }
+    var isVaultLibraryLightMode by remember { mutableStateOf(true) }
 
     LaunchedEffect(instagramDownloadState) {
         if (instagramDownloadState is InstagramDownloadUiState.SavedToVault) {
@@ -531,8 +535,40 @@ fun VaultScreen(
 
     val safeInsets = rememberSafeScreenInsets(cutoutExtraTop = 8.dp, minTop = 36.dp, minBottom = 16.dp)
     val activeCategory = uiState.selectedCategory
+    val view = LocalView.current
 
-    val containerBgColor = if (uiState.isLocked) ObsidianVoid else PhotosMosaicBg
+    val isLightSystemBars = !uiState.isLocked &&
+        !uiState.isPrivateBrowserOpen &&
+        activeCategory == null &&
+        !showVaultSettings &&
+        !uiState.devicePicker.isOpen &&
+        uiState.activePlayback == null &&
+        isVaultLibraryLightMode
+
+    DisposableEffect(view, isLightSystemBars) {
+        val window = context.findActivity()?.window
+        val controller = if (window != null && !view.isInEditMode) {
+            WindowCompat.getInsetsController(window, view)
+        } else {
+            null
+        }
+        controller?.apply {
+            isAppearanceLightStatusBars = isLightSystemBars
+            isAppearanceLightNavigationBars = isLightSystemBars
+        }
+        onDispose {
+            controller?.apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+    }
+
+    val containerBgColor = when {
+        uiState.isLocked -> ObsidianVoid
+        isLightSystemBars -> VaultLightBg
+        else -> PhotosMosaicBg
+    }
 
     Scaffold(
         modifier = modifier
@@ -757,6 +793,7 @@ fun VaultScreen(
                         onDismissPendingOriginals = vaultViewModel::dismissPendingUnremovedOriginals,
                         onCancelTransfer = vaultViewModel::cancelActiveTransfer,
                         onDismissStatus = vaultViewModel::dismissStatus,
+                        onLightThemeActiveChanged = { isVaultLibraryLightMode = it },
                         topSafeInset = safeInsets.top,
                     )
                 }
