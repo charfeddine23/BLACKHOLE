@@ -183,6 +183,8 @@ class VaultBrowserDownloadEngine(
                     pageTitle = pageTitle,
                     fallbackPlatform = candidate.platform,
                 )
+                val isImage = candidate.mimeType.startsWith("image/", ignoreCase = true)
+                val targetCategory = if (isImage) VaultCategory.PHOTOS else VaultCategory.VIDEOS
                 val extension = if (candidate.isHls) "mp4" else extensionForMime(candidate.mimeType)
                 val stagingFile = File(stagingRoot, "${resolvedTitle}_${System.currentTimeMillis()}.$extension")
 
@@ -201,7 +203,11 @@ class VaultBrowserDownloadEngine(
                         progress = 0.02f,
                         title = resolvedTitle,
                         qualityLabel = candidate.qualityLabel,
-                        message = "Downloading video (${candidate.qualityLabel})...",
+                        message = if (isImage) {
+                            "Downloading photo (${candidate.qualityLabel})..."
+                        } else {
+                            "Downloading video (${candidate.qualityLabel})..."
+                        },
                     ),
                 )
 
@@ -215,7 +221,7 @@ class VaultBrowserDownloadEngine(
                             onState = onState,
                         )
                     }
-                    !candidate.audioStreamUrl.isNullOrBlank() -> {
+                    !isImage && !candidate.audioStreamUrl.isNullOrBlank() -> {
                         downloadSplitToStaging(
                             stream = candidate.copy(title = resolvedTitle),
                             audioUrl = candidate.audioStreamUrl,
@@ -231,19 +237,22 @@ class VaultBrowserDownloadEngine(
                             stream = candidate.copy(title = resolvedTitle),
                             headers = mergedHeaders,
                             outputFile = stagingFile,
+                            allowImages = isImage,
                             isCancelled = isCancelled,
                             onState = onState,
                         )
                     }
                 }
 
-                if (!downloadedOk || !stagingFile.exists() || stagingFile.length() <= 4_096L) {
+                val minBytes = if (isImage) 1_024L else 4_096L
+                if (!downloadedOk || !stagingFile.exists() || stagingFile.length() <= minBytes) {
                     runCatching { stagingFile.delete() }
                     continue
                 }
 
                 // Ensure split Meta/YouTube progressive streams have audio
-                if (candidate.audioStreamUrl.isNullOrBlank() &&
+                if (!isImage &&
+                    candidate.audioStreamUrl.isNullOrBlank() &&
                     (candidate.platform == PlatformBadge.INSTAGRAM ||
                         candidate.platform == PlatformBadge.FACEBOOK ||
                         candidate.platform == PlatformBadge.YOUTUBE) &&
@@ -286,7 +295,8 @@ class VaultBrowserDownloadEngine(
                     }
                 }
 
-                // Encrypt directly into Vault Videos folder (AES-256)
+                // Encrypt directly into Vault (AES-256)
+                val vaultFolderLabel = if (isImage) "Vault Photos" else "Vault Videos"
                 onState(
                     VaultBrowserDownloadState(
                         phase = VaultBrowserDownloadPhase.ENCRYPTING,
@@ -295,14 +305,14 @@ class VaultBrowserDownloadEngine(
                         qualityLabel = candidate.qualityLabel,
                         bytesDownloaded = stagingFile.length(),
                         totalBytes = stagingFile.length(),
-                        message = "Encrypting with AES-256 and saving to Vault Videos...",
+                        message = "Encrypting with AES-256 and saving to $vaultFolderLabel...",
                     ),
                 )
 
                 var storedInVault = false
                 vaultRepository.moveMediaToVault(
                     sourceUri = Uri.fromFile(stagingFile),
-                    fallbackCategory = VaultCategory.VIDEOS,
+                    fallbackCategory = targetCategory,
                     deleteOriginal = true,
                 ).collect { transfer ->
                     when (transfer.stage) {
@@ -318,7 +328,7 @@ class VaultBrowserDownloadEngine(
                                     qualityLabel = candidate.qualityLabel,
                                     bytesDownloaded = transfer.bytesProcessed,
                                     totalBytes = transfer.totalBytes,
-                                    message = "Encrypting with AES-256 and saving to Vault Videos...",
+                                    message = "Encrypting with AES-256 and saving to $vaultFolderLabel...",
                                 ),
                             )
                         }
@@ -332,7 +342,7 @@ class VaultBrowserDownloadEngine(
                             progress = 1f,
                             title = resolvedTitle,
                             qualityLabel = candidate.qualityLabel,
-                            message = "Downloaded (${candidate.qualityLabel}) & encrypted in Vault Videos.",
+                            message = "Downloaded (${candidate.qualityLabel}) & encrypted in $vaultFolderLabel.",
                         ),
                     )
                     completed = true
@@ -552,6 +562,7 @@ class VaultBrowserDownloadEngine(
         stream: ExtractedStream,
         headers: Map<String, String>,
         outputFile: File,
+        allowImages: Boolean = false,
         isCancelled: () -> Boolean,
         onState: (VaultBrowserDownloadState) -> Unit,
     ): Boolean {
@@ -563,6 +574,7 @@ class VaultBrowserDownloadEngine(
             headers = headers,
             destination = outputFile,
             isCancelled = isCancelled,
+            allowImages = allowImages,
             onBytes = { downloaded, reportedTotal ->
                 val total = reportedTotal.takeIf { it > 0L } ?: stream.estimatedBytes
                 val now = System.currentTimeMillis()
@@ -581,7 +593,11 @@ class VaultBrowserDownloadEngine(
                             bytesDownloaded = downloaded,
                             totalBytes = total,
                             speedBytesPerSec = speed,
-                            message = "Downloading video (${stream.qualityLabel})...",
+                            message = if (allowImages) {
+                                "Downloading photo (${stream.qualityLabel})..."
+                            } else {
+                                "Downloading video (${stream.qualityLabel})..."
+                            },
                         ),
                     )
                 }
@@ -613,6 +629,9 @@ class VaultBrowserDownloadEngine(
 
     private fun extensionForMime(mimeType: String): String {
         return when {
+            mimeType.contains("webp", ignoreCase = true) -> "webp"
+            mimeType.contains("png", ignoreCase = true) -> "png"
+            mimeType.contains("jpeg", ignoreCase = true) || mimeType.contains("jpg", ignoreCase = true) -> "jpg"
             mimeType.contains("webm", ignoreCase = true) -> "webm"
             mimeType.contains("quicktime", ignoreCase = true) -> "mov"
             mimeType.contains("matroska", ignoreCase = true) -> "mkv"

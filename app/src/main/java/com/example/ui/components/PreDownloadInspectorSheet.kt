@@ -75,6 +75,7 @@ import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.GlassStrokeBright
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
@@ -733,7 +734,7 @@ private fun PreviewReadySection(
                         Text(
                             text = metadata.debugTrace,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 10.sp,
                                 lineHeight = 14.sp,
                             ),
@@ -1008,7 +1009,7 @@ private fun ErrorOrDrmSection(
                 Text(
                     text = debugDetails,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 10.sp,
                     ),
                     color = PhotosTextSecondary,

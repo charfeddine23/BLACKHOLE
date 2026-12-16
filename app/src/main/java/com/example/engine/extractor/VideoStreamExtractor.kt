@@ -195,6 +195,36 @@ class VideoStreamExtractor(
                         )
                     }
                 }
+                if (platform == PlatformBadge.INSTAGRAM && sniffed.imageCandidateUrls.isNotEmpty()) {
+                    val photoStreams = sniffed.imageCandidateUrls
+                        .filter { it.startsWith("http", ignoreCase = true) }
+                        .distinct()
+                        .map { photoUrl ->
+                            val cleanTitle = sniffed.pageTitle?.takeIf { it.isNotBlank() }
+                                ?: deriveTitleFromUrl(cleanUrl)
+                            val mime = when {
+                                photoUrl.substringBefore("?").endsWith(".webp", ignoreCase = true) -> "image/webp"
+                                photoUrl.substringBefore("?").endsWith(".png", ignoreCase = true) -> "image/png"
+                                else -> "image/jpeg"
+                            }
+                            ExtractedStream(
+                                streamUrl = photoUrl,
+                                title = cleanTitle,
+                                platform = platform,
+                                qualityLabel = "PHOTO",
+                                resolutionHeight = 1080,
+                                mimeType = mime,
+                                estimatedBytes = -1L,
+                                headers = mapOf("Referer" to "https://www.instagram.com/"),
+                            )
+                        }
+                    if (photoStreams.isNotEmpty()) {
+                        return@withContext ExtractionResult.Success(
+                            bestStream = photoStreams.first(),
+                            candidates = photoStreams,
+                        )
+                    }
+                }
                 if (sniffed.loginRequiredDetected) {
                     sawAuthChallenge = true
                 }
@@ -233,13 +263,14 @@ class VideoStreamExtractor(
             .filterNot { MetaVideoPowerExtractor.isMetaAudioOnlyUrl(it.streamUrl) }
             .distinctBy { it.streamUrl }
             .sortedWith(
-                compareByDescending<ExtractedStream> {
-                    when {
-                        !it.audioStreamUrl.isNullOrBlank() || MetaVideoPowerExtractor.isMetaProgressiveUrl(it.streamUrl) -> 2
-                        !MetaVideoPowerExtractor.isMetaVideoOnlyDashUrl(it.streamUrl) -> 1
-                        else -> 0
+                compareByDescending<ExtractedStream> { !it.mimeType.startsWith("image/", ignoreCase = true) }
+                    .thenByDescending {
+                        when {
+                            !it.audioStreamUrl.isNullOrBlank() || MetaVideoPowerExtractor.isMetaProgressiveUrl(it.streamUrl) -> 2
+                            !MetaVideoPowerExtractor.isMetaVideoOnlyDashUrl(it.streamUrl) -> 1
+                            else -> 0
+                        }
                     }
-                }
                     .thenByDescending { !it.isHls }
                     .thenByDescending { it.resolutionHeight }
                     .thenByDescending { it.bitrateBps }

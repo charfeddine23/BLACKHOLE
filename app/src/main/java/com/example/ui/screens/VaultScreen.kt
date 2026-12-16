@@ -135,6 +135,7 @@ fun VaultScreen(
     val instagramSheetUrl by vaultViewModel.instagramSheetUrl.collectAsStateWithLifecycle()
     val instagramDownloadState by vaultViewModel.instagramDownloadState.collectAsStateWithLifecycle()
     val instagramCooldownSec by vaultViewModel.instagramCooldownSec.collectAsStateWithLifecycle()
+    val vaultCoverPath by vaultViewModel.vaultCoverPath.collectAsStateWithLifecycle()
     var showVaultSettings by remember { mutableStateOf(false) }
     var vaultBrowserWebViewRef by remember { mutableStateOf<WebView?>(null) }
 
@@ -256,6 +257,29 @@ fun VaultScreen(
         if (selectedUri != null) {
             vaultViewModel.closeDevicePicker()
             vaultViewModel.moveMediaToVault(selectedUri, pendingPickCategory)
+        }
+    }
+
+    val vaultCoverPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { selectedUri: Uri? ->
+        vaultViewModel.endExternalSystemFlow()
+        if (selectedUri != null) {
+            vaultViewModel.setVaultCover(selectedUri)
+        }
+    }
+
+    val launchVaultCoverPicker: () -> Unit = {
+        vaultViewModel.beginExternalSystemFlow()
+        val launched = runCatching {
+            vaultCoverPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            vaultViewModel.endExternalSystemFlow()
+            vaultViewModel.reportStatusError("Photo picker is unavailable on this device.")
         }
     }
 
@@ -532,7 +556,7 @@ fun VaultScreen(
     val safeInsets = rememberSafeScreenInsets(cutoutExtraTop = 8.dp, minTop = 36.dp, minBottom = 16.dp)
     val activeCategory = uiState.selectedCategory
 
-    val containerBgColor = if (uiState.isLocked) ObsidianVoid else PhotosMosaicBg
+    val containerBgColor = if (uiState.isLocked) ObsidianVoid else com.example.ui.components.GalleryPureBlack
 
     Scaffold(
         modifier = modifier
@@ -606,9 +630,7 @@ fun VaultScreen(
                         onTogglePermanentCookieLock = vaultViewModel::toggleVaultPermanentCookieLock,
                         onClearCookies = vaultViewModel::clearVaultBrowserCookies,
                         onPullCurrentPage = { pageUrl ->
-                            if (InstagramUrlHelper.extractShortcode(pageUrl) != null ||
-                                pageUrl.contains("instagram.com/share/", ignoreCase = true)
-                            ) {
+                            if (InstagramUrlHelper.isInstagramMediaUrl(pageUrl)) {
                                 vaultViewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
                             } else {
                                 vaultViewModel.inspectCurrentPage(pageUrl = pageUrl)
@@ -618,8 +640,7 @@ fun VaultScreen(
                         ephemeralSessionManager = ephemeralSessionManager,
                         rateLimiterStatus = rateLimiterStatus,
                         onPullCurrentPageWithMedia = { pageUrl, liveWebView, sniffedVideos, sniffedAudios, snapshot, interceptedMedia ->
-                            val isInstagramPost = InstagramUrlHelper.extractShortcode(pageUrl) != null ||
-                                pageUrl.contains("instagram.com/share/", ignoreCase = true)
+                            val isInstagramPost = InstagramUrlHelper.isInstagramMediaUrl(pageUrl)
                             browserScope.launch {
                                 val freshCapture = if (liveWebView != null) {
                                     vaultWebViewInspector.captureFreshPlaybackSnapshot(liveWebView, pageUrl)
@@ -690,10 +711,8 @@ fun VaultScreen(
                                 activeDetectedVideo = if (isHomeTab) null else activeDetectedVideo,
                                 rateLimiterStatus = rateLimiterStatus,
                                 onTapBlackhole = {
-                                    val isInstagramPost = !isHomeTab && (
-                                        InstagramUrlHelper.extractShortcode(currentPageUrl) != null ||
-                                            currentPageUrl.contains("instagram.com/share/", ignoreCase = true)
-                                        )
+                                    val isInstagramPost = !isHomeTab &&
+                                        InstagramUrlHelper.isInstagramMediaUrl(currentPageUrl)
                                     val capturedIntercepted = if (isHomeTab) emptyList() else getInterceptedMedia()
                                     browserScope.launch {
                                         val freshCapture = if (!isHomeTab && activeWebView != null) {
@@ -740,10 +759,13 @@ fun VaultScreen(
                     VaultHomeCategoriesDashboard(
                         uiState = uiState,
                         cipher = vaultViewModel.getCipher(),
+                        vaultCoverPath = vaultCoverPath,
                         onBack = {
                             vaultViewModel.lockVaultNow()
                             onBack()
                         },
+                        onPickCoverPhoto = launchVaultCoverPicker,
+                        onClearVaultCover = vaultViewModel::clearVaultCover,
                         onOpenSettings = { showVaultSettings = true },
                         onLockVaultNow = vaultViewModel::lockVaultNow,
                         onOpenCategory = { cat -> vaultViewModel.selectCategory(cat) },
@@ -765,7 +787,9 @@ fun VaultScreen(
                         category = activeCategory,
                         uiState = uiState,
                         cipher = vaultViewModel.getCipher(),
+                        vaultCoverPath = vaultCoverPath,
                         onBackToCategories = { vaultViewModel.selectCategory(null) },
+                        onPickCoverPhoto = launchVaultCoverPicker,
                         onOpenSettings = { showVaultSettings = true },
                         onPickFromGallery = { openInAppDevicePicker(activeCategory, false) },
                         onPickFromPhoneFiles = { openInAppDevicePicker(activeCategory, true) },

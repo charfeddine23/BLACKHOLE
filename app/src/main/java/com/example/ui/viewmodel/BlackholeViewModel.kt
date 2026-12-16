@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
@@ -13,6 +14,7 @@ import com.example.data.repository.VideoVaultRepository
 import com.example.engine.clipboard.ClipboardDetector
 import com.example.engine.cookies.CookieVaultManager
 import com.example.engine.extractor.InstagramUrlHelper
+import com.example.engine.extractor.WebViewStreamSniffer
 import com.example.engine.model.DownloadPhase
 import com.example.engine.model.DownloadTelemetry
 import com.example.engine.model.PlatformBadge
@@ -58,6 +60,7 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
     private val appPreferences = AppPreferences.getInstance(context)
     private val clipboardDetector = ClipboardDetector(context)
     private val cookieVault = CookieVaultManager.getInstance(context, BrowserProfile.STANDARD)
+    private val webViewSniffer by lazy { WebViewStreamSniffer(context, cookieVault) }
     private val appUpdateManager = AppUpdateManager()
     private val repository = VideoVaultRepository(
         context = context,
@@ -69,9 +72,12 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
         context = context,
         vaultRepository = safVaultRepository,
         backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
+        cookieVault = cookieVault,
+        webViewSniffer = webViewSniffer,
     )
 
     val ytDlpBackendUrl: StateFlow<String> = appPreferences.ytDlpBackendUrl
+    val downloadsCoverPath: StateFlow<String?> = appPreferences.downloadsCoverPath
     val instagramDownloadState: StateFlow<InstagramDownloadUiState> = instagramVaultDownloader.state
     val instagramCooldownSec: StateFlow<Int> = instagramVaultDownloader.cooldownRemainingSec
 
@@ -404,6 +410,28 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun clearVaultStatusMessage() {
         _vaultStatusMessage.value = null
+    }
+
+    fun setDownloadsCover(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = com.example.util.CoverImageStorage.saveCoverFromUri(
+                context = context,
+                sourceUri = uri,
+                prefix = "downloads_cover",
+                previousPath = appPreferences.downloadsCoverPath.value,
+            )
+            if (savedPath != null) {
+                appPreferences.setDownloadsCoverPath(savedPath)
+            }
+        }
+    }
+
+    fun clearDownloadsCover() {
+        viewModelScope.launch {
+            val existing = appPreferences.downloadsCoverPath.value
+            appPreferences.setDownloadsCoverPath(null)
+            com.example.util.CoverImageStorage.deleteCoverFile(context, existing)
+        }
     }
 
     companion object {

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Photo
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Timer
@@ -83,6 +84,7 @@ import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.GlassStrokeBright
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
@@ -193,7 +195,7 @@ fun InstagramResolverSheet(
                             color = ChromeSilver,
                         )
                         Text(
-                            text = "Zero Cookies Forwarded · FastAPI yt-dlp + Vault",
+                            text = "Zero Cookies Shared Externally · Smart Vault Resolver",
                             style = MaterialTheme.typography.labelSmall,
                             color = EmeraldPulse,
                         )
@@ -400,7 +402,7 @@ fun InstagramResolverSheet(
                     Text(
                         text = "Canonical: $liveNormalized",
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = JetBrainsMonoFontFamily,
                             fontSize = 11.sp,
                         ),
                         color = NeonCyan,
@@ -440,9 +442,9 @@ fun InstagramResolverSheet(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = when {
-                            state is InstagramDownloadUiState.Resolving -> "Resolving Public Stream..."
+                            state is InstagramDownloadUiState.Resolving -> "Resolving Instagram Media..."
                             cooldownRemainingSec > 0 -> "Cooldown Active (${cooldownRemainingSec}s)"
-                            else -> "Resolve & Preview Video"
+                            else -> "Resolve & Preview Media"
                         },
                         fontWeight = FontWeight.Bold,
                     )
@@ -480,7 +482,7 @@ fun InstagramResolverSheet(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Fetching combined MP4 stream & metadata...",
+                                    text = "Resolving Instagram media & metadata...",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = ChromeSilver,
                                 )
@@ -731,7 +733,7 @@ private fun InstagramPreviewCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.Movie,
+                            imageVector = if (preview.isImage) Icons.Rounded.Photo else Icons.Rounded.Movie,
                             contentDescription = null,
                             tint = NeonCyan.copy(alpha = 0.65f),
                             modifier = Modifier.size(28.dp),
@@ -783,7 +785,11 @@ private fun InstagramPreviewCard(
                             shape = RoundedCornerShape(6.dp),
                         ) {
                             Text(
-                                text = if (preview.isHls) "HLS → MP4" else "MP4",
+                                text = when {
+                                    preview.isImage -> "PHOTO"
+                                    preview.isHls -> "HLS → MP4"
+                                    else -> "MP4"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldPulse,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
@@ -821,7 +827,7 @@ private fun InstagramPreviewCard(
                                 .testTag("ig_carousel_item_$idx"),
                         ) {
                             Text(
-                                text = "Clip ${idx + 1} · ${item.qualityLabel}",
+                                text = "${if (item.isImage) "Photo" else "Clip"} ${idx + 1} · ${item.qualityLabel}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 ),

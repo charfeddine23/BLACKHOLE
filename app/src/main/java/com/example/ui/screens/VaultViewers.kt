@@ -60,6 +60,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.PhotosAccentBlue
 import com.example.ui.theme.PhotosAccentBlueContainer
 import com.example.ui.theme.PhotosBgDark
@@ -317,7 +318,7 @@ fun VaultProtectedFileViewer(
                         ) {
                             Text(
                                 text = textSnippet.orEmpty().ifBlank { "(Empty text file)" },
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                 color = PhotosTextPrimary,
                             )
                         }

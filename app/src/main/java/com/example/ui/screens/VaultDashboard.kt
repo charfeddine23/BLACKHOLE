@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,8 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,19 +43,19 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -68,17 +67,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -86,19 +87,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.components.GalleryAlbumFloatingTopBar
+import com.example.ui.components.GalleryAlbumHeroHeader
+import com.example.ui.components.GalleryPureBlack
+import com.example.ui.components.GallerySelectionFloatingBar
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.PhotosAccentBlue
 import com.example.ui.theme.PhotosAccentBlueContainer
-import com.example.ui.theme.PhotosFloatingPillBg
-import com.example.ui.theme.PhotosFloatingPillText
-import com.example.ui.theme.PhotosMosaicBg
 import com.example.ui.theme.PhotosOnAccentBlue
 import com.example.ui.theme.PhotosOutlineSubtle
 import com.example.ui.theme.PhotosSurfaceDark
 import com.example.ui.theme.PhotosSurfaceElevated
 import com.example.ui.theme.PhotosTextPrimary
 import com.example.ui.theme.PhotosTextSecondary
+import com.example.util.CoverImageStorage
 import com.example.util.formatByteSize
 import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
@@ -108,11 +111,20 @@ import com.example.vault.ui.VaultTransferUiState
 import com.example.vault.ui.VaultUiState
 import java.util.Locale
 
+private enum class VaultMediaFilter(val label: String) {
+    ALL("All"),
+    PHOTOS("Photos"),
+    VIDEOS("Videos"),
+}
+
 @Composable
 fun VaultHomeCategoriesDashboard(
     uiState: VaultUiState,
     cipher: VaultCipher,
+    vaultCoverPath: String?,
     onBack: () -> Unit,
+    onPickCoverPhoto: () -> Unit,
+    onClearVaultCover: () -> Unit,
     onOpenSettings: () -> Unit,
     onLockVaultNow: () -> Unit,
     onOpenCategory: (VaultCategory) -> Unit,
@@ -128,14 +140,13 @@ fun VaultHomeCategoriesDashboard(
     onDismissStatus: () -> Unit,
     topSafeInset: Dp = 0.dp,
 ) {
-    var activeTab by rememberSaveable { mutableStateOf(VaultBottomTab.LIBRARY) }
+    val context = LocalContext.current
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBatchDelete by remember(selectedUris.size) { mutableStateOf(false) }
-    var showCreateMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var isSearchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var activeDateLabel by remember { mutableStateOf("Vault") }
+    var mediaFilter by remember { mutableStateOf(VaultMediaFilter.ALL) }
     val timelineListState = rememberLazyListState()
 
     val videoEntries = remember(uiState.entries) {
@@ -152,328 +163,395 @@ fun VaultHomeCategoriesDashboard(
             it.category == VaultCategory.PHOTOS || it.category == VaultCategory.VIDEOS
         }
     }
-    val latestEntry = remember(uiState.entries) {
-        uiState.entries.maxByOrNull { it.lastModifiedMs }
-    }
 
-    LaunchedEffect(timelineEntries) {
-        if (timelineEntries.isEmpty()) {
-            activeDateLabel = "Vault"
-        }
-    }
-
-    val filteredTimelineEntries = remember(timelineEntries, searchQuery) {
+    val filteredTimelineEntries = remember(timelineEntries, searchQuery, mediaFilter) {
         val trimmed = searchQuery.trim()
-        if (trimmed.isEmpty()) {
-            timelineEntries
-        } else {
-            timelineEntries.filter { entry ->
-                entry.displayTitle.contains(trimmed, ignoreCase = true) ||
-                    entry.category.name.contains(trimmed, ignoreCase = true)
+        timelineEntries.filter { entry ->
+            val matchesFilter = when (mediaFilter) {
+                VaultMediaFilter.ALL -> true
+                VaultMediaFilter.PHOTOS -> entry.category == VaultCategory.PHOTOS
+                VaultMediaFilter.VIDEOS -> entry.category == VaultCategory.VIDEOS
             }
+            val matchesQuery = trimmed.isEmpty() ||
+                entry.displayTitle.contains(trimmed, ignoreCase = true) ||
+                entry.category.name.contains(trimmed, ignoreCase = true)
+            matchesFilter && matchesQuery
         }
     }
 
-    val isSelectionActive = selectedUris.isNotEmpty() && activeTab == VaultBottomTab.TIMELINE
+    val latestMediaEntry = remember(filteredTimelineEntries, timelineEntries) {
+        (filteredTimelineEntries.maxByOrNull { it.lastModifiedMs }
+            ?: timelineEntries.maxByOrNull { it.lastModifiedMs })
+    }
 
-    BackHandler(enabled = isSelectionActive || isSearchOpen || activeTab == VaultBottomTab.TIMELINE) {
+    val heroCoverBitmap by produceState<ImageBitmap?>(
+        initialValue = null,
+        vaultCoverPath,
+        latestMediaEntry?.uriString,
+        latestMediaEntry?.localFilePath,
+    ) {
+        val custom = CoverImageStorage.loadCoverBitmap(vaultCoverPath)?.asImageBitmap()
+        value = custom ?: latestMediaEntry?.let { loadVaultMediaThumb(context, cipher, it).bitmap }
+    }
+
+    val isSelectionActive = selectedUris.isNotEmpty()
+
+    BackHandler(enabled = isSelectionActive || isSearchOpen || mediaFilter != VaultMediaFilter.ALL) {
         when {
             isSelectionActive -> selectedUris = emptySet()
             isSearchOpen -> {
                 isSearchOpen = false
                 searchQuery = ""
             }
-            else -> activeTab = VaultBottomTab.LIBRARY
+            else -> mediaFilter = VaultMediaFilter.ALL
         }
+    }
+
+    val countSubtitle = remember(
+        filteredTimelineEntries.size,
+        fileEntries.size,
+        mediaFilter,
+    ) {
+        val mediaCount = filteredTimelineEntries.size
+        val base = when (mediaFilter) {
+            VaultMediaFilter.ALL -> "$mediaCount ${if (mediaCount == 1) "item" else "items"}"
+            VaultMediaFilter.PHOTOS -> "$mediaCount ${if (mediaCount == 1) "photo" else "photos"}"
+            VaultMediaFilter.VIDEOS -> "$mediaCount ${if (mediaCount == 1) "video" else "videos"}"
+        }
+        if (mediaFilter == VaultMediaFilter.ALL && fileEntries.isNotEmpty()) {
+            "$base · ${fileEntries.size} files"
+        } else {
+            base
+        }
+    }
+
+    val bottomContentClearance = when {
+        isSelectionActive -> 108.dp
+        isSearchOpen -> 128.dp
+        else -> 36.dp
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(PhotosMosaicBg),
+            .background(GalleryPureBlack),
     ) {
-        when (activeTab) {
-            VaultBottomTab.LIBRARY -> {
-                VaultLibraryLightScreen(
-                    uiState = uiState,
-                    photoEntries = photoEntries,
-                    videoEntries = videoEntries,
-                    fileEntries = fileEntries,
+        VaultPhotosTimelineGrid(
+            entries = filteredTimelineEntries,
+            cipher = cipher,
+            selectedUris = selectedUris,
+            onToggleSelection = { entry ->
+                selectedUris = if (entry.uriString in selectedUris) {
+                    selectedUris - entry.uriString
+                } else {
+                    selectedUris + entry.uriString
+                }
+            },
+            onOpenEntry = onOpenEntry,
+            listState = timelineListState,
+            heroContent = {
+                GalleryAlbumHeroHeader(
+                    title = "Vault",
+                    subtitle = countSubtitle,
+                    coverBitmap = heroCoverBitmap,
                     topSafeInset = topSafeInset,
-                    onBack = onBack,
-                    onLockVaultNow = onLockVaultNow,
-                    onOpenSettings = onOpenSettings,
-                    onOpenCategory = onOpenCategory,
-                    onOpenPrivateBrowser = onOpenPrivateBrowser,
-                    onOpenImportMenu = { showCreateMenu = true },
-                    onQuickImportFiles = { onQuickImport(VaultCategory.FILES, true) },
-                    onSwitchToTimeline = {
-                        isSearchOpen = false
-                        activeTab = VaultBottomTab.TIMELINE
+                )
+            },
+            contentTopPadding = 0.dp,
+            contentBottomPadding = bottomContentClearance,
+            emptyStateContent = {
+                if (timelineEntries.isEmpty()) {
+                    VaultTimelineEmptyState(
+                        fileCount = fileEntries.size,
+                        onAddPhotos = { onQuickImport(VaultCategory.PHOTOS, false) },
+                        onAddVideos = { onQuickImport(VaultCategory.VIDEOS, false) },
+                        onImportFiles = { onQuickImport(VaultCategory.FILES, true) },
+                        onOpenFiles = { onOpenCategory(VaultCategory.FILES) },
+                        onChangeCover = onPickCoverPhoto,
+                    )
+                } else {
+                    VaultNoSearchMatchState(
+                        onResetSearch = {
+                            searchQuery = ""
+                            mediaFilter = VaultMediaFilter.ALL
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Floating top chrome matching Samsung Gallery Album header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+        ) {
+            if (isSelectionActive) {
+                val allSelected = filteredTimelineEntries.isNotEmpty() &&
+                    filteredTimelineEntries.all { it.uriString in selectedUris }
+                GallerySelectionFloatingBar(
+                    topSafeInset = topSafeInset,
+                    selectedCount = selectedUris.size,
+                    allSelected = allSelected,
+                    onClearSelection = { selectedUris = emptySet() },
+                    onToggleSelectAll = {
+                        selectedUris = if (allSelected) {
+                            emptySet()
+                        } else {
+                            filteredTimelineEntries.map { it.uriString }.toSet()
+                        }
                     },
-                    transferAndStatusContent = {
-                        VaultTransferAndStatusSection(
-                            uiState = uiState,
-                            onCancelTransfer = onCancelTransfer,
-                            onDismissStatus = onDismissStatus,
-                            onRequestAllFilesAccess = onRequestAllFilesAccess,
-                            onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
-                            onDismissPendingOriginals = onDismissPendingOriginals,
-                            lightTheme = false,
+                )
+            } else {
+                GalleryAlbumFloatingTopBar(
+                    topSafeInset = topSafeInset,
+                    backContentDescription = "Exit Vault",
+                    backTestTag = "vault_back_button",
+                    onBack = onBack,
+                    primaryActionIcon = Icons.Rounded.VisibilityOff,
+                    primaryActionDescription = "Open Private Browser",
+                    primaryActionTestTag = "vault_private_browser_button",
+                    onPrimaryAction = onOpenPrivateBrowser,
+                    isSearchOpen = isSearchOpen,
+                    searchTestTag = "vault_search_toggle",
+                    onToggleSearch = {
+                        if (isSearchOpen) {
+                            isSearchOpen = false
+                            searchQuery = ""
+                        } else {
+                            isSearchOpen = true
+                        }
+                    },
+                    moreMenuExpanded = showMoreMenu,
+                    moreTestTag = "vault_more_menu_button",
+                    onOpenMoreMenu = { showMoreMenu = true },
+                    onDismissMoreMenu = { showMoreMenu = false },
+                    moreMenuContent = {
+                        DropdownMenuItem(
+                            text = { Text("Change cover photo", color = PhotosTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    tint = PhotosAccentBlue,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onPickCoverPhoto()
+                            },
+                        )
+                        if (!vaultCoverPath.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("Reset cover photo", color = PhotosTextSecondary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RestartAlt,
+                                        contentDescription = null,
+                                        tint = PhotosTextSecondary,
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onClearVaultCover()
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Add Photos", color = PhotosTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                    contentDescription = null,
+                                    tint = PhotosAccentBlue,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onQuickImport(VaultCategory.PHOTOS, false)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add Videos", color = PhotosTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.VideoLibrary,
+                                    contentDescription = null,
+                                    tint = PhotosAccentBlue,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onQuickImport(VaultCategory.VIDEOS, false)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Import Device Files", color = PhotosTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.FolderOpen,
+                                    contentDescription = null,
+                                    tint = PhotosAccentBlue,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onQuickImport(VaultCategory.FILES, true)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    "Encrypted Files (${fileEntries.size})",
+                                    color = PhotosTextPrimary,
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.FolderCopy,
+                                    contentDescription = null,
+                                    tint = PhotosAccentBlue,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onOpenCategory(VaultCategory.FILES)
+                            },
+                        )
+                        if (timelineEntries.isNotEmpty()) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "All Media (${timelineEntries.size})",
+                                        color = PhotosTextPrimary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    if (mediaFilter == VaultMediaFilter.ALL) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = PhotosAccentBlue,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    mediaFilter = VaultMediaFilter.ALL
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Photos Only (${photoEntries.size})",
+                                        color = PhotosTextPrimary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    if (mediaFilter == VaultMediaFilter.PHOTOS) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = PhotosAccentBlue,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    mediaFilter = VaultMediaFilter.PHOTOS
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Videos Only (${videoEntries.size})",
+                                        color = PhotosTextPrimary,
+                                    )
+                                },
+                                leadingIcon = {
+                                    if (mediaFilter == VaultMediaFilter.VIDEOS) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = PhotosAccentBlue,
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    mediaFilter = VaultMediaFilter.VIDEOS
+                                },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Private Browser", color = PhotosTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = PhotosAccentBlue,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onOpenPrivateBrowser()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Vault Settings", color = PhotosTextPrimary) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = null,
+                                    tint = PhotosTextSecondary,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onOpenSettings()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Lock Vault Now", color = CrimsonAlert) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = CrimsonAlert,
+                                )
+                            },
+                            onClick = {
+                                showMoreMenu = false
+                                onLockVaultNow()
+                            },
                         )
                     },
-                    modifier = Modifier.fillMaxSize(),
                 )
             }
 
-            VaultBottomTab.TIMELINE -> {
-                if (timelineEntries.isNotEmpty() && filteredTimelineEntries.isEmpty()) {
-                    VaultNoSearchMatchState(
-                        onResetSearch = { searchQuery = "" },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = topSafeInset + 68.dp, bottom = 108.dp),
-                    )
-                } else {
-                    VaultPhotosTimelineGrid(
-                        entries = filteredTimelineEntries,
-                        cipher = cipher,
-                        selectedUris = selectedUris,
-                        onToggleSelection = { entry ->
-                            selectedUris = if (entry.uriString in selectedUris) {
-                                selectedUris - entry.uriString
-                            } else {
-                                selectedUris + entry.uriString
-                            }
-                        },
-                        onOpenEntry = onOpenEntry,
-                        listState = timelineListState,
-                        onActiveDateChanged = { dateLabel -> activeDateLabel = dateLabel },
-                        contentTopPadding = 0.dp,
-                        contentBottomPadding = 122.dp,
-                        emptyStateContent = {
-                            VaultTimelineEmptyState(
-                                onAddPhotos = { onQuickImport(VaultCategory.PHOTOS, false) },
-                                onAddVideos = { onQuickImport(VaultCategory.VIDEOS, false) },
-                            )
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-
-                // Top floating overlay for dark Timeline view
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .padding(top = topSafeInset + 6.dp, start = 12.dp, end = 12.dp),
-                ) {
-                    if (isSelectionActive) {
-                        val allSelected = filteredTimelineEntries.isNotEmpty() &&
-                            filteredTimelineEntries.all { it.uriString in selectedUris }
-                        VaultSelectionTopBar(
-                            selectedCount = selectedUris.size,
-                            allSelected = allSelected,
-                            onClearSelection = { selectedUris = emptySet() },
-                            onToggleSelectAll = {
-                                selectedUris = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    filteredTimelineEntries.map { it.uriString }.toSet()
-                                }
-                            },
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.44f),
-                                shape = CircleShape,
-                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable { activeTab = VaultBottomTab.LIBRARY }
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("vault_back_button"),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                        contentDescription = "Back to Vault",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-
-                            val pillTitle = if (timelineEntries.isEmpty()) "Timeline" else activeDateLabel
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Surface(
-                                    color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                                    shape = RoundedCornerShape(50),
-                                    shadowElevation = 6.dp,
-                                    modifier = Modifier.height(42.dp),
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    ) {
-                                        Text(
-                                            text = pillTitle,
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Medium,
-                                            ),
-                                            color = PhotosFloatingPillText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-
-                            Box {
-                                Surface(
-                                    color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                                    shape = CircleShape,
-                                    shadowElevation = 6.dp,
-                                    modifier = Modifier
-                                        .size(44.dp)
-                                        .clip(CircleShape)
-                                        .clickable { showMoreMenu = true }
-                                        .minimumInteractiveComponentSize()
-                                        .testTag("vault_more_menu_button"),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MoreVert,
-                                            contentDescription = "Vault options",
-                                            tint = PhotosFloatingPillText,
-                                            modifier = Modifier.size(22.dp),
-                                        )
-                                    }
-                                }
-
-                                DropdownMenu(
-                                    expanded = showMoreMenu,
-                                    onDismissRequest = { showMoreMenu = false },
-                                    modifier = Modifier.background(PhotosSurfaceElevated),
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Add Photos", color = PhotosTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.PhotoLibrary,
-                                                contentDescription = null,
-                                                tint = PhotosAccentBlue,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onQuickImport(VaultCategory.PHOTOS, false)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Add Videos", color = PhotosTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.VideoLibrary,
-                                                contentDescription = null,
-                                                tint = PhotosAccentBlue,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onQuickImport(VaultCategory.VIDEOS, false)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Import Device Files", color = PhotosTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.FolderOpen,
-                                                contentDescription = null,
-                                                tint = PhotosAccentBlue,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onQuickImport(VaultCategory.FILES, true)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Private Browser", color = PhotosTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.VisibilityOff,
-                                                contentDescription = null,
-                                                tint = PhotosAccentBlue,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onOpenPrivateBrowser()
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Vault Settings", color = PhotosTextPrimary) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Settings,
-                                                contentDescription = null,
-                                                tint = PhotosTextSecondary,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onOpenSettings()
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Lock Vault Now", color = CrimsonAlert) },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Lock,
-                                                contentDescription = null,
-                                                tint = CrimsonAlert,
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onLockVaultNow()
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    VaultTransferAndStatusSection(
-                        uiState = uiState,
-                        onCancelTransfer = onCancelTransfer,
-                        onDismissStatus = onDismissStatus,
-                        onRequestAllFilesAccess = onRequestAllFilesAccess,
-                        onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
-                        onDismissPendingOriginals = onDismissPendingOriginals,
-                    )
-                }
+            Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                VaultTransferAndStatusSection(
+                    uiState = uiState,
+                    onCancelTransfer = onCancelTransfer,
+                    onDismissStatus = onDismissStatus,
+                    onRequestAllFilesAccess = onRequestAllFilesAccess,
+                    onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
+                    onDismissPendingOriginals = onDismissPendingOriginals,
+                )
             }
         }
 
-        // Bottom floating chrome: Batch action bar OR Search bar + Mini Preview bar + 5-tab floating pill dock
+        // Bottom floating chrome: Batch action bar OR Search panel
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (isSelectionActive) {
@@ -504,126 +582,102 @@ fun VaultHomeCategoriesDashboard(
                 ) {
                     Surface(
                         color = PhotosSurfaceElevated.copy(alpha = 0.96f),
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(24.dp),
                         border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
                         shadowElevation = 10.dp,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .padding(vertical = 8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = PhotosTextSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (searchQuery.isEmpty()) {
-                                    Text(
-                                        text = "Search encrypted photos & videos...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = PhotosTextSecondary,
-                                    )
-                                }
-                                BasicTextField(
-                                    value = searchQuery,
-                                    onValueChange = {
-                                        searchQuery = it
-                                        if (activeTab != VaultBottomTab.TIMELINE) {
-                                            activeTab = VaultBottomTab.TIMELINE
-                                        }
-                                    },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                        color = PhotosTextPrimary,
-                                    ),
-                                    cursorBrush = SolidColor(PhotosAccentBlue),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("vault_search_input"),
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        searchQuery = ""
-                                    } else {
-                                        isSearchOpen = false
-                                    }
-                                },
-                                modifier = Modifier.size(32.dp),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
                                     tint = PhotosTextSecondary,
                                     modifier = Modifier.size(18.dp),
                                 )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search encrypted photos & videos...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = PhotosTextSecondary,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                            color = PhotosTextPrimary,
+                                        ),
+                                        cursorBrush = SolidColor(PhotosAccentBlue),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("vault_search_input"),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (searchQuery.isNotEmpty()) {
+                                            searchQuery = ""
+                                        } else {
+                                            isSearchOpen = false
+                                        }
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear search",
+                                        tint = PhotosTextSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                VaultMediaFilter.entries.forEach { option ->
+                                    item(key = option.name) {
+                                        val selected = mediaFilter == option
+                                        Surface(
+                                            color = if (selected) PhotosAccentBlueContainer else PhotosSurfaceDark,
+                                            shape = RoundedCornerShape(50),
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (selected) PhotosAccentBlue.copy(alpha = 0.6f) else PhotosOutlineSubtle,
+                                            ),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .clickable { mediaFilter = option },
+                                        ) {
+                                            Text(
+                                                text = option.label,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                ),
+                                                color = if (selected) PhotosAccentBlue else PhotosTextSecondary,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-
-                AnimatedVisibility(
-                    visible = activeTab == VaultBottomTab.LIBRARY && !isSearchOpen,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
-                ) {
-                    VaultFloatingMiniBar(
-                        latestEntry = latestEntry,
-                        cipher = cipher,
-                        onOpenEntry = onOpenEntry,
-                        onOpenImportMenu = { showCreateMenu = true },
-                        onLockVaultNow = onLockVaultNow,
-                    )
-                }
-
-                VaultFiveTabFloatingDock(
-                    activeTab = activeTab,
-                    isSearchOpen = isSearchOpen,
-                    showCreateMenu = showCreateMenu,
-                    onSelectLibrary = {
-                        isSearchOpen = false
-                        searchQuery = ""
-                        selectedUris = emptySet()
-                        activeTab = VaultBottomTab.LIBRARY
-                    },
-                    onSelectTimeline = {
-                        selectedUris = emptySet()
-                        activeTab = VaultBottomTab.TIMELINE
-                    },
-                    onOpenPrivateBrowser = {
-                        showCreateMenu = false
-                        onOpenPrivateBrowser()
-                    },
-                    onOpenCreateMenu = { showCreateMenu = true },
-                    onDismissCreateMenu = { showCreateMenu = false },
-                    onCreatePhotos = {
-                        showCreateMenu = false
-                        onQuickImport(VaultCategory.PHOTOS, false)
-                    },
-                    onCreateVideos = {
-                        showCreateMenu = false
-                        onQuickImport(VaultCategory.VIDEOS, false)
-                    },
-                    onCreateFiles = {
-                        showCreateMenu = false
-                        onQuickImport(VaultCategory.FILES, true)
-                    },
-                    onToggleSearch = {
-                        if (isSearchOpen) {
-                            isSearchOpen = false
-                            searchQuery = ""
-                        } else {
-                            isSearchOpen = true
-                        }
-                    },
-                )
             }
         }
     }
@@ -634,7 +688,9 @@ fun VaultCategoryDetailScreen(
     category: VaultCategory,
     uiState: VaultUiState,
     cipher: VaultCipher,
+    vaultCoverPath: String?,
     onBackToCategories: () -> Unit,
+    onPickCoverPhoto: () -> Unit,
     onOpenSettings: () -> Unit,
     onPickFromGallery: () -> Unit,
     onPickFromPhoneFiles: () -> Unit,
@@ -648,24 +704,42 @@ fun VaultCategoryDetailScreen(
     onDismissPendingOriginals: () -> Unit,
     topSafeInset: Dp = 0.dp,
 ) {
+    val context = LocalContext.current
     val categoryEntries = remember(uiState.entries, category) {
         uiState.entries.filter { it.category == category }
     }
 
     var selectedUris by remember(category) { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBatchDelete by remember(category, selectedUris.size) { mutableStateOf(false) }
-    var activeDateLabel by remember(category) { mutableStateOf("") }
+    var isSearchOpen by remember(category) { mutableStateOf(false) }
+    var searchQuery by remember(category) { mutableStateOf("") }
+    var showMoreMenu by remember(category) { mutableStateOf(false) }
+
+    val filteredCategoryEntries = remember(categoryEntries, searchQuery) {
+        val trimmed = searchQuery.trim()
+        if (trimmed.isEmpty()) {
+            categoryEntries
+        } else {
+            categoryEntries.filter { it.displayTitle.contains(trimmed, ignoreCase = true) }
+        }
+    }
 
     val isSelectionActive = selectedUris.isNotEmpty()
 
-    BackHandler(enabled = isSelectionActive) {
-        selectedUris = emptySet()
+    BackHandler(enabled = isSelectionActive || isSearchOpen) {
+        when {
+            isSelectionActive -> selectedUris = emptySet()
+            isSearchOpen -> {
+                isSearchOpen = false
+                searchQuery = ""
+            }
+        }
     }
 
     val categoryTitle = when (category) {
-        VaultCategory.PHOTOS -> "Photos"
-        VaultCategory.VIDEOS -> "Videos"
-        VaultCategory.FILES -> "Files"
+        VaultCategory.PHOTOS -> "Vault Photos"
+        VaultCategory.VIDEOS -> "Vault Videos"
+        VaultCategory.FILES -> "Encrypted Files"
     }
     val addFromGalleryLabel = when (category) {
         VaultCategory.PHOTOS -> "Add Photos"
@@ -676,13 +750,26 @@ fun VaultCategoryDetailScreen(
     val isMediaGalleryOnly = category == VaultCategory.VIDEOS || category == VaultCategory.PHOTOS
 
     if (isMediaGalleryOnly) {
+        val latestEntry = remember(filteredCategoryEntries, categoryEntries) {
+            (filteredCategoryEntries.maxByOrNull { it.lastModifiedMs }
+                ?: categoryEntries.maxByOrNull { it.lastModifiedMs })
+        }
+        val heroCoverBitmap by produceState<ImageBitmap?>(
+            initialValue = null,
+            vaultCoverPath,
+            latestEntry?.uriString,
+        ) {
+            val custom = CoverImageStorage.loadCoverBitmap(vaultCoverPath)?.asImageBitmap()
+            value = custom ?: latestEntry?.let { loadVaultMediaThumb(context, cipher, it).bitmap }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(PhotosMosaicBg),
+                .background(GalleryPureBlack),
         ) {
             VaultPhotosTimelineGrid(
-                entries = categoryEntries,
+                entries = filteredCategoryEntries,
                 cipher = cipher,
                 selectedUris = selectedUris,
                 onToggleSelection = { entry ->
@@ -693,7 +780,14 @@ fun VaultCategoryDetailScreen(
                     }
                 },
                 onOpenEntry = onOpenEntry,
-                onActiveDateChanged = { label -> activeDateLabel = label },
+                heroContent = {
+                    GalleryAlbumHeroHeader(
+                        title = categoryTitle,
+                        subtitle = "${filteredCategoryEntries.size} ${if (filteredCategoryEntries.size == 1) "item" else "items"}",
+                        coverBitmap = heroCoverBitmap,
+                        topSafeInset = topSafeInset,
+                    )
+                },
                 contentTopPadding = 0.dp,
                 contentBottomPadding = if (isSelectionActive) 104.dp else 32.dp,
                 emptyStateContent = {
@@ -767,13 +861,13 @@ fun VaultCategoryDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .padding(top = topSafeInset + 6.dp, start = 12.dp, end = 12.dp),
+                    .align(Alignment.TopCenter),
             ) {
                 if (isSelectionActive) {
-                    val allSelected = categoryEntries.isNotEmpty() &&
-                        categoryEntries.all { it.uriString in selectedUris }
-                    VaultSelectionTopBar(
+                    val allSelected = filteredCategoryEntries.isNotEmpty() &&
+                        filteredCategoryEntries.all { it.uriString in selectedUris }
+                    GallerySelectionFloatingBar(
+                        topSafeInset = topSafeInset,
                         selectedCount = selectedUris.size,
                         allSelected = allSelected,
                         onClearSelection = { selectedUris = emptySet() },
@@ -781,111 +875,101 @@ fun VaultCategoryDetailScreen(
                             selectedUris = if (allSelected) {
                                 emptySet()
                             } else {
-                                categoryEntries.map { it.uriString }.toSet()
+                                filteredCategoryEntries.map { it.uriString }.toSet()
                             }
                         },
                     )
                 } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.44f),
-                            shape = CircleShape,
-                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.16f)),
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onBackToCategories)
-                                .minimumInteractiveComponentSize()
-                                .testTag("vault_back_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Back",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                    GalleryAlbumFloatingTopBar(
+                        topSafeInset = topSafeInset,
+                        backContentDescription = "Back",
+                        backTestTag = "vault_back_button",
+                        onBack = onBackToCategories,
+                        primaryActionIcon = Icons.Rounded.AddPhotoAlternate,
+                        primaryActionDescription = addFromGalleryLabel,
+                        primaryActionTestTag = "vault_add_from_gallery_button",
+                        onPrimaryAction = onPickFromGallery,
+                        isSearchOpen = isSearchOpen,
+                        searchTestTag = "vault_category_search_toggle",
+                        onToggleSearch = {
+                            if (isSearchOpen) {
+                                isSearchOpen = false
+                                searchQuery = ""
+                            } else {
+                                isSearchOpen = true
                             }
-                        }
-
-                        val pillLabel = if (categoryEntries.isNotEmpty() && activeDateLabel.isNotBlank()) {
-                            "$categoryTitle · $activeDateLabel"
-                        } else {
-                            categoryTitle
-                        }
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Surface(
-                                color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                                shape = RoundedCornerShape(50),
-                                shadowElevation = 6.dp,
-                                modifier = Modifier.height(42.dp),
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                ) {
-                                    Text(
-                                        text = pillLabel,
-                                        style = MaterialTheme.typography.titleSmall.copy(
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Medium,
-                                        ),
-                                        color = PhotosFloatingPillText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                        },
+                        moreMenuExpanded = showMoreMenu,
+                        moreTestTag = "vault_category_more_menu",
+                        onOpenMoreMenu = { showMoreMenu = true },
+                        onDismissMoreMenu = { showMoreMenu = false },
+                        moreMenuContent = {
+                            DropdownMenuItem(
+                                text = { Text("Change cover photo", color = PhotosTextPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = PhotosAccentBlue,
                                     )
-                                }
-                            }
-                        }
-
-                        Surface(
-                            color = PhotosFloatingPillBg.copy(alpha = 0.94f),
-                            shape = CircleShape,
-                            shadowElevation = 6.dp,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onPickFromGallery)
-                                .minimumInteractiveComponentSize()
-                                .testTag("vault_add_from_gallery_button"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AddPhotoAlternate,
-                                    contentDescription = addFromGalleryLabel,
-                                    tint = PhotosFloatingPillText,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-                    }
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onPickCoverPhoto()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Import Device Files", color = PhotosTextPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.FolderOpen,
+                                        contentDescription = null,
+                                        tint = PhotosAccentBlue,
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onPickFromPhoneFiles()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Vault Settings", color = PhotosTextPrimary) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = null,
+                                        tint = PhotosTextSecondary,
+                                    )
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onOpenSettings()
+                                },
+                            )
+                        },
+                    )
                 }
 
-                VaultTransferAndStatusSection(
-                    uiState = uiState,
-                    onCancelTransfer = onCancelTransfer,
-                    onDismissStatus = onDismissStatus,
-                    onRequestAllFilesAccess = onRequestAllFilesAccess,
-                    onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
-                    onDismissPendingOriginals = onDismissPendingOriginals,
-                )
+                Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+                    VaultTransferAndStatusSection(
+                        uiState = uiState,
+                        onCancelTransfer = onCancelTransfer,
+                        onDismissStatus = onDismissStatus,
+                        onRequestAllFilesAccess = onRequestAllFilesAccess,
+                        onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
+                        onDismissPendingOriginals = onDismissPendingOriginals,
+                    )
+                }
             }
 
             if (isSelectionActive) {
-                val chosenItems = categoryEntries.filter { it.uriString in selectedUris }
+                val chosenItems = filteredCategoryEntries.filter { it.uriString in selectedUris }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(start = 18.dp, end = 18.dp, bottom = 12.dp),
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                 ) {
                     VaultBatchActionBottomBar(
                         selectedCount = chosenItems.size,
@@ -906,34 +990,91 @@ fun VaultCategoryDetailScreen(
                         },
                     )
                 }
+            } else if (isSearchOpen) {
+                Surface(
+                    color = PhotosSurfaceElevated.copy(alpha = 0.96f),
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = PhotosTextSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search $categoryTitle...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PhotosTextSecondary,
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = PhotosTextPrimary),
+                                cursorBrush = SolidColor(PhotosAccentBlue),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (searchQuery.isNotEmpty()) searchQuery = "" else isSearchOpen = false
+                            },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = PhotosTextSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
         return
     }
 
+    // Encrypted Files sub-screen in matching pure-black theme
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PhotosMosaicBg)
+            .background(GalleryPureBlack)
             .padding(top = topSafeInset),
     ) {
         if (isSelectionActive) {
             val allSelected = categoryEntries.isNotEmpty() &&
                 categoryEntries.all { it.uriString in selectedUris }
-            Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                VaultSelectionTopBar(
-                    selectedCount = selectedUris.size,
-                    allSelected = allSelected,
-                    onClearSelection = { selectedUris = emptySet() },
-                    onToggleSelectAll = {
-                        selectedUris = if (allSelected) {
-                            emptySet()
-                        } else {
-                            categoryEntries.map { it.uriString }.toSet()
-                        }
-                    },
-                )
-            }
+            GallerySelectionFloatingBar(
+                topSafeInset = 0.dp,
+                selectedCount = selectedUris.size,
+                allSelected = allSelected,
+                onClearSelection = { selectedUris = emptySet() },
+                onToggleSelectAll = {
+                    selectedUris = if (allSelected) {
+                        emptySet()
+                    } else {
+                        categoryEntries.map { it.uriString }.toSet()
+                    }
+                },
+            )
         } else {
             Row(
                 modifier = Modifier
@@ -977,7 +1118,7 @@ fun VaultCategoryDetailScreen(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FilledTonalButton(
-                        onClick = onPickFromGallery,
+                        onClick = onPickFromPhoneFiles,
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = PhotosAccentBlueContainer,
@@ -985,17 +1126,17 @@ fun VaultCategoryDetailScreen(
                         ),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                         modifier = Modifier
-                            .height(40.dp)
-                            .testTag("vault_add_from_gallery_button"),
+                            .height(48.dp)
+                            .testTag("vault_add_from_phone_files_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = addFromGalleryLabel,
+                            imageVector = Icons.Outlined.FolderOpen,
+                            contentDescription = "Import files",
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = addFromGalleryLabel,
+                            text = "Add Files",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                         )
@@ -1016,49 +1157,16 @@ fun VaultCategoryDetailScreen(
             }
         }
 
-        if (!isSelectionActive) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(
-                    onClick = onPickFromPhoneFiles,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(0.9.dp, PhotosOutlineSubtle),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .testTag("vault_add_from_phone_files_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FolderOpen,
-                        contentDescription = "Browse device files",
-                        tint = PhotosAccentBlue,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Browse & Import Device Files",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = PhotosTextPrimary,
-                        maxLines = 1,
-                    )
-                }
-            }
+        Box(modifier = Modifier.padding(horizontal = 12.dp)) {
+            VaultTransferAndStatusSection(
+                uiState = uiState,
+                onCancelTransfer = onCancelTransfer,
+                onDismissStatus = onDismissStatus,
+                onRequestAllFilesAccess = onRequestAllFilesAccess,
+                onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
+                onDismissPendingOriginals = onDismissPendingOriginals,
+            )
         }
-
-        VaultTransferAndStatusSection(
-            uiState = uiState,
-            onCancelTransfer = onCancelTransfer,
-            onDismissStatus = onDismissStatus,
-            onRequestAllFilesAccess = onRequestAllFilesAccess,
-            onRetryDeletePendingOriginals = onRetryDeletePendingOriginals,
-            onDismissPendingOriginals = onDismissPendingOriginals,
-        )
 
         if (categoryEntries.isEmpty()) {
             Box(
@@ -1092,7 +1200,7 @@ fun VaultCategoryDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Tap the button below to select and encrypt files so they are completely hidden from your phone.",
+                        text = "Tap the button below to select and encrypt files so they are hidden from your phone.",
                         style = MaterialTheme.typography.bodySmall,
                         color = PhotosTextSecondary,
                         textAlign = TextAlign.Center,
@@ -1193,63 +1301,6 @@ fun VaultCategoryDetailScreen(
 }
 
 @Composable
-private fun VaultSelectionTopBar(
-    selectedCount: Int,
-    allSelected: Boolean,
-    onClearSelection: () -> Unit,
-    onToggleSelectAll: () -> Unit,
-) {
-    Surface(
-        color = PhotosSurfaceDark.copy(alpha = 0.94f),
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(0.75.dp, PhotosOutlineSubtle),
-        shadowElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f),
-            ) {
-                IconButton(
-                    onClick = onClearSelection,
-                    modifier = Modifier.minimumInteractiveComponentSize(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Clear selection",
-                        tint = PhotosTextPrimary,
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "$selectedCount selected",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = PhotosTextPrimary,
-                )
-            }
-
-            IconButton(
-                onClick = onToggleSelectAll,
-                modifier = Modifier.minimumInteractiveComponentSize(),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.SelectAll,
-                    contentDescription = if (allSelected) "Deselect all" else "Select all",
-                    tint = if (allSelected) PhotosAccentBlue else PhotosTextSecondary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun VaultBatchActionBottomBar(
     selectedCount: Int,
     confirmDelete: Boolean,
@@ -1258,7 +1309,7 @@ private fun VaultBatchActionBottomBar(
     onDelete: () -> Unit,
 ) {
     Surface(
-        color = PhotosSurfaceDark.copy(alpha = 0.95f),
+        color = PhotosSurfaceDark.copy(alpha = 0.96f),
         shape = RoundedCornerShape(28.dp),
         border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
         shadowElevation = 10.dp,
@@ -1333,76 +1384,145 @@ private fun VaultBatchActionBottomBar(
 
 @Composable
 private fun VaultTimelineEmptyState(
+    fileCount: Int,
     onAddPhotos: () -> Unit,
     onAddVideos: () -> Unit,
+    onImportFiles: () -> Unit,
+    onOpenFiles: () -> Unit,
+    onChangeCover: () -> Unit,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(28.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 12.dp),
     ) {
         Surface(
-            color = PhotosSurfaceDark,
-            shape = CircleShape,
-            modifier = Modifier.size(76.dp),
+            color = Color(0xFF0E1016),
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(0.8.dp, Color(0xFF202430)),
+            modifier = Modifier.widthIn(max = 380.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Outlined.PhotoLibrary,
-                    contentDescription = null,
-                    tint = PhotosAccentBlue,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "No Photos or Videos in Vault",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = PhotosTextPrimary,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Your encrypted photos and videos will appear here organized chronologically by date.",
-            style = MaterialTheme.typography.bodySmall,
-            color = PhotosTextSecondary,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onAddPhotos,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = PhotosAccentBlue,
-                    contentColor = PhotosOnAccentBlue,
-                ),
-                modifier = Modifier.height(48.dp),
+            Column(
+                modifier = Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.PhotoLibrary,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                Surface(
+                    color = PhotosAccentBlueContainer,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.size(62.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoLibrary,
+                            contentDescription = null,
+                            tint = PhotosAccentBlue,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Vault Media Is Empty",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = PhotosTextPrimary,
+                    textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Add Photos", fontWeight = FontWeight.Bold)
-            }
-            FilledTonalButton(
-                onClick = onAddVideos,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = PhotosSurfaceElevated,
-                    contentColor = PhotosTextPrimary,
-                ),
-                modifier = Modifier.height(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.VideoLibrary,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Import photos, videos, or device files to encrypt them inside your private album.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PhotosTextSecondary,
+                    textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Videos", fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Button(
+                        onClick = onAddPhotos,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PhotosAccentBlue,
+                            contentColor = PhotosOnAccentBlue,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.PhotoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Photos", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    FilledTonalButton(
+                        onClick = onAddVideos,
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = PhotosSurfaceElevated,
+                            contentColor = PhotosTextPrimary,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.VideoLibrary,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Videos", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedButton(
+                        onClick = if (fileCount > 0) onOpenFiles else onImportFiles,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            tint = PhotosTextPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (fileCount > 0) "Files ($fileCount)" else "Files",
+                            color = PhotosTextPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onChangeCover,
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = null,
+                            tint = PhotosAccentBlue,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Cover", color = PhotosAccentBlue, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -1455,8 +1575,6 @@ private fun VaultNoSearchMatchState(
     }
 }
 
-
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun VaultGalleryFileTile(
@@ -1497,7 +1615,7 @@ private fun VaultGalleryFileTile(
                     .align(Alignment.TopEnd)
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(PhotosMosaicBg.copy(alpha = 0.75f)),
+                    .background(GalleryPureBlack.copy(alpha = 0.75f)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isSelectionMode) {
@@ -1580,7 +1698,6 @@ private fun VaultTransferAndStatusSection(
     onRequestAllFilesAccess: () -> Unit,
     onRetryDeletePendingOriginals: () -> Unit,
     onDismissPendingOriginals: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") lightTheme: Boolean = false,
 ) {
     val cardSurface = PhotosSurfaceDark.copy(alpha = 0.94f)
     val primaryText = PhotosTextPrimary
@@ -1681,7 +1798,7 @@ private fun VaultTransferAndStatusSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -1693,7 +1810,7 @@ private fun VaultTransferAndStatusSection(
                     )
                     IconButton(
                         onClick = onDismissStatus,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
@@ -1712,7 +1829,7 @@ private fun VaultTransferAndStatusSection(
             color = cardSurface,
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(0.95.dp, CrimsonAlert.copy(alpha = 0.65f)),
-            shadowElevation = if (lightTheme) 2.dp else 6.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)
@@ -1732,7 +1849,7 @@ private fun VaultTransferAndStatusSection(
                     )
                     IconButton(
                         onClick = onDismissPendingOriginals,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,

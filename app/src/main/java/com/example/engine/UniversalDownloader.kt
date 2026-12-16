@@ -80,80 +80,91 @@ class UniversalDownloader(
 
         if (!needsResolve) return url
 
-        val profile = ClientSpoofer.profiles.first()
-        val headers = ClientSpoofer.buildHeadersForUrl(url, profile)
+        val uas = listOf(
+            ClientSpoofer.ANDROID_CHROME_USER_AGENT,
+            "facebookexternalhit/1.1",
+            "WhatsApp/2.23.20.0 A",
+        )
         val noRedirectClient = httpClient.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
 
-        var current = url
-        val visited = hashSetOf(current)
-        for (hop in 0 until 6) {
-            val reqBuilder = Request.Builder().url(current).get()
-            headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        for (ua in uas) {
+            val profile = ClientSpoofer.profiles.first()
+            val headers = ClientSpoofer.buildHeadersForUrl(url, profile).toMutableMap().apply {
+                put("User-Agent", ua)
+            }
+            var current = url
+            val visited = hashSetOf(current)
+            for (hop in 0 until 6) {
+                val reqBuilder = Request.Builder().url(current).get()
+                headers.forEach { (k, v) -> reqBuilder.header(k, v) }
 
-            val nextUrl: String? = runCatching {
-                noRedirectClient.newCall(reqBuilder.build()).execute().use { response ->
-                    val location = response.header("Location")?.trim()
-                    if (response.code in 300..399 && !location.isNullOrBlank()) {
-                        val absolute = runCatching {
-                            java.net.URI(current).resolve(location).toString()
-                        }.getOrDefault(location)
-                        if (absolute.contains("/accounts/login", ignoreCase = true) ||
-                            absolute.contains("/accounts/onetap", ignoreCase = true) ||
-                            absolute.contains("/login", ignoreCase = true)
-                        ) {
-                            val nextParam = runCatching {
-                                android.net.Uri.parse(absolute).getQueryParameter("next")
-                            }.getOrNull()
-                            val decoded = nextParam?.let {
-                                runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
-                            }.orEmpty()
-                            val normalizedNext = when {
-                                decoded.startsWith("http", ignoreCase = true) -> decoded
-                                decoded.startsWith("/") -> {
-                                    val uri = java.net.URI(current)
-                                    "${uri.scheme}://${uri.authority}$decoded"
-                                }
-                                else -> ""
-                            }
-                            if (normalizedNext.startsWith("http", ignoreCase = true) &&
-                                !normalizedNext.contains("/login", ignoreCase = true) &&
-                                !normalizedNext.contains("/accounts/onetap", ignoreCase = true)
+                val nextUrl: String? = runCatching {
+                    noRedirectClient.newCall(reqBuilder.build()).execute().use { response ->
+                        val location = response.header("Location")?.trim()
+                        if (response.code in 300..399 && !location.isNullOrBlank()) {
+                            val absolute = runCatching {
+                                java.net.URI(current).resolve(location).toString()
+                            }.getOrDefault(location)
+                            if (absolute.contains("/accounts/login", ignoreCase = true) ||
+                                absolute.contains("/accounts/onetap", ignoreCase = true) ||
+                                absolute.contains("/login", ignoreCase = true)
                             ) {
-                                return@use normalizedNext
+                                val nextParam = runCatching {
+                                    android.net.Uri.parse(absolute).getQueryParameter("next")
+                                }.getOrNull()
+                                val decoded = nextParam?.let {
+                                    runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+                                }.orEmpty()
+                                val normalizedNext = when {
+                                    decoded.startsWith("http", ignoreCase = true) -> decoded
+                                    decoded.startsWith("/") -> {
+                                        val uri = java.net.URI(current)
+                                        "${uri.scheme}://${uri.authority}$decoded"
+                                    }
+                                    else -> ""
+                                }
+                                if (normalizedNext.startsWith("http", ignoreCase = true) &&
+                                    !normalizedNext.contains("/login", ignoreCase = true) &&
+                                    !normalizedNext.contains("/accounts/onetap", ignoreCase = true)
+                                ) {
+                                    return@use normalizedNext
+                                }
+                                return@use null
                             }
-                            return@use null
+                            return@use absolute
                         }
-                        return@use absolute
-                    }
 
-                    if (response.isSuccessful && current.contains("/share/", ignoreCase = true)) {
-                        val html = response.body?.string()?.take(65_536).orEmpty()
-                        val canonical = Regex(
-                            """(?:property=["']og:url["'][^>]+content=["']|rel=["']canonical["'][^>]+href=["'])(https?://[^"']+)["']""",
-                            RegexOption.IGNORE_CASE,
-                        ).find(html)?.groupValues?.getOrNull(1)
-                        if (!canonical.isNullOrBlank() &&
-                            !canonical.contains("/login", ignoreCase = true) &&
-                            !canonical.contains("/share/", ignoreCase = true)
+                        if (response.isSuccessful &&
+                            (current.contains("/share/", ignoreCase = true) || current.contains("instagr.am", ignoreCase = true))
                         ) {
-                            return@use canonical
+                            val html = response.body?.string()?.take(200_000).orEmpty()
+                            val canonical = InstagramUrlHelper.extractCanonicalMediaUrlFromHtml(html)
+                            if (!canonical.isNullOrBlank()) {
+                                return@use canonical
+                            }
                         }
+                        null
                     }
-                    null
-                }
-            }.getOrNull()
+                }.getOrNull()
 
-            if (nextUrl.isNullOrBlank() || !visited.add(nextUrl)) break
-            current = nextUrl
-            if (Regex("""instagram\.com/(?!share/)(?:[^/]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(current)
+                if (nextUrl.isNullOrBlank() || !visited.add(nextUrl)) break
+                current = nextUrl
+                if (Regex("""instagram\.com/(?!share/)(?:[^/]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+""", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(current)
+                ) {
+                    return current
+                }
+            }
+            if (!current.contains("/share/", ignoreCase = true) &&
+                !current.contains("instagr.am", ignoreCase = true) &&
+                current != url
             ) {
-                break
+                return current
             }
         }
-        return current
+        return url
     }
 }

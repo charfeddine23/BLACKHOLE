@@ -42,6 +42,7 @@ internal class MetaVideoPowerExtractor(
     fun extractInstagram(rawUrl: String): MetaExtractionOutcome {
         val rawResolved = resolveRedirects(rawUrl, "https://www.instagram.com/")
         val found = mutableListOf<ExtractedStream>()
+        val photoFound = mutableListOf<ExtractedStream>()
         var authChallenge = false
         val shortcodePattern = Regex(
             """(?:instagram\.com|instagr\.am)/(?!share/)(?:[^/]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
@@ -54,7 +55,8 @@ internal class MetaVideoPowerExtractor(
                 rawUrl.contains("/reel", ignoreCase = true)
             if (isReel) "https://www.instagram.com/reel/$shortcode/" else "https://www.instagram.com/p/$shortcode/"
         } else {
-            InstagramUrlHelper.normalizeInstagramUrl(rawResolved)
+            InstagramUrlHelper.canonicalizeMediaUrl(rawResolved)
+                ?: InstagramUrlHelper.normalizeInstagramUrl(rawResolved)
                 ?: stripInstagramTrackingParams(rawResolved)
         }
 
@@ -85,7 +87,21 @@ internal class MetaVideoPowerExtractor(
                 if (lsd.isNotBlank()) put("X-FB-LSD", lsd)
             }
 
-        // Layer 1 & 2: /api/v1/media/{id}/info/ (run first when session cookie exists; otherwise warm embed first for csrftoken/lsd)
+        fun extractTokensFromBody(body: String) {
+            if (csrfToken.isBlank()) {
+                csrfToken = cookieVault?.getCookieValue("https://www.instagram.com/", "csrftoken")
+                    ?: Regex(""""csrf_token"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.getOrNull(1)
+                    ?: ""
+            }
+            if (lsdToken.isBlank()) {
+                lsdToken = Regex("""\["LSD",\s*\[\],\s*\{"token"\s*:\s*"([^"]+)"""")
+                    .find(body)?.groupValues?.getOrNull(1)
+                    ?: Regex(""""lsd"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.getOrNull(1)
+                    ?: ""
+            }
+        }
+
+        // Layer 1: Authenticated /api/v1/media/{id}/info/ (run first when session cookie exists)
         if (!mediaId.isNullOrBlank() && hasSessionCookie) {
             val apiEndpoints = listOf(
                 "https://i.instagram.com/api/v1/media/$mediaId/info/" to ClientSpoofer.INSTAGRAM_ANDROID_USER_AGENT,
@@ -106,18 +122,22 @@ internal class MetaVideoPowerExtractor(
 
                 runCatching {
                     client.newCall(req).execute().use { resp ->
-                        if (resp.code == 401 || resp.code == 403 || resp.code in 300..399) {
+                        val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED).orEmpty()
+                        if (resp.code == 401 || resp.code == 403 ||
+                            stoppedTarget.contains("/accounts/login", ignoreCase = true)
+                        ) {
                             authChallenge = true
                             return@use
                         }
                         if (!resp.isSuccessful) return@use
-                        val body = resp.body?.string().orEmpty()
+                        val body = readBoundedBody(resp, 1_500_000L)
                         parseInstagramPayload(
                             rawBody = body,
                             baseUrl = endpoint,
                             fallbackTitle = "Instagram_$shortcode",
                             ua = ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
                             out = found,
+                            photosOut = photoFound,
                         )
                     }
                 }
@@ -125,13 +145,13 @@ internal class MetaVideoPowerExtractor(
             }
         }
 
-        // Layer 2b: Public Embed & Captioned Embed pages first (yields direct video_url AND seeds anonymous csrftoken/lsd)
+        // Layer 2: Public Embed & Captioned Embed pages (yields direct video_url / images AND seeds csrftoken/lsd)
         if (found.none { hasConfirmedAudio(it) } && !shortcode.isNullOrBlank()) {
             val embedTargets = listOf(
+                "https://www.instagram.com/reel/$shortcode/embed/captioned/" to ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
                 "https://www.instagram.com/reel/$shortcode/embed/" to ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
                 "https://www.instagram.com/p/$shortcode/embed/captioned/" to ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
-                "https://www.instagram.com/reel/$shortcode/embed/captioned/" to ClientSpoofer.ANDROID_CHROME_USER_AGENT,
-                "https://www.instagram.com/p/$shortcode/embed/" to ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
+                "https://www.instagram.com/p/$shortcode/embed/" to ClientSpoofer.ANDROID_CHROME_USER_AGENT,
             )
             for ((target, ua) in embedTargets) {
                 val req = Request.Builder()
@@ -149,7 +169,6 @@ internal class MetaVideoPowerExtractor(
                         val finalUrl = resp.request.url.toString()
                         val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED).orEmpty()
                         if (resp.code == 401 || resp.code == 403 ||
-                            resp.code in 300..399 ||
                             finalUrl.contains("/accounts/login", ignoreCase = true) ||
                             stoppedTarget.contains("/accounts/login", ignoreCase = true)
                         ) {
@@ -157,25 +176,17 @@ internal class MetaVideoPowerExtractor(
                             return@use
                         }
                         if (!resp.isSuccessful) return@use
-                        val body = resp.body?.string().orEmpty()
+                        val body = readBoundedBody(resp, 2_000_000L)
                         if (body.isBlank()) return@use
 
-                        if (csrfToken.isBlank()) {
-                            csrfToken = cookieVault?.getCookieValue("https://www.instagram.com/", "csrftoken")
-                                ?: Regex(""""csrf_token"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.getOrNull(1).orEmpty()
-                        }
-                        if (lsdToken.isBlank()) {
-                            lsdToken = Regex("""\["LSD",\s*\[\],\s*\{"token"\s*:\s*"([^"]+)"""")
-                                .find(body)?.groupValues?.getOrNull(1)
-                                ?: Regex(""""lsd"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.getOrNull(1).orEmpty()
-                        }
-
+                        extractTokensFromBody(body)
                         parseInstagramPayload(
                             rawBody = body,
                             baseUrl = finalUrl,
                             fallbackTitle = "Instagram_$shortcode",
                             ua = ua,
                             out = found,
+                            photosOut = photoFound,
                         )
                     }
                 }
@@ -183,41 +194,76 @@ internal class MetaVideoPowerExtractor(
             }
         }
 
-        // Layer 3: Instagram Public GraphQL Endpoint (PolarisPostActionLoadPostQueryQuery) with bootstrapped csrftoken/lsd
+        // Layer 3: Direct SSR Page + Public GraphQL Endpoints (PolarisPostActionLoadPostQueryQuery & query_hash)
         if (found.none { hasConfirmedAudio(it) } && !shortcode.isNullOrBlank()) {
-            if (csrfToken.isBlank() || lsdToken.isBlank()) {
-                runCatching {
-                    val warmReq = Request.Builder()
-                        .url(canonicalUrl)
-                        .header("User-Agent", ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
-                        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                        .header("Accept-Language", "en-US,en;q=0.9")
-                        .build()
-                    client.newCall(warmReq).execute().use { resp ->
-                        val warmHtml = if (resp.isSuccessful) resp.body?.string()?.take(200_000).orEmpty() else ""
-                        if (csrfToken.isBlank()) {
-                            csrfToken = cookieVault?.getCookieValue("https://www.instagram.com/", "csrftoken")
-                                ?: Regex(""""csrf_token"\s*:\s*"([^"]+)"""").find(warmHtml)?.groupValues?.getOrNull(1).orEmpty()
-                        }
-                        if (lsdToken.isBlank()) {
-                            lsdToken = Regex("""\["LSD",\s*\[\],\s*\{"token"\s*:\s*"([^"]+)"""")
-                                .find(warmHtml)?.groupValues?.getOrNull(1).orEmpty()
-                        }
-                        if (warmHtml.isNotBlank() && !resp.request.url.toString().contains("/accounts/login", ignoreCase = true)) {
+            // 3a. Read full SSR HTML of canonical post/reel (up to 2 MB so data-sjs scripts are never truncated)
+            runCatching {
+                val warmReq = Request.Builder()
+                    .url(canonicalUrl)
+                    .header("User-Agent", ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
+                    .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    .header("Accept-Language", "en-US,en;q=0.9")
+                    .build()
+                client.newCall(warmReq).execute().use { resp ->
+                    val finalUrl = resp.request.url.toString()
+                    val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED).orEmpty()
+                    if (!finalUrl.contains("/accounts/login", ignoreCase = true) &&
+                        !stoppedTarget.contains("/accounts/login", ignoreCase = true) &&
+                        resp.isSuccessful
+                    ) {
+                        val warmHtml = readBoundedBody(resp, 2_000_000L)
+                        extractTokensFromBody(warmHtml)
+                        if (warmHtml.isNotBlank()) {
                             parseInstagramPayload(
                                 rawBody = warmHtml,
-                                baseUrl = resp.request.url.toString(),
+                                baseUrl = finalUrl,
                                 fallbackTitle = "Instagram_$shortcode",
                                 ua = ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
                                 out = found,
+                                photosOut = photoFound,
                             )
                         }
                     }
                 }
             }
 
+            // 3b. Warm anonymous csrftoken/lsd from Instagram root if still missing
+            if (found.none { hasConfirmedAudio(it) } && (csrfToken.isBlank() || lsdToken.isBlank())) {
+                runCatching {
+                    val rootReq = Request.Builder()
+                        .url("https://www.instagram.com/")
+                        .header("User-Agent", ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
+                        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                        .header("Accept-Language", "en-US,en;q=0.9")
+                        .build()
+                    client.newCall(rootReq).execute().use { resp ->
+                        val setCookies = resp.headers("Set-Cookie")
+                        if (csrfToken.isBlank()) {
+                            for (cookieHeader in setCookies) {
+                                val match = Regex("""csrftoken=([^;\s]+)""").find(cookieHeader)
+                                if (match != null) {
+                                    csrfToken = match.groupValues[1]
+                                    break
+                                }
+                            }
+                        }
+                        if (resp.isSuccessful) {
+                            val rootHtml = readBoundedBody(resp, 400_000L)
+                            extractTokensFromBody(rootHtml)
+                        }
+                    }
+                }
+            }
+
+            // 3c. Public GraphQL POST queries (fix JSONObject.NULL for nullable GraphQL args)
             if (found.none { hasConfirmedAudio(it) }) {
-                val docIds = listOf("8845758582119845", "10015901848480474", "24368985919402291", "27451289061152180")
+                val docIds = listOf(
+                    "8845758582119845",
+                    "10015901848480474",
+                    "9496392173716084",
+                    "24368985919402291",
+                    "27451289061152180",
+                )
                 val graphqlEndpoints = listOf(
                     "https://www.instagram.com/graphql/query",
                     "https://www.instagram.com/api/graphql",
@@ -232,16 +278,24 @@ internal class MetaVideoPowerExtractor(
                         put("parent_comment_count", 0)
                         put("child_comment_count", 0)
                         put("fetch_like_count", 0)
-                        put("fetch_tagged_user_count", null)
+                        put("fetch_tagged_user_count", JSONObject.NULL)
                         put("fetch_preview_comment_count", 0)
                         put("has_threaded_comments", false)
-                        put("hoisted_comment_id", null)
-                        put("hoisted_reply_id", null)
+                        put("hoisted_comment_id", JSONObject.NULL)
+                        put("hoisted_reply_id", JSONObject.NULL)
                     }.toString()
 
                     for (gqlEndpoint in graphqlEndpoints) {
                         val formBuilder = FormBody.Builder()
+                            .add("av", "0")
+                            .add("__d", "www")
+                            .add("__user", "0")
+                            .add("__a", "1")
+                            .add("__req", "1")
+                            .add("fb_api_caller_class", "RelayModern")
+                            .add("fb_api_req_friendly_name", "PolarisPostActionLoadPostQueryQuery")
                             .add("variables", variablesJson)
+                            .add("server_timestamps", "true")
                             .add("doc_id", docId)
                         if (lsdToken.isNotBlank()) {
                             formBuilder.add("lsd", lsdToken)
@@ -253,7 +307,12 @@ internal class MetaVideoPowerExtractor(
                             .header("User-Agent", ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
                             .header("Accept", "*/*")
                             .header("X-FB-Friendly-Name", "PolarisPostActionLoadPostQueryQuery")
-                            .apply { gqlHeaders.forEach { (k, v) -> header(k, v) } }
+                            .apply {
+                                gqlHeaders.forEach { (k, v) -> header(k, v) }
+                                if (csrfToken.isNotBlank()) {
+                                    header("Cookie", "csrftoken=$csrfToken")
+                                }
+                            }
                             .build()
 
                         runCatching {
@@ -263,7 +322,7 @@ internal class MetaVideoPowerExtractor(
                                     return@use
                                 }
                                 if (!resp.isSuccessful) return@use
-                                val body = resp.body?.string().orEmpty()
+                                val body = readBoundedBody(resp, 1_500_000L)
                                 if (body.contains("login_required") || body.contains("require_login")) {
                                     authChallenge = true
                                 }
@@ -273,17 +332,58 @@ internal class MetaVideoPowerExtractor(
                                     fallbackTitle = "Instagram_$shortcode",
                                     ua = ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
                                     out = found,
+                                    photosOut = photoFound,
                                 )
                             }
                         }
                         if (found.any { it.resolutionHeight >= 1080 && hasConfirmedAudio(it) }) break@outerGql
-                        if (found.isNotEmpty()) break@outerGql
+                        if (found.isNotEmpty() || photoFound.isNotEmpty()) break@outerGql
+                    }
+                }
+            }
+
+            // 3d. Public query_hash GraphQL GET fallback for shortcode_media
+            if (found.isEmpty() && photoFound.isEmpty()) {
+                val queryHashVars = URLEncoder.encode(
+                    JSONObject().apply {
+                        put("shortcode", shortcode)
+                        put("child_comment_count", 0)
+                        put("fetch_comment_count", 0)
+                        put("parent_comment_count", 0)
+                        put("has_threaded_comments", false)
+                    }.toString(),
+                    "UTF-8",
+                )
+                val queryHashUrl =
+                    "https://www.instagram.com/graphql/query/?query_hash=b3055c01b4b222b8a47dc12b090e4e64&variables=$queryHashVars"
+                val gqlHeaders = buildIgApiHeaders(csrfToken, lsdToken)
+                val req = Request.Builder()
+                    .url(queryHashUrl)
+                    .get()
+                    .header("User-Agent", ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
+                    .header("Accept", "application/json")
+                    .header("X-Requested-With", "XMLHttpRequest")
+                    .apply { gqlHeaders.forEach { (k, v) -> header(k, v) } }
+                    .build()
+                runCatching {
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            val body = readBoundedBody(resp, 1_500_000L)
+                            parseInstagramPayload(
+                                rawBody = body,
+                                baseUrl = canonicalUrl,
+                                fallbackTitle = "Instagram_$shortcode",
+                                ua = ClientSpoofer.CHROME_DESKTOP_USER_AGENT,
+                                out = found,
+                                photosOut = photoFound,
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Layer 4 & 5: ?__a=1&__d=dis, /api/v1/media/{id}/info/ fallback, and Direct HTML Pages
+        // Layer 4 & 5: ?__a=1&__d=dis, public /api/v1/media/{id}/info/, and Direct Crawler/Mobile HTML Pages
         if (found.none { hasConfirmedAudio(it) }) {
             val apiHeaders = buildIgApiHeaders(csrfToken, lsdToken)
             val fallbackTargets = buildList {
@@ -293,10 +393,11 @@ internal class MetaVideoPowerExtractor(
                 }
                 if (!mediaId.isNullOrBlank() && !hasSessionCookie) {
                     add("https://www.instagram.com/api/v1/media/$mediaId/info/" to ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
+                    add("https://i.instagram.com/api/v1/media/$mediaId/info/" to ClientSpoofer.INSTAGRAM_ANDROID_USER_AGENT)
                 }
-                add(canonicalUrl to ClientSpoofer.CHROME_DESKTOP_USER_AGENT)
                 add(canonicalUrl to ClientSpoofer.ANDROID_CHROME_USER_AGENT)
                 add(canonicalUrl to "facebookexternalhit/1.1")
+                add(canonicalUrl to "WhatsApp/2.23.20.0 A")
             }.distinctBy { it.first to it.second }
 
             for ((target, ua) in fallbackTargets) {
@@ -318,14 +419,14 @@ internal class MetaVideoPowerExtractor(
                     }
                     .build()
 
-                val isCrawlerUa = ua.contains("facebookexternalhit", ignoreCase = true)
+                val isCrawlerUa = ua.contains("facebookexternalhit", ignoreCase = true) ||
+                    ua.contains("WhatsApp", ignoreCase = true)
                 val targetClient = if (isCrawlerUa) noCookiesClient else client
                 runCatching {
                     targetClient.newCall(req).execute().use { resp ->
                         val finalUrl = resp.request.url.toString()
                         val stoppedTarget = resp.header(VideoStreamExtractor.HEADER_REDIRECT_STOPPED).orEmpty()
                         if (resp.code == 401 || resp.code == 403 ||
-                            resp.code in 300..399 ||
                             finalUrl.contains("/accounts/login", ignoreCase = true) ||
                             stoppedTarget.contains("/accounts/login", ignoreCase = true)
                         ) {
@@ -333,20 +434,20 @@ internal class MetaVideoPowerExtractor(
                             return@use
                         }
                         if (!resp.isSuccessful) return@use
-                        val body = resp.body?.string().orEmpty()
+                        val body = readBoundedBody(resp, 2_000_000L)
                         if (body.isBlank()) return@use
                         if (body.contains("\"require_login\":true") ||
-                            body.contains("\"login_required\"") ||
-                            body.contains("accounts/login")
+                            body.contains("\"login_required\"")
                         ) {
                             authChallenge = true
                         }
                         parseInstagramPayload(
                             rawBody = body,
                             baseUrl = finalUrl,
-                            fallbackTitle = shortcode?.let { "Instagram_$it" } ?: "Instagram_Video",
+                            fallbackTitle = shortcode?.let { "Instagram_$it" } ?: "Instagram_Media",
                             ua = ua,
                             out = found,
+                            photosOut = photoFound,
                         )
                     }
                 }
@@ -368,7 +469,19 @@ internal class MetaVideoPowerExtractor(
             found
         }
 
-        val cleanVerified = verifyAndDedupe(audioEnriched)
+        val combinedCandidates = when {
+            audioEnriched.isNotEmpty() && photoFound.isNotEmpty() -> {
+                // Keep video streams primary; append distinct carousel photos when carousel has both media types
+                val distinctPhotos = photoFound.filterNot { photo ->
+                    audioEnriched.any { v -> v.streamUrl.substringBefore("?") == photo.streamUrl.substringBefore("?") }
+                }
+                audioEnriched + distinctPhotos
+            }
+            audioEnriched.isNotEmpty() -> audioEnriched
+            else -> photoFound
+        }
+
+        val cleanVerified = verifyAndDedupe(combinedCandidates)
         return MetaExtractionOutcome(
             streams = cleanVerified,
             authChallenge = authChallenge && cleanVerified.isEmpty(),
@@ -377,12 +490,23 @@ internal class MetaVideoPowerExtractor(
         )
     }
 
+    private fun readBoundedBody(resp: okhttp3.Response, maxBytes: Long): String {
+        val body = resp.body ?: return ""
+        return runCatching {
+            val source = body.source()
+            source.request(maxBytes)
+            val snap = source.buffer.clone()
+            snap.readUtf8(minOf(snap.size, maxBytes))
+        }.getOrDefault("")
+    }
+
     private fun parseInstagramPayload(
         rawBody: String,
         baseUrl: String,
         fallbackTitle: String,
         ua: String,
         out: MutableList<ExtractedStream>,
+        photosOut: MutableList<ExtractedStream>? = null,
     ) {
         val streamHeaders = mapOf(
             "User-Agent" to ua,
@@ -390,15 +514,23 @@ internal class MetaVideoPowerExtractor(
             "Origin" to "https://www.instagram.com",
         )
         val unescaped = unescapeMetaMarkup(rawBody)
-        val title = extractHtmlTitle(unescaped) ?: fallbackTitle
+        val title = extractRichInstagramTitle(unescaped, fallbackTitle)
         val localCandidates = mutableListOf<ExtractedStream>()
+        val localPhotoCandidates = mutableListOf<ExtractedStream>()
         val audioPool = mutableListOf<String>()
 
         // 1. Parse JSON directly if payload is structured API/GraphQL response
         if (rawBody.trimStart().startsWith("{")) {
             runCatching {
                 val root = JSONObject(rawBody)
-                extractInstagramFromJsonTree(root, title, streamHeaders, localCandidates, audioPool)
+                extractInstagramFromJsonTree(
+                    node = root,
+                    title = title,
+                    headers = streamHeaders,
+                    out = localCandidates,
+                    audioPool = audioPool,
+                    photosOut = localPhotoCandidates,
+                )
             }
         }
 
@@ -411,24 +543,72 @@ internal class MetaVideoPowerExtractor(
                 blob.contains("dash_manifest") ||
                 blob.contains("playable_url") ||
                 blob.contains("audio_url") ||
-                blob.contains("contextJSON")
+                blob.contains("contextJSON") ||
+                blob.contains("xdt_shortcode_media") ||
+                blob.contains("shortcode_media") ||
+                blob.contains("carousel_media") ||
+                blob.contains("edge_sidecar_to_children") ||
+                blob.contains("image_versions2") ||
+                blob.contains("display_url")
             ) {
                 runCatching {
                     val obj = JSONObject(blob)
-                    extractInstagramFromJsonTree(obj, title, streamHeaders, localCandidates, audioPool)
+                    extractInstagramFromJsonTree(
+                        node = obj,
+                        title = title,
+                        headers = streamHeaders,
+                        out = localCandidates,
+                        audioPool = audioPool,
+                        photosOut = localPhotoCandidates,
+                    )
                 }
             }
         }
 
-        // 2b. Extract Instagram /embed/ "contextJSON" escaped string or object payload
-        val contextJsonRegex = Regex(""""contextJSON"\s*:\s*"((?:[^"\\]|\\.)+)"""")
-        contextJsonRegex.findAll(rawBody).forEach { match ->
-            val escapedInner = "\"${match.groupValues[1]}\""
-            runCatching {
-                val decodedJson = org.json.JSONTokener(escapedInner).nextValue()?.toString().orEmpty()
-                if (decodedJson.trimStart().startsWith("{")) {
-                    extractInstagramFromJsonTree(JSONObject(decodedJson), title, streamHeaders, localCandidates, audioPool)
+        // 2b. Extract Instagram /embed/ "contextJSON" escaped string OR raw object payload
+        listOf(rawBody, unescaped).forEach { sourceText ->
+            val contextJsonStringRegex = Regex(""""contextJSON"\s*:\s*"((?:[^"\\]|\\.)+)"""")
+            contextJsonStringRegex.findAll(sourceText).forEach { match ->
+                val escapedInner = "\"${match.groupValues[1]}\""
+                runCatching {
+                    val decodedJson = org.json.JSONTokener(escapedInner).nextValue()?.toString().orEmpty()
+                    if (decodedJson.trimStart().startsWith("{")) {
+                        extractInstagramFromJsonTree(
+                            node = JSONObject(decodedJson),
+                            title = title,
+                            headers = streamHeaders,
+                            out = localCandidates,
+                            audioPool = audioPool,
+                            photosOut = localPhotoCandidates,
+                        )
+                    }
                 }
+            }
+            var ctxPos = 0
+            while (true) {
+                val idx = sourceText.indexOf("\"contextJSON\"", ctxPos)
+                if (idx < 0) break
+                val colonIdx = sourceText.indexOf(':', idx + 13)
+                if (colonIdx > 0) {
+                    val braceIdx = sourceText.indexOf('{', colonIdx)
+                    val quoteIdx = sourceText.indexOf('"', colonIdx)
+                    if (braceIdx in (colonIdx + 1)..(colonIdx + 12) && (quoteIdx < 0 || braceIdx < quoteIdx)) {
+                        val objText = extractBalancedBracket(sourceText, braceIdx, '{', '}')
+                        if (!objText.isNullOrBlank()) {
+                            runCatching {
+                                extractInstagramFromJsonTree(
+                                    node = JSONObject(objText),
+                                    title = title,
+                                    headers = streamHeaders,
+                                    out = localCandidates,
+                                    audioPool = audioPool,
+                                    photosOut = localPhotoCandidates,
+                                )
+                            }
+                        }
+                    }
+                }
+                ctxPos = idx + 13
             }
         }
 
@@ -542,8 +722,38 @@ internal class MetaVideoPowerExtractor(
         // 6. og:video / <video> tags inside embed HTML
         extractOgAndVideoTags(unescaped, baseUrl, title, PlatformBadge.INSTAGRAM, streamHeaders, localCandidates)
 
+        // 7. Photo fallback: if no video streams exist, inspect display_url / og:image for photo posts
+        if (localCandidates.isEmpty() && localPhotoCandidates.isEmpty() && photosOut != null) {
+            val ogImgPatterns = listOf(
+                Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+                Regex("""<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']""", RegexOption.IGNORE_CASE),
+                Regex("""<img[^>]+class=["'][^"']*EmbeddedMediaImage[^"']*["'][^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE),
+                Regex(""""display_url"\s*:\s*"(https?://[^"]+)"""", RegexOption.IGNORE_CASE),
+            )
+            ogImgPatterns.forEach { regex ->
+                regex.findAll(unescaped).forEach { m ->
+                    val imgUrl = sanitizeCdnUrl(m.groupValues[1])
+                    if (isInstagramPostImageUrl(imgUrl) &&
+                        localPhotoCandidates.none { it.streamUrl == imgUrl }
+                    ) {
+                        localPhotoCandidates.add(
+                            ExtractedStream(
+                                streamUrl = imgUrl,
+                                title = title,
+                                platform = PlatformBadge.INSTAGRAM,
+                                qualityLabel = "PHOTO HD",
+                                resolutionHeight = 1080,
+                                mimeType = inferImageMime(imgUrl),
+                                estimatedBytes = -1L,
+                                headers = streamHeaders,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+
         // Pair pooled audio to any non-progressive Instagram candidate missing audioStreamUrl.
-        // LocalMediaMuxer safely preserves any native audio track already inside videoFile.
         val pooledAudio = audioPool.firstOrNull { !it.endsWith(".mp3", ignoreCase = true) }
             ?: audioPool.firstOrNull()
         localCandidates.forEach { candidate ->
@@ -556,6 +766,7 @@ internal class MetaVideoPowerExtractor(
                 out.add(candidate)
             }
         }
+        photosOut?.addAll(localPhotoCandidates)
     }
 
     private fun extractInstagramFromJsonTree(
@@ -564,22 +775,40 @@ internal class MetaVideoPowerExtractor(
         headers: Map<String, String>,
         out: MutableList<ExtractedStream>,
         audioPool: MutableList<String>,
+        photosOut: MutableList<ExtractedStream>? = null,
         depth: Int = 0,
     ) {
         if (node == null || depth > 14) return
         when (node) {
             is JSONObject -> {
+                val captionText = node.optJSONObject("caption")?.optString("text")
+                    ?.takeIf { it.isNotBlank() }
+                    ?: node.optJSONObject("edge_media_to_caption")
+                        ?.optJSONArray("edges")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("node")
+                        ?.optString("text")
+                        ?.takeIf { it.isNotBlank() }
+                val effectiveTitle = captionText
+                    ?.replace(Regex("""\s+"""), " ")
+                    ?.trim()
+                    ?.take(64)
+                    ?.takeIf { it.length >= 3 }
+                    ?: title
+
                 val audioUrlField = sanitizeCdnUrl(node.optString("audio_url"))
                 if (audioUrlField.startsWith("http")) {
                     audioPool.add(audioUrlField)
                 }
 
+                var nodeHasVideo = false
                 val videoUrl = node.optString("video_url")
                 if (videoUrl.startsWith("http")) {
                     val cleanV = sanitizeCdnUrl(videoUrl)
                     if (isMetaAudioOnlyUrl(cleanV)) {
                         audioPool.add(cleanV)
                     } else {
+                        nodeHasVideo = true
                         val dims = node.optJSONObject("dimensions")
                         val w = dims?.optInt("width", 0) ?: node.optInt("original_width", 0)
                         val h = dims?.optInt("height", 0) ?: node.optInt("original_height", 0)
@@ -587,7 +816,7 @@ internal class MetaVideoPowerExtractor(
                         out.add(
                             ExtractedStream(
                                 streamUrl = cleanV,
-                                title = title,
+                                title = effectiveTitle,
                                 platform = PlatformBadge.INSTAGRAM,
                                 qualityLabel = formatQualityLabel(tier),
                                 resolutionHeight = tier,
@@ -601,7 +830,7 @@ internal class MetaVideoPowerExtractor(
                 }
 
                 val versions = node.optJSONArray("video_versions")
-                if (versions != null) {
+                if (versions != null && versions.length() > 0) {
                     for (i in 0 until versions.length()) {
                         val v = versions.optJSONObject(i) ?: continue
                         val u = sanitizeCdnUrl(v.optString("url"))
@@ -610,11 +839,12 @@ internal class MetaVideoPowerExtractor(
                                 audioPool.add(u)
                                 continue
                             }
+                            nodeHasVideo = true
                             val tier = computeShortSideTier(v.optInt("width", 0), v.optInt("height", 0), 1080)
                             out.add(
                                 ExtractedStream(
                                     streamUrl = u,
-                                    title = title,
+                                    title = effectiveTitle,
                                     platform = PlatformBadge.INSTAGRAM,
                                     qualityLabel = formatQualityLabel(tier),
                                     resolutionHeight = tier,
@@ -633,14 +863,63 @@ internal class MetaVideoPowerExtractor(
                     .ifBlank { node.optString("all_video_dash_manifest") }
                 val unescapedDash = if (rawDashXml.isNotBlank()) unescapeMetaMarkup(rawDashXml) else ""
                 if (unescapedDash.contains("<MPD", ignoreCase = true)) {
+                    nodeHasVideo = true
                     extractScopedMpdStreams(
                         markup = unescapedDash,
-                        title = title,
+                        title = effectiveTitle,
                         platform = PlatformBadge.INSTAGRAM,
                         headers = headers,
                         out = out,
                         audioPoolOut = audioPool,
                     )
+                }
+
+                // Only extract high-res photo from this media node when it represents a PHOTO (never a video's cover thumbnail!)
+                val mediaType = node.optInt("media_type", 0) // 1=Photo, 2=Video, 8=Carousel
+                val isVideoFlag = node.optBoolean("is_video", false) || mediaType == 2
+                val isCarouselParent = mediaType == 8 ||
+                    node.has("carousel_media") ||
+                    node.has("edge_sidecar_to_children")
+                if (photosOut != null && !nodeHasVideo && !isVideoFlag && !isCarouselParent) {
+                    val imgCandidates = node.optJSONObject("image_versions2")?.optJSONArray("candidates")
+                    var bestImgUrl = ""
+                    var bestImgArea = -1L
+                    var bestImgTier = 1080
+                    if (imgCandidates != null) {
+                        for (i in 0 until imgCandidates.length()) {
+                            val c = imgCandidates.optJSONObject(i) ?: continue
+                            val u = sanitizeCdnUrl(c.optString("url"))
+                            if (!isInstagramPostImageUrl(u)) continue
+                            val w = c.optInt("width", 0)
+                            val h = c.optInt("height", 0)
+                            val area = w.toLong() * h.toLong()
+                            if (bestImgUrl.isBlank() || area > bestImgArea) {
+                                bestImgUrl = u
+                                bestImgArea = area
+                                bestImgTier = computeShortSideTier(w, h, 1080)
+                            }
+                        }
+                    }
+                    if (bestImgUrl.isBlank()) {
+                        val disp = sanitizeCdnUrl(node.optString("display_url"))
+                        if (isInstagramPostImageUrl(disp)) {
+                            bestImgUrl = disp
+                        }
+                    }
+                    if (bestImgUrl.isNotBlank() && photosOut.none { it.streamUrl == bestImgUrl }) {
+                        photosOut.add(
+                            ExtractedStream(
+                                streamUrl = bestImgUrl,
+                                title = effectiveTitle,
+                                platform = PlatformBadge.INSTAGRAM,
+                                qualityLabel = "PHOTO HD",
+                                resolutionHeight = bestImgTier,
+                                mimeType = inferImageMime(bestImgUrl),
+                                estimatedBytes = -1L,
+                                headers = headers,
+                            ),
+                        )
+                    }
                 }
 
                 // Capture Instagram Reel sound progressive download URL as backup audio source
@@ -657,16 +936,52 @@ internal class MetaVideoPowerExtractor(
                 val keys = node.keys()
                 while (keys.hasNext()) {
                     val key = keys.next()
-                    extractInstagramFromJsonTree(node.opt(key), title, headers, out, audioPool, depth + 1)
+                    // Skip thumbnail/user avatar subtrees that aren't media items
+                    if (key == "user" || key == "owner" || key == "coauthor_producers" || key == "clips_music_attribution_info") {
+                        continue
+                    }
+                    extractInstagramFromJsonTree(node.opt(key), effectiveTitle, headers, out, audioPool, photosOut, depth + 1)
                 }
             }
 
             is JSONArray -> {
                 for (i in 0 until node.length()) {
-                    extractInstagramFromJsonTree(node.opt(i), title, headers, out, audioPool, depth + 1)
+                    extractInstagramFromJsonTree(node.opt(i), title, headers, out, audioPool, photosOut, depth + 1)
                 }
             }
         }
+    }
+
+    private fun isInstagramPostImageUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+        if (!lower.contains("cdninstagram.com") && !lower.contains("fbcdn.net")) return false
+        // Exclude tiny profile pictures / static brand sprites
+        if (lower.contains("s150x150") || lower.contains("s100x100") || lower.contains("rsrc.php")) return false
+        val path = lower.substringBefore("?")
+        return path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".webp") || path.endsWith(".png") ||
+            lower.contains("t51.2885") || lower.contains("t51.29350") || lower.contains("ig_cache_key")
+    }
+
+    private fun inferImageMime(url: String): String {
+        val path = url.lowercase().substringBefore("?")
+        return when {
+            path.endsWith(".png") -> "image/png"
+            path.endsWith(".webp") -> "image/webp"
+            else -> "image/jpeg"
+        }
+    }
+
+    private fun extractRichInstagramTitle(unescaped: String, fallback: String): String {
+        val og = Regex("""<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            .find(unescaped)?.groupValues?.getOrNull(1)
+            ?.replace(Regex("""\s+"""), " ")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("Instagram", ignoreCase = true) }
+        if (!og.isNullOrBlank()) return og.take(72)
+        return extractHtmlTitle(unescaped)
+            ?.takeIf { !it.equals("Instagram", ignoreCase = true) }
+            ?: fallback
     }
 
     fun extractFacebook(rawUrl: String): MetaExtractionOutcome {
@@ -1086,7 +1401,8 @@ internal class MetaVideoPowerExtractor(
             .filterNot { isMetaAudioOnlyUrl(it.streamUrl) }
             .distinctBy { it.streamUrl }
             .sortedWith(
-                compareByDescending<ExtractedStream> { hasUsableAudio(it) } // NEVER pick silent DASH video-only over A+V!
+                compareByDescending<ExtractedStream> { !it.mimeType.startsWith("image/", ignoreCase = true) }
+                    .thenByDescending { hasUsableAudio(it) } // NEVER pick silent DASH video-only over A+V!
                     .thenByDescending { it.audioStreamUrl == null || isAvcH264MetaUrl(it.streamUrl) } // Prefer mux-safe H.264/progressive
                     .thenByDescending { it.audioStreamUrl == null && isMetaProgressiveUrl(it.streamUrl) }
                     .thenByDescending { it.resolutionHeight }
@@ -1095,20 +1411,21 @@ internal class MetaVideoPowerExtractor(
             )
 
         val verified = mutableListOf<ExtractedStream>()
-        for (stream in sorted.take(8)) {
+        for (stream in sorted.take(10)) {
+            val isImage = stream.mimeType.startsWith("image/", ignoreCase = true)
             val fullBytes = probeVerifiedContentLength(stream.streamUrl, stream.headers)
-            if (fullBytes != null && (fullBytes == -1L || fullBytes >= 4_096L)) {
-                val audioOk = stream.audioStreamUrl.isNullOrBlank() ||
+            val minBytes = if (isImage) 1_024L else 4_096L
+            if (fullBytes != null && (fullBytes == -1L || fullBytes >= minBytes)) {
+                val audioOk = isImage || stream.audioStreamUrl.isNullOrBlank() ||
                     probeVerifiedContentLength(stream.audioStreamUrl, stream.headers) != null
                 if (audioOk) {
                     verified.add(stream.copy(estimatedBytes = if (fullBytes > 0L) fullBytes else stream.estimatedBytes))
                 } else {
-                    // Retain video even if separate audio probe returned 403/timeout so download pipeline can still fallback
                     verified.add(stream.copy(estimatedBytes = if (fullBytes > 0L) fullBytes else stream.estimatedBytes))
                 }
             }
         }
-        return if (verified.isNotEmpty()) verified else sorted.take(4)
+        return if (verified.isNotEmpty()) verified else sorted.take(6)
     }
 
     private fun probeVerifiedContentLength(url: String, headers: Map<String, String>): Long? {
@@ -1186,7 +1503,11 @@ internal class MetaVideoPowerExtractor(
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
-        val uas = listOf(ClientSpoofer.ANDROID_CHROME_USER_AGENT, "facebookexternalhit/1.1")
+        val uas = listOf(
+            ClientSpoofer.ANDROID_CHROME_USER_AGENT,
+            "facebookexternalhit/1.1",
+            "WhatsApp/2.23.20.0 A",
+        )
         for (ua in uas) {
             var current = url
             val visited = hashSetOf(current)
@@ -1225,16 +1546,12 @@ internal class MetaVideoPowerExtractor(
                             return@use absolute
                         }
 
-                        if (current.contains("/share/", ignoreCase = true) && resp.isSuccessful) {
-                            val snippet = resp.body?.string()?.take(65_536).orEmpty()
-                            val canonicalMatch = Regex(
-                                """(?:property=["']og:url["'][^>]+content=["']|rel=["']canonical["'][^>]+href=["'])(https?://[^"']+)["']""",
-                                RegexOption.IGNORE_CASE,
-                            ).find(snippet)?.groupValues?.getOrNull(1)
-                            if (!canonicalMatch.isNullOrBlank() &&
-                                !canonicalMatch.contains("/login", ignoreCase = true) &&
-                                !canonicalMatch.contains("/share/", ignoreCase = true)
-                            ) {
+                        if ((current.contains("/share/", ignoreCase = true) || current.contains("instagr.am", ignoreCase = true)) &&
+                            resp.isSuccessful
+                        ) {
+                            val snippet = readBoundedBody(resp, 200_000L)
+                            val canonicalMatch = InstagramUrlHelper.extractCanonicalMediaUrlFromHtml(snippet)
+                            if (!canonicalMatch.isNullOrBlank()) {
                                 return@use canonicalMatch
                             }
                         }
@@ -1250,7 +1567,10 @@ internal class MetaVideoPowerExtractor(
                     return current
                 }
             }
-            if (!current.contains("/share/", ignoreCase = true) && current != url) {
+            if (!current.contains("/share/", ignoreCase = true) &&
+                !current.contains("instagr.am", ignoreCase = true) &&
+                current != url
+            ) {
                 return current
             }
         }

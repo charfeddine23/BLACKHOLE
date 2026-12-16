@@ -2,9 +2,14 @@ package com.example
 
 import com.example.data.local.BrowserPreferencesStore
 import com.example.data.local.BrowserProfile
+import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.network.ClientSpoofer
 import com.example.engine.network.DnsPacketCodec
+import com.example.ui.theme.AlexandriaFontFamily
+import com.example.ui.theme.AmiriFontFamily
+import com.example.ui.theme.PlayfairDisplayFontFamily
+import com.example.ui.theme.luxuryFontFamilyFor
 import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
 import okhttp3.Request
@@ -154,6 +159,32 @@ class BlackholeCoreUnitTest {
                 label.any { ch -> ch in '\u0600'..'\u06FF' },
             )
         }
+    }
+
+    @Test
+    fun `instagram html canonical extractor handles share wrapper og url and escaped json`() {
+        val html = """
+            <html><head>
+            <meta property="og:url" content="https://www.instagram.com/reel/Cx9AbCdEf12/?igsh=foo" />
+            </head></html>
+        """.trimIndent()
+        val extracted = InstagramUrlHelper.extractCanonicalMediaUrlFromHtml(html)
+        assertEquals("https://www.instagram.com/reel/Cx9AbCdEf12/", extracted)
+
+        val escapedJsonHtml = """
+            {"canonical_url":"https:\/\/www.instagram.com\/p\/Zz987654321\/?utm_source=ig"}
+        """.trimIndent()
+        assertEquals(
+            "https://www.instagram.com/p/Zz987654321/",
+            InstagramUrlHelper.extractCanonicalMediaUrlFromHtml(escapedJsonHtml),
+        )
+    }
+
+    @Test
+    fun `luxury typography picks editorial serif per script and alexandria for body`() {
+        assertEquals(PlayfairDisplayFontFamily, luxuryFontFamilyFor("BlackHole Vault", editorialDisplay = true))
+        assertEquals(AmiriFontFamily, luxuryFontFamilyFor("فيديو إنستغرام", editorialDisplay = true))
+        assertEquals(AlexandriaFontFamily, luxuryFontFamilyFor("Mixed Title عنوان", editorialDisplay = false))
     }
 }
 

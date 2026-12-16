@@ -35,6 +35,7 @@ object TurboHttpDownloader {
         destination: File,
         isCancelled: () -> Boolean,
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
+        allowImages: Boolean = false,
     ): Boolean {
         destination.parentFile?.mkdirs()
 
@@ -47,7 +48,7 @@ object TurboHttpDownloader {
 
         val probeOutcome = runCatching {
             client.newCall(probeReq).execute().use { response ->
-                if (isNonMediaErrorResponse(response)) {
+                if (isNonMediaErrorResponse(response, allowImages)) {
                     return@use ProbeResult.AbortedHtmlOrError
                 }
                 when (response.code) {
@@ -67,6 +68,7 @@ object TurboHttpDownloader {
                             destination = destination,
                             isCancelled = isCancelled,
                             onBytes = onBytes,
+                            allowImages = allowImages,
                         )
                         ProbeResult.AlreadyStreamed(ok)
                     }
@@ -93,6 +95,7 @@ object TurboHttpDownloader {
                             destination = destination,
                             isCancelled = isCancelled,
                             onBytes = onBytes,
+                            allowImages = allowImages,
                         )
                     }.getOrElse { err ->
                         if (err is CancellationException) throw err
@@ -101,10 +104,10 @@ object TurboHttpDownloader {
                     if (parallelOk) return true
                     runCatching { destination.delete() }
                 }
-                downloadSingleStream(client, url, headers, destination, isCancelled, onBytes)
+                downloadSingleStream(client, url, headers, destination, isCancelled, onBytes, allowImages)
             }
             ProbeResult.FallbackSingleGet -> {
-                downloadSingleStream(client, url, headers, destination, isCancelled, onBytes)
+                downloadSingleStream(client, url, headers, destination, isCancelled, onBytes, allowImages)
             }
         }
     }
@@ -124,6 +127,7 @@ object TurboHttpDownloader {
         destination: File,
         isCancelled: () -> Boolean,
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
+        allowImages: Boolean = false,
     ): Boolean = coroutineScope {
         val workerCount = when {
             totalBytes >= 10_000_000L -> 8
@@ -158,6 +162,7 @@ object TurboHttpDownloader {
                     lastReportedBytes = lastReportedBytes,
                     isCancelled = isCancelled,
                     onBytes = onBytes,
+                    allowImages = allowImages,
                 )
             }
         }
@@ -186,6 +191,7 @@ object TurboHttpDownloader {
         lastReportedBytes: AtomicLong,
         isCancelled: () -> Boolean,
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
+        allowImages: Boolean = false,
     ): Boolean {
         val expectedLength = (endByte - startByte) + 1L
         var attemptOffset = 0L
@@ -201,7 +207,7 @@ object TurboHttpDownloader {
             val chunkDone = runCatching {
                 client.newCall(req).execute().use { response ->
                     if (response.code != 206 && !response.isSuccessful) return@use false
-                    if (isNonMediaErrorResponse(response)) return@use false
+                    if (isNonMediaErrorResponse(response, allowImages)) return@use false
                     // If server returned 200 instead of 206 for a non-zero offset, fail fast to single stream
                     if (response.code == 200 && reqStart > 0L) return@use false
 
@@ -259,12 +265,13 @@ object TurboHttpDownloader {
         destination: File,
         isCancelled: () -> Boolean,
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
+        allowImages: Boolean = false,
     ): Boolean {
         val req = buildRequest(url, headers)
         return runCatching {
             client.newCall(req).execute().use { response ->
-                if (!response.isSuccessful || isNonMediaErrorResponse(response)) return@use false
-                streamResponseBody(response, destination, isCancelled, onBytes)
+                if (!response.isSuccessful || isNonMediaErrorResponse(response, allowImages)) return@use false
+                streamResponseBody(response, destination, isCancelled, onBytes, allowImages)
             }
         }.getOrElse { err ->
             if (err is CancellationException) throw err
@@ -272,7 +279,7 @@ object TurboHttpDownloader {
         }
     }
 
-    private fun isNonMediaErrorResponse(response: Response): Boolean {
+    private fun isNonMediaErrorResponse(response: Response, allowImages: Boolean = false): Boolean {
         val contentType = response.header("Content-Type")
             ?.substringBefore(';')
             ?.trim()
@@ -281,7 +288,7 @@ object TurboHttpDownloader {
         return contentType.startsWith("text/html") ||
             contentType == "application/xhtml+xml" ||
             contentType == "application/json" ||
-            contentType.startsWith("image/")
+            (!allowImages && contentType.startsWith("image/"))
     }
 
     private fun streamResponseBody(
@@ -289,8 +296,9 @@ object TurboHttpDownloader {
         destination: File,
         isCancelled: () -> Boolean,
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
+        allowImages: Boolean = false,
     ): Boolean {
-        if (isNonMediaErrorResponse(response)) return false
+        if (isNonMediaErrorResponse(response, allowImages)) return false
         val body = response.body ?: return false
         val totalBytes = body.contentLength()
         var bytesDownloaded = 0L

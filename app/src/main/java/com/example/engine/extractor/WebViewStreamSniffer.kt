@@ -27,6 +27,7 @@ import kotlin.coroutines.resume
 data class SniffedMediaResult(
     val capturedUrls: List<String>,
     val audioCandidateUrls: List<String> = emptyList(),
+    val imageCandidateUrls: List<String> = emptyList(),
     val pageTitle: String?,
     val loginRequiredDetected: Boolean,
 )
@@ -39,13 +40,15 @@ class WebViewStreamSniffer(
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun sniffPageMedia(
         targetUrl: String,
-        timeoutMs: Long = 13_000L,
+        timeoutMs: Long = 15_000L,
     ): SniffedMediaResult = withContext(Dispatchers.Main) {
         val result = withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine<SniffedMediaResult> { continuation ->
                 val capturedVideos = CopyOnWriteArrayList<String>()
                 val capturedAudios = CopyOnWriteArrayList<String>()
+                val capturedImages = CopyOnWriteArrayList<String>()
                 var resolvedTitle: String? = null
+                var discoveredCanonicalUrl: String? = null
                 val resumed = AtomicBoolean(false)
 
                 val webView = WebView(context.applicationContext)
@@ -89,8 +92,9 @@ class WebViewStreamSniffer(
                             SniffedMediaResult(
                                 capturedUrls = capturedVideos.distinct(),
                                 audioCandidateUrls = capturedAudios.distinct(),
+                                imageCandidateUrls = capturedImages.distinct(),
                                 pageTitle = resolvedTitle,
-                                loginRequiredDetected = loginGate && capturedVideos.isEmpty(),
+                                loginRequiredDetected = loginGate && capturedVideos.isEmpty() && capturedImages.isEmpty(),
                             ),
                         )
                     }
@@ -110,27 +114,75 @@ class WebViewStreamSniffer(
                 }
 
                 var triedIgEmbedFallback = false
-                val igMatch = Regex(
-                    """(?:instagram\.com|instagr\.am)/(?!share/)(?:[^/]+/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
-                    RegexOption.IGNORE_CASE,
-                ).find(targetUrl)
-                val igKind = igMatch?.groupValues?.getOrNull(1)?.lowercase()?.let {
-                    if (it == "reels") "reel" else it
+
+                fun resolveIgParts(vararg urls: String?): Pair<String, String>? {
+                    val pattern = Regex(
+                        """(?:instagram\.com|instagr\.am)/(?!share/)(?:[^/]+/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)""",
+                        RegexOption.IGNORE_CASE,
+                    )
+                    for (candidate in urls) {
+                        if (candidate.isNullOrBlank()) continue
+                        val m = pattern.find(candidate) ?: continue
+                        val kind = m.groupValues[1].lowercase().let { if (it == "reels") "reel" else it }
+                        val code = m.groupValues[2]
+                        if (code.isNotBlank()) return kind to code
+                    }
+                    return null
                 }
-                val igShortcode = igMatch?.groupValues?.getOrNull(2)
 
                 fun probeDomMedia(view: WebView?, attempt: Int, looksLikeLogin: Boolean) {
                     if (resumed.get() || view == null) return
                     view.evaluateJavascript(
                         """
                         (function() {
-                          var out = { videos: [], audios: [], title: document.title || '' };
+                          var out = { videos: [], audios: [], images: [], title: document.title || '', canonical: '', loginGate: false };
                           try {
+                            var ogUrl = document.querySelector('meta[property="og:url"], link[rel="canonical"]');
+                            if (ogUrl) {
+                              var cHref = ogUrl.getAttribute('content') || ogUrl.getAttribute('href') || '';
+                              if (cHref.indexOf('http') === 0) out.canonical = cHref;
+                            }
+                            var ogTitle = document.querySelector('meta[property="og:title"]');
+                            if (ogTitle && ogTitle.getAttribute('content')) {
+                              out.title = ogTitle.getAttribute('content') || out.title;
+                            }
+                            var ogImg = document.querySelector('meta[property="og:image"]');
+                            if (ogImg) {
+                              var ogImgSrc = ogImg.getAttribute('content') || '';
+                              if (ogImgSrc.indexOf('http') === 0) out.images.push(ogImgSrc);
+                            }
+                            document.querySelectorAll('.videoSpritePlayButton, [aria-label="Play"], [aria-label="Play video"], button[aria-label*="Play"]').forEach(function(btn) {
+                              try { btn.click(); } catch (eBtn) {}
+                            });
                             document.querySelectorAll('video, source').forEach(function(el) {
                               try { if (el.tagName === 'VIDEO' && el.paused) { el.muted = true; el.play().catch(function(){}); } } catch (e0) {}
                               if (el.currentSrc && el.currentSrc.startsWith('http')) out.videos.push(el.currentSrc);
                               if (el.src && el.src.startsWith('http')) out.videos.push(el.src);
                             });
+                            document.querySelectorAll('img.EmbeddedMediaImage, article img, main img').forEach(function(img) {
+                              var s = img.currentSrc || img.src || '';
+                              var alt = (img.alt || '').toLowerCase();
+                              if (s.indexOf('http') === 0 &&
+                                  s.indexOf('profile_pic') === -1 &&
+                                  s.indexOf('s150x150') === -1 &&
+                                  s.indexOf('150x150') === -1 &&
+                                  s.indexOf('rsrc.php') === -1 &&
+                                  s.indexOf('static.cdninstagram.com') === -1 &&
+                                  alt.indexOf('profile picture') === -1) {
+                                var w = img.naturalWidth || img.width || 0;
+                                if (w === 0 || w >= 240) out.images.push(s);
+                              }
+                            });
+                            var bodyText = (document.body && document.body.innerText) ? document.body.innerText.toLowerCase() : '';
+                            var hasVideoEl = document.querySelectorAll('video').length > 0;
+                            if (!hasVideoEl && (
+                                bodyText.indexOf('log in to instagram') !== -1 ||
+                                bodyText.indexOf('log in to watch') !== -1 ||
+                                bodyText.indexOf('see more on instagram') !== -1 ||
+                                document.querySelectorAll('form[id*="login"], input[name="username"]').length > 0
+                            )) {
+                              out.loginGate = true;
+                            }
                             try {
                               var consentBtn = document.querySelector('form[action*="consent"] button, button[aria-label*="Accept"], button[aria-label*="Accepter"]');
                               if (consentBtn && !window.ytInitialPlayerResponse) { consentBtn.click(); }
@@ -148,12 +200,14 @@ class WebViewStreamSniffer(
                             }
                             var scripts = document.querySelectorAll('script[type="application/json"], script:not([src])');
                             var urlRegex = /"((?:browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|hd_src|video_url|videoUrl|playable_url|playback_url|contentUrl|audio_url))"\s*:\s*"(https?:[^"]+)"/g;
+                            var imgRegex = /"(?:display_url|display_src|thumbnail_src)"\s*:\s*"(https?:[^"]+)"/g;
                             var cdnMp4Regex = /"(?:url|src)"\s*:\s*"(https?:[^"]*(?:cdninstagram\.com|fbcdn\.net)[^"]*\.mp4[^"]*)"/gi;
                             var baseUrlRegex = /<BaseURL[^>]*>\s*(https?:\/\/[^<\s]+)\s*<\/BaseURL>/gi;
-                            for (var i = 0; i < Math.min(scripts.length, 64); i++) {
+                            for (var i = 0; i < Math.min(scripts.length, 80); i++) {
                               var rawTxt = scripts[i].textContent || '';
-                              if (rawTxt.length > 0 && rawTxt.length < 450000) {
+                              if (rawTxt.length > 0 && rawTxt.length < 600000) {
                                 var txt = rawTxt
+                                  .replace(/\\\\\\//g, '/')
                                   .replace(/\\\\\//g, '/')
                                   .replace(/\\\//g, '/')
                                   .replace(/\\\\u0026/gi, '&')
@@ -174,8 +228,10 @@ class WebViewStreamSniffer(
                                   .replace(/\\u003a/gi, ':')
                                   .replace(/\\\\u002d/gi, '-')
                                   .replace(/\\u002d/gi, '-')
+                                  .replace(/\\\\"/g, '"')
                                   .replace(/\\"/g, '"')
-                                  .replace(/&amp;/gi, '&');
+                                  .replace(/&amp;/g, '&');
+                                urlRegex.lastIndex = 0;
                                 var match;
                                 while ((match = urlRegex.exec(txt)) !== null) {
                                   var key = (match[1] || '').toLowerCase();
@@ -185,11 +241,19 @@ class WebViewStreamSniffer(
                                     else out.videos.push(clean);
                                   }
                                 }
+                                imgRegex.lastIndex = 0;
+                                var iMatch;
+                                while ((iMatch = imgRegex.exec(txt)) !== null) {
+                                  var iu = iMatch[1];
+                                  if (iu && iu.indexOf('http') === 0 && iu.indexOf('150x150') === -1) out.images.push(iu);
+                                }
+                                cdnMp4Regex.lastIndex = 0;
                                 var cMatch;
                                 while ((cMatch = cdnMp4Regex.exec(txt)) !== null) {
                                   var cu = cMatch[1];
                                   if (cu && cu.indexOf('http') === 0) out.videos.push(cu);
                                 }
+                                baseUrlRegex.lastIndex = 0;
                                 var bMatch;
                                 while ((bMatch = baseUrlRegex.exec(txt)) !== null) {
                                   var bu = bMatch[1];
@@ -202,12 +266,16 @@ class WebViewStreamSniffer(
                         })();
                         """.trimIndent(),
                     ) { jsonRaw ->
+                        var domLoginGate = false
                         runCatching {
                             val cleaned = decodeEvaluateJsString(jsonRaw)
                             if (cleaned.startsWith("{")) {
                                 val obj = JSONObject(cleaned)
                                 val domTitle = obj.optString("title").takeIf { it.isNotBlank() }
                                 if (domTitle != null) resolvedTitle = domTitle
+                                val domCanon = obj.optString("canonical").takeIf { it.startsWith("http", true) }
+                                if (domCanon != null) discoveredCanonicalUrl = domCanon
+                                domLoginGate = obj.optBoolean("loginGate", false)
                                 val vArr = obj.optJSONArray("videos") ?: JSONArray()
                                 for (i in 0 until vArr.length()) {
                                     val candidate = vArr.optString(i)
@@ -227,21 +295,30 @@ class WebViewStreamSniffer(
                                         capturedAudios.add(stripRangeQueryParams(candidate))
                                     }
                                 }
+                                val imgArr = obj.optJSONArray("images") ?: JSONArray()
+                                for (i in 0 until imgArr.length()) {
+                                    val candidate = imgArr.optString(i)
+                                    if (candidate.startsWith("http") && !candidate.startsWith("blob:")) {
+                                        capturedImages.add(candidate)
+                                    }
+                                }
                             }
                         }
 
+                        val igParts = resolveIgParts(discoveredCanonicalUrl, view.url, targetUrl)
+                        val effectiveLoginGate = looksLikeLogin || domLoginGate
+
                         if (capturedVideos.isNotEmpty()) {
-                            view.postDelayed({ finish(loginGate = false) }, 1_200L)
-                        } else if (!triedIgEmbedFallback && !igShortcode.isNullOrBlank() &&
-                            !igKind.isNullOrBlank() &&
-                            (looksLikeLogin || attempt >= 1)
+                            view.postDelayed({ finish(loginGate = false) }, 1_100L)
+                        } else if (!triedIgEmbedFallback && igParts != null &&
+                            (effectiveLoginGate || attempt >= 1)
                         ) {
                             triedIgEmbedFallback = true
-                            view.loadUrl("https://www.instagram.com/$igKind/$igShortcode/embed/")
+                            view.loadUrl("https://www.instagram.com/${igParts.first}/${igParts.second}/embed/captioned/")
                         } else if (attempt < 2) {
-                            view.postDelayed({ probeDomMedia(view, attempt + 1, looksLikeLogin) }, 1_800L)
+                            view.postDelayed({ probeDomMedia(view, attempt + 1, effectiveLoginGate) }, 1_700L)
                         } else {
-                            finish(loginGate = looksLikeLogin)
+                            finish(loginGate = effectiveLoginGate)
                         }
                     }
                 }
@@ -279,15 +356,16 @@ class WebViewStreamSniffer(
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
-                        resolvedTitle = view?.title?.takeIf { it.isNotBlank() }
+                        resolvedTitle = view?.title?.takeIf { it.isNotBlank() } ?: resolvedTitle
                         val currentUrl = url.orEmpty().lowercase()
                         val looksLikeLogin = currentUrl.contains("/login") ||
                             currentUrl.contains("/signin") ||
                             currentUrl.contains("accounts/login")
 
-                        if (looksLikeLogin && !triedIgEmbedFallback && !igShortcode.isNullOrBlank() && !igKind.isNullOrBlank()) {
+                        val igParts = resolveIgParts(discoveredCanonicalUrl, url, targetUrl)
+                        if (looksLikeLogin && !triedIgEmbedFallback && igParts != null) {
                             triedIgEmbedFallback = true
-                            view?.loadUrl("https://www.instagram.com/$igKind/$igShortcode/embed/")
+                            view?.loadUrl("https://www.instagram.com/${igParts.first}/${igParts.second}/embed/captioned/")
                             return
                         }
 

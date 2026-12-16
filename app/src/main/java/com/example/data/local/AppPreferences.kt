@@ -37,6 +37,36 @@ class AppPreferences private constructor(context: Context) {
         _ytDlpBackendUrl.value = cleaned
     }
 
+    private val _downloadsCoverPath = MutableStateFlow(
+        prefs.getString(KEY_DOWNLOADS_COVER_PATH, null)?.takeIf { it.isNotBlank() },
+    )
+    val downloadsCoverPath: StateFlow<String?> = _downloadsCoverPath.asStateFlow()
+
+    fun setDownloadsCoverPath(path: String?) {
+        val cleaned = path?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleaned == null) {
+            prefs.edit().remove(KEY_DOWNLOADS_COVER_PATH).apply()
+        } else {
+            prefs.edit().putString(KEY_DOWNLOADS_COVER_PATH, cleaned).apply()
+        }
+        _downloadsCoverPath.value = cleaned
+    }
+
+    private val _vaultCoverPath = MutableStateFlow(
+        prefs.getString(KEY_VAULT_COVER_PATH, null)?.takeIf { it.isNotBlank() },
+    )
+    val vaultCoverPath: StateFlow<String?> = _vaultCoverPath.asStateFlow()
+
+    fun setVaultCoverPath(path: String?) {
+        val cleaned = path?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleaned == null) {
+            prefs.edit().remove(KEY_VAULT_COVER_PATH).apply()
+        } else {
+            prefs.edit().putString(KEY_VAULT_COVER_PATH, cleaned).apply()
+        }
+        _vaultCoverPath.value = cleaned
+    }
+
     fun hasRequestedStartupPermissions(): Boolean {
         return prefs.getBoolean(KEY_STARTUP_PERMISSIONS_REQUESTED, false)
     }
@@ -57,6 +87,8 @@ class AppPreferences private constructor(context: Context) {
         private const val PREFS_NAME = "blackhole_app_settings"
         private const val KEY_NO_SCREENSHOT_ENABLED = "no_screenshot_enabled"
         private const val KEY_YTDLP_BACKEND_URL = "ytdlp_backend_url"
+        private const val KEY_DOWNLOADS_COVER_PATH = "downloads_cover_path"
+        private const val KEY_VAULT_COVER_PATH = "vault_cover_path"
         private const val KEY_STARTUP_PERMISSIONS_REQUESTED = "startup_permissions_requested"
         private const val KEY_MEDIA_STORAGE_SETUP_PROMPTED = "media_storage_setup_prompted_v2"
 

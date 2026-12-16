@@ -117,10 +117,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         context = application.applicationContext,
         profile = BrowserProfile.VAULT,
     )
+    private val vaultWebViewSniffer by lazy {
+        com.example.engine.extractor.WebViewStreamSniffer(
+            application.applicationContext,
+            vaultCookieVault,
+        )
+    }
     private val vaultInstagramDownloader = InstagramVaultDownloader(
         context = application.applicationContext,
         vaultRepository = repository,
         backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
+        cookieVault = vaultCookieVault,
+        webViewSniffer = vaultWebViewSniffer,
     )
     val rateLimiterStatus: StateFlow<RateLimiterUiStatus> = requestRateLimiter.status
 
@@ -151,6 +159,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     val noScreenshotEnabled: StateFlow<Boolean> = appPreferences.noScreenshotEnabled
     val ytDlpBackendUrl: StateFlow<String> = appPreferences.ytDlpBackendUrl
+    val vaultCoverPath: StateFlow<String?> = appPreferences.vaultCoverPath
 
     private val _inspectorState = MutableStateFlow<VaultInspectorUiState>(VaultInspectorUiState.Idle)
     val inspectorState: StateFlow<VaultInspectorUiState> = _inspectorState.asStateFlow()
@@ -1292,6 +1301,49 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setNoScreenshotEnabled(enabled: Boolean) {
         appPreferences.setNoScreenshotEnabled(enabled)
+    }
+
+    fun setVaultCover(uri: Uri) {
+        viewModelScope.launch {
+            val appCtx = getApplication<Application>().applicationContext
+            val savedPath = com.example.util.CoverImageStorage.saveCoverFromUri(
+                context = appCtx,
+                sourceUri = uri,
+                prefix = "vault_cover",
+                previousPath = appPreferences.vaultCoverPath.value,
+            )
+            if (savedPath != null) {
+                appPreferences.setVaultCoverPath(savedPath)
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Vault cover photo updated.",
+                        isErrorStatus = false,
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        statusMessage = "Unable to load selected cover photo.",
+                        isErrorStatus = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearVaultCover() {
+        viewModelScope.launch {
+            val appCtx = getApplication<Application>().applicationContext
+            val existing = appPreferences.vaultCoverPath.value
+            appPreferences.setVaultCoverPath(null)
+            com.example.util.CoverImageStorage.deleteCoverFile(appCtx, existing)
+            _uiState.update {
+                it.copy(
+                    statusMessage = "Vault cover photo reset to default.",
+                    isErrorStatus = false,
+                )
+            }
+        }
     }
 
     override fun onCleared() {

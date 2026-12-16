@@ -221,6 +221,7 @@ class BlackholeDownloadService : Service() {
         rejectSilentMetaVideo: Boolean = false,
         onSilentBackup: ((File, ExtractedStream) -> Unit)? = null,
     ): Boolean {
+        val isImage = stream.mimeType.startsWith("image/", ignoreCase = true)
         val extension = if (stream.isHls) "mp4" else extensionForMime(stream.mimeType)
         val safeFileBase = stream.title
             .replace(Regex("""[^A-Za-z0-9_\-]"""), "_")
@@ -241,7 +242,7 @@ class BlackholeDownloadService : Service() {
                 downloadHlsStream(sourceUrl, stream, mergedHeaders, localFile)
             }
 
-            !stream.audioStreamUrl.isNullOrBlank() -> {
+            !isImage && !stream.audioStreamUrl.isNullOrBlank() -> {
                 downloadAndMuxSplitStreams(
                     sourceUrl = sourceUrl,
                     stream = stream,
@@ -258,17 +259,20 @@ class BlackholeDownloadService : Service() {
                     streamUrl = stream.streamUrl,
                     headers = mergedHeaders,
                     outputFile = localFile,
+                    allowImages = isImage,
                 )
             }
         }
 
-        if (!succeeded || !localFile.exists() || localFile.length() <= 4_096L) {
+        val minBytes = if (isImage) 1_024L else 4_096L
+        if (!succeeded || !localFile.exists() || localFile.length() <= minBytes) {
             localFile.delete()
             return false
         }
 
         // Guard: If progressive/HLS stream unexpectedly lacked an audio track, mux fallback audio or try next candidate
-        if (stream.audioStreamUrl.isNullOrBlank() &&
+        if (!isImage &&
+            stream.audioStreamUrl.isNullOrBlank() &&
             (stream.platform == PlatformBadge.INSTAGRAM ||
                 stream.platform == PlatformBadge.FACEBOOK ||
                 stream.platform == PlatformBadge.YOUTUBE) &&
@@ -313,6 +317,7 @@ class BlackholeDownloadService : Service() {
         localFile: File,
     ) {
         val fileName = localFile.name
+        val isImage = stream.mimeType.startsWith("image/", ignoreCase = true)
         val exportedUri = exportToMediaStoreIfSupported(localFile, fileName, stream.mimeType)
         val contentUri = exportedUri ?: FileProvider.getUriForFile(
             applicationContext,
@@ -320,7 +325,11 @@ class BlackholeDownloadService : Service() {
             localFile,
         )
 
-        val metadata = extractLocalVideoMetadata(localFile, stream.qualityLabel)
+        val metadata = if (isImage) {
+            LocalVideoMeta(durationMs = 0L, resolution = stream.qualityLabel, thumbnailPath = localFile.absolutePath)
+        } else {
+            extractLocalVideoMetadata(localFile, stream.qualityLabel)
+        }
         val entity = DownloadedVideoEntity(
             title = stream.title,
             sourceUrl = sourceUrl,
@@ -516,12 +525,13 @@ class BlackholeDownloadService : Service() {
         streamUrl: String,
         headers: Map<String, String>,
         outputFile: File,
+        allowImages: Boolean = false,
     ): Boolean {
         var lastUiTick = System.currentTimeMillis()
         var lastTickBytes = 0L
         var lastNotifTick = 0L
 
-        return streamToFile(streamUrl, headers, outputFile) { bytesDownloaded, reportedTotal ->
+        return streamToFile(streamUrl, headers, outputFile, allowImages) { bytesDownloaded, reportedTotal ->
             val totalBytes = reportedTotal.takeIf { it > 0L } ?: stream.estimatedBytes
             val now = System.currentTimeMillis()
             val elapsedMs = now - lastUiTick
@@ -568,6 +578,7 @@ class BlackholeDownloadService : Service() {
         url: String,
         headers: Map<String, String>,
         destination: File,
+        allowImages: Boolean = false,
         onBytes: (downloaded: Long, contentLength: Long) -> Unit,
     ): Boolean {
         return TurboHttpDownloader.downloadToFile(
@@ -577,6 +588,7 @@ class BlackholeDownloadService : Service() {
             destination = destination,
             isCancelled = { DownloadStateCoordinator.cancelRequested },
             onBytes = onBytes,
+            allowImages = allowImages,
         )
     }
 
@@ -602,15 +614,24 @@ class BlackholeDownloadService : Service() {
     ): Uri? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val resolver = applicationContext.contentResolver
-        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val isImage = mimeType.startsWith("image/", ignoreCase = true)
+        val collection = if (isImage) {
+            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        } else {
+            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        }
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
-            put(MediaStore.Video.Media.MIME_TYPE, mimeType.ifBlank { "video/mp4" })
-            put(
-                MediaStore.Video.Media.RELATIVE_PATH,
-                "${Environment.DIRECTORY_MOVIES}/Blackhole",
-            )
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+            if (isImage) {
+                put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+                put(MediaStore.Images.Media.MIME_TYPE, mimeType.ifBlank { "image/jpeg" })
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Blackhole")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            } else {
+                put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+                put(MediaStore.Video.Media.MIME_TYPE, mimeType.ifBlank { "video/mp4" })
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Blackhole")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            }
         }
         val itemUri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return null
         return runCatching {
@@ -620,7 +641,7 @@ class BlackholeDownloadService : Service() {
                 }
             } ?: error("MediaStore output stream null")
             values.clear()
-            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(itemUri, values, null, null)
             itemUri
         }.onFailure {
@@ -759,9 +780,12 @@ class BlackholeDownloadService : Service() {
     }
 
     private fun extensionForMime(mimeType: String): String = when {
-        mimeType.contains("webm") -> "webm"
-        mimeType.contains("quicktime") -> "mov"
-        mimeType.contains("matroska") -> "mkv"
+        mimeType.contains("webp", ignoreCase = true) -> "webp"
+        mimeType.contains("png", ignoreCase = true) -> "png"
+        mimeType.contains("jpeg", ignoreCase = true) || mimeType.contains("jpg", ignoreCase = true) -> "jpg"
+        mimeType.contains("webm", ignoreCase = true) -> "webm"
+        mimeType.contains("quicktime", ignoreCase = true) -> "mov"
+        mimeType.contains("matroska", ignoreCase = true) -> "mkv"
         else -> "mp4"
     }
 

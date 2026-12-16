@@ -172,10 +172,12 @@ fun BlackholeScreen(
     val instagramDownloadState by viewModel.instagramDownloadState.collectAsStateWithLifecycle()
     val instagramCooldownSec by viewModel.instagramCooldownSec.collectAsStateWithLifecycle()
     val ytDlpBackendUrl by viewModel.ytDlpBackendUrl.collectAsStateWithLifecycle()
+    val downloadsCoverPath by viewModel.downloadsCoverPath.collectAsStateWithLifecycle()
 
     BlackholeScreenContent(
         uiState = uiState,
         videos = videos,
+        downloadsCoverPath = downloadsCoverPath,
         onTapBlackhole = initiatePullWithPermissionCheck,
         onOpenInstagramResolver = {
             viewModel.openInstagramResolverSheet(
@@ -185,6 +187,8 @@ fun BlackholeScreen(
         },
         onHoldVault = onNavigateToVault,
         onDeleteVideo = viewModel::deleteVideo,
+        onSetDownloadsCover = viewModel::setDownloadsCover,
+        onClearDownloadsCover = viewModel::clearDownloadsCover,
         onAutoSyncCookies = { url -> viewModel.syncWebViewSession(url, silent = true) },
         onManualSyncCookies = { url -> viewModel.syncWebViewSession(url, silent = false) },
         onRestoreCookiesToBrowser = viewModel::restoreBrowserCookies,
@@ -215,10 +219,13 @@ fun BlackholeScreen(
 private fun BlackholeScreenContent(
     uiState: BlackholeUiState,
     videos: List<DownloadedVideoEntity>,
+    downloadsCoverPath: String?,
     onTapBlackhole: () -> Unit,
     onOpenInstagramResolver: () -> Unit,
     onHoldVault: () -> Unit,
     onDeleteVideo: (DownloadedVideoEntity) -> Unit,
+    onSetDownloadsCover: (Uri) -> Unit,
+    onClearDownloadsCover: () -> Unit,
     onAutoSyncCookies: (String) -> Unit,
     onManualSyncCookies: (String) -> Unit,
     onRestoreCookiesToBrowser: () -> Unit,
@@ -554,6 +561,9 @@ private fun BlackholeScreenContent(
                     onDragFinish = finishDragWithVelocity,
                     onCollapse = { snapDrawer(false) },
                     onDeleteVideo = onDeleteVideo,
+                    downloadsCoverPath = downloadsCoverPath,
+                    onSetDownloadsCover = onSetDownloadsCover,
+                    onClearDownloadsCover = onClearDownloadsCover,
                     syncedDomains = uiState.syncedDomains,
                     storedCookieCount = uiState.storedCookieCount,
                     isPermanentCookieLock = uiState.isPermanentCookieLock,
