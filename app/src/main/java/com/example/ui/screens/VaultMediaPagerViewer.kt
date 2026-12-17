@@ -2,8 +2,6 @@ package com.example.ui.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -67,6 +65,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,12 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.PhotosAccentBlue
@@ -111,6 +105,7 @@ import com.example.vault.data.VaultCipher
 import com.example.vault.data.VaultEncryptedDataSourceFactory
 import com.example.vault.data.VaultFileEntry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -125,6 +120,7 @@ private sealed interface VaultPagerPhotoState {
     data object Error : VaultPagerPhotoState
 }
 
+@OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultProtectedMediaPagerViewer(
@@ -132,6 +128,8 @@ fun VaultProtectedMediaPagerViewer(
     initialUri: String,
     cipher: VaultCipher,
     noScreenshotEnabled: Boolean,
+    sessionVolume: Float = 0f,
+    onSessionVolumeChange: (Float) -> Unit = {},
     onRestoreEntry: (VaultFileEntry) -> Unit,
     onDeleteEntry: (VaultFileEntry) -> Unit,
     onClose: () -> Unit,
@@ -143,6 +141,12 @@ fun VaultProtectedMediaPagerViewer(
     }
     if (mediaEntries.isEmpty()) return
 
+    val context = LocalContext.current
+    val pagerScope = rememberCoroutineScope()
+    val sharedDataSourceFactory = remember(context, cipher) {
+        VaultEncryptedDataSourceFactory(context.applicationContext, cipher)
+    }
+
     val initialIndex = remember(initialUri, mediaEntries) {
         mediaEntries.indexOfFirst { it.uriString == initialUri }.coerceAtLeast(0)
     }
@@ -153,17 +157,20 @@ fun VaultProtectedMediaPagerViewer(
 
     var showChrome by remember { mutableStateOf(true) }
     var currentPageZoom by remember { mutableFloatStateOf(1f) }
+    var isVideoZoomed by remember { mutableStateOf(false) }
     var confirmDeleteUri by remember { mutableStateOf<String?>(null) }
     var showDetailsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.settledPage) {
         currentPageZoom = 1f
+        isVideoZoomed = false
         confirmDeleteUri = null
     }
 
     val safeCurrentPage = pagerState.currentPage.coerceIn(0, mediaEntries.lastIndex)
     val activeEntry = mediaEntries[safeCurrentPage]
     val confirmDeleteActive = confirmDeleteUri == activeEntry.uriString
+    val isCurrentPhoto = activeEntry.category != VaultCategory.VIDEOS
 
     val formattedDate = remember(activeEntry.lastModifiedMs) {
         if (activeEntry.lastModifiedMs > 0L) {
@@ -181,7 +188,8 @@ fun VaultProtectedMediaPagerViewer(
     ) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = currentPageZoom <= 1.02f,
+            beyondViewportPageCount = 1,
+            userScrollEnabled = !isVideoZoomed && currentPageZoom <= 1.02f,
             key = { index -> mediaEntries[index].uriString },
             modifier = Modifier.fillMaxSize(),
         ) { pageIndex ->
@@ -189,12 +197,36 @@ fun VaultProtectedMediaPagerViewer(
             val isCurrentPage = pageIndex == pagerState.currentPage
 
             if (pageEntry.category == VaultCategory.VIDEOS) {
-                VaultPagerVideoPage(
+                VaultProVideoPlayerPage(
                     entry = pageEntry,
                     cipher = cipher,
+                    dataSourceFactory = sharedDataSourceFactory,
                     isActivePage = isCurrentPage,
-                    showChrome = showChrome,
-                    onToggleChrome = { showChrome = !showChrome },
+                    pageIndexLabel = "${pageIndex + 1} / ${mediaEntries.size}",
+                    noScreenshotEnabled = noScreenshotEnabled,
+                    sessionVolume = sessionVolume,
+                    onSessionVolumeChange = onSessionVolumeChange,
+                    hasPrevious = pageIndex > 0,
+                    hasNext = pageIndex < mediaEntries.lastIndex,
+                    onPreviousVideo = {
+                        if (pageIndex > 0) {
+                            pagerScope.launch { pagerState.animateScrollToPage(pageIndex - 1) }
+                        }
+                    },
+                    onNextVideo = {
+                        if (pageIndex < mediaEntries.lastIndex) {
+                            pagerScope.launch { pagerState.animateScrollToPage(pageIndex + 1) }
+                        }
+                    },
+                    onZoomStateChanged = { zoomed ->
+                        if (isCurrentPage) {
+                            isVideoZoomed = zoomed
+                        }
+                    },
+                    onRestoreEntry = { onRestoreEntry(pageEntry) },
+                    onDeleteEntry = { onDeleteEntry(pageEntry) },
+                    onShowDetails = { showDetailsSheet = true },
+                    onClose = onClose,
                 )
             } else {
                 VaultPagerPhotoPage(
@@ -212,9 +244,9 @@ fun VaultProtectedMediaPagerViewer(
             }
         }
 
-        // Top Bar Scrim + Controls
+        // Top Bar Scrim + Controls (Photos only; Pro Video Player draws its unified Cinema HUD)
         AnimatedVisibility(
-            visible = showChrome,
+            visible = isCurrentPhoto && showChrome,
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter),
@@ -314,9 +346,9 @@ fun VaultProtectedMediaPagerViewer(
             }
         }
 
-        // Bottom Floating Pill Action Bar
+        // Bottom Floating Pill Action Bar (Photos only; Pro Video Player renders its own console)
         AnimatedVisibility(
-            visible = showChrome,
+            visible = isCurrentPhoto && showChrome,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -743,96 +775,6 @@ private fun VaultPagerPhotoPage(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(24.dp),
                 )
-            }
-        }
-    }
-}
-
-@OptIn(UnstableApi::class)
-@Composable
-private fun VaultPagerVideoPage(
-    entry: VaultFileEntry,
-    cipher: VaultCipher,
-    isActivePage: Boolean,
-    showChrome: Boolean,
-    onToggleChrome: () -> Unit,
-) {
-    val context = LocalContext.current
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (isActivePage) {
-            val localFile = remember(entry.localFilePath) {
-                entry.localFilePath?.let(::File)?.takeIf { it.exists() }
-            }
-            val mediaUri = remember(entry.uriString, localFile) {
-                localFile?.let { Uri.fromFile(it) } ?: Uri.parse(entry.uriString)
-            }
-            val player = remember(mediaUri) {
-                val dataSourceFactory = VaultEncryptedDataSourceFactory(context.applicationContext, cipher)
-                ExoPlayer.Builder(context)
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
-                    .build()
-                    .apply {
-                        setMediaItem(MediaItem.fromUri(mediaUri))
-                        prepare()
-                        playWhenReady = true
-                    }
-            }
-
-            DisposableEffect(player) {
-                onDispose {
-                    player.stop()
-                    player.release()
-                }
-            }
-
-            AndroidView(
-                factory = { ctx ->
-                    PlayerView(ctx).apply {
-                        this.player = player
-                        useController = true
-                        setControllerVisibilityListener(
-                            PlayerView.ControllerVisibilityListener { visibility ->
-                                if (visibility == android.view.View.VISIBLE && !showChrome) {
-                                    onToggleChrome()
-                                }
-                            },
-                        )
-                        layoutParams = FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        )
-                    }
-                },
-                update = { view ->
-                    view.player = player
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .navigationBarsPadding()
-                    .padding(bottom = if (showChrome) 74.dp else 0.dp),
-            )
-        } else {
-            Surface(
-                color = PhotosSurfaceDark,
-                shape = CircleShape,
-                modifier = Modifier
-                    .size(64.dp)
-                    .clickable { onToggleChrome() },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = entry.displayTitle,
-                        tint = PhotosTextPrimary,
-                        modifier = Modifier.size(34.dp),
-                    )
-                }
             }
         }
     }

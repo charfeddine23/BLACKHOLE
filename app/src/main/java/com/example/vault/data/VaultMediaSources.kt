@@ -22,6 +22,7 @@ class VaultEncryptedMediaDataSource(
 ) : MediaDataSource() {
 
     private val lock = Any()
+    private val chunkCache = VaultDecryptedChunkCache(maxChunks = 8)
     private var reader: VaultRandomAccessReader? = null
     private var header: VaultEncryptedHeader? = null
     private var initialized = false
@@ -52,7 +53,7 @@ class VaultEncryptedMediaDataSource(
             val activeReader = reader ?: return -1
             val activeHeader = header
             val res = if (activeHeader != null) {
-                cipher.decryptRange(activeReader, activeHeader, position, buffer, offset, size)
+                cipher.decryptRange(activeReader, activeHeader, position, buffer, offset, size, chunkCache)
             } else {
                 activeReader.readAt(position, buffer, offset, size)
             }
@@ -79,23 +80,27 @@ class VaultEncryptedMediaDataSource(
             reader = null
             header = null
             initialized = false
+            chunkCache.clear()
         }
     }
 }
 
 /**
- * Custom seekable Media3 DataSource that streams & decrypts AES-CTR .bhlock files on the fly
- * with zero unencrypted temp files on disk. Also supports unencrypted legacy files transparently.
+ * Custom seekable Media3 DataSource that streams & decrypts AES-CTR/GCM .bhlock files on the fly
+ * with zero unencrypted temp files on disk, reusing decrypted chunks across rapid player seeks.
  */
 @UnstableApi
 class VaultEncryptedExoDataSource(
     private val context: Context,
     private val cipher: VaultCipher,
+    private val headerCache: android.util.LruCache<String, VaultEncryptedHeader>? = null,
+    private val chunkCachesByUri: android.util.LruCache<String, VaultDecryptedChunkCache>? = null,
 ) : BaseDataSource(/* isNetwork = */ false) {
 
     private var dataSpec: DataSpec? = null
     private var reader: VaultRandomAccessReader? = null
     private var header: VaultEncryptedHeader? = null
+    private var activeChunkCache: VaultDecryptedChunkCache? = null
     private var readPosition: Long = 0L
     private var bytesRemaining: Long = C.LENGTH_UNSET.toLong()
     private var opened = false
@@ -105,6 +110,7 @@ class VaultEncryptedExoDataSource(
         transferInitializing(dataSpec)
 
         val uri = dataSpec.uri
+        val uriKey = uri.toString()
         val localFile = if (uri.scheme.equals("file", ignoreCase = true)) {
             uri.path?.let(::File)?.takeIf { it.exists() }
         } else {
@@ -124,13 +130,21 @@ class VaultEncryptedExoDataSource(
         }
 
         reader = activeReader
-        header = if (localFile != null) {
-            cipher.readHeader(localFile)
+        val resolvedHeader = headerCache?.let { synchronized(it) { it.get(uriKey) } }
+            ?: (if (localFile != null) cipher.readHeader(localFile) else cipher.readHeader(uri))
+                ?.also { hdr -> headerCache?.let { synchronized(it) { it.put(uriKey, hdr) } } }
+        header = resolvedHeader
+
+        activeChunkCache = if (chunkCachesByUri != null) {
+            synchronized(chunkCachesByUri) {
+                chunkCachesByUri.get(uriKey)
+                    ?: VaultDecryptedChunkCache(maxChunks = 16).also { chunkCachesByUri.put(uriKey, it) }
+            }
         } else {
-            cipher.readHeader(uri)
+            VaultDecryptedChunkCache(maxChunks = 10)
         }
 
-        val totalPlainSize: Long = header?.let { hdr ->
+        val totalPlainSize: Long = resolvedHeader?.let { hdr ->
             cipher.resolvePlaintextLength(activeReader.totalLength, hdr)
         } ?: activeReader.totalLength
 
@@ -165,7 +179,15 @@ class VaultEncryptedExoDataSource(
 
         val activeHeader = header
         val readCount = if (activeHeader != null) {
-            cipher.decryptRange(activeReader, activeHeader, readPosition, buffer, offset, toRead)
+            cipher.decryptRange(
+                reader = activeReader,
+                header = activeHeader,
+                plaintextOffset = readPosition,
+                dest = buffer,
+                destOffset = offset,
+                length = toRead,
+                chunkCache = activeChunkCache,
+            )
         } else {
             activeReader.readAt(readPosition, buffer, offset, toRead)
         }
@@ -188,6 +210,7 @@ class VaultEncryptedExoDataSource(
         runCatching { reader?.close() }
         reader = null
         header = null
+        activeChunkCache = null
         if (opened) {
             opened = false
             transferEnded()
@@ -201,7 +224,15 @@ class VaultEncryptedDataSourceFactory(
     private val context: Context,
     private val cipher: VaultCipher = VaultCipher(context),
 ) : DataSource.Factory {
-    override fun createDataSource(): DataSource = VaultEncryptedExoDataSource(context.applicationContext, cipher)
+    private val headerCache = android.util.LruCache<String, VaultEncryptedHeader>(12)
+    private val chunkCachesByUri = android.util.LruCache<String, VaultDecryptedChunkCache>(4)
+
+    override fun createDataSource(): DataSource = VaultEncryptedExoDataSource(
+        context = context.applicationContext,
+        cipher = cipher,
+        headerCache = headerCache,
+        chunkCachesByUri = chunkCachesByUri,
+    )
 }
 
 object VaultTempShareHelper {

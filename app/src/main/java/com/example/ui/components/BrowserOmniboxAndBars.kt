@@ -101,11 +101,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +120,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -126,6 +134,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import com.example.data.local.OmniboxSuggestion
 import com.example.data.local.OmniboxSuggestionSource
 import com.example.ui.theme.AmberWarning
@@ -244,6 +253,8 @@ internal fun BrowserSmartOmniboxBar(
     isUrlFocused: Boolean,
     onUrlFocusChange: (Boolean) -> Unit,
     focusRequester: FocusRequester,
+    focusRequestTrigger: Int = 0,
+    onDismissOmnibox: () -> Unit = { onUrlFocusChange(false) },
     progress: Int,
     isVpnActive: Boolean,
     isDesktopMode: Boolean,
@@ -263,6 +274,26 @@ internal fun BrowserSmartOmniboxBar(
     onExitBrowser: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var hasRealFocus by remember { mutableStateOf(false) }
+    var awaitingProgrammaticFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focusRequestTrigger) {
+        if (focusRequestTrigger > 0) {
+            awaitingProgrammaticFocus = true
+            withFrameNanos { }
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+            delay(80L)
+            if (!hasRealFocus && isUrlFocused) {
+                runCatching { focusRequester.requestFocus() }
+                keyboardController?.show()
+            }
+            delay(140L)
+            awaitingProgrammaticFocus = false
+        }
+    }
+
     val isHttps = pageUrl.startsWith("https://", ignoreCase = true)
     val isLoading = !isHomeTab && progress in 1..99
     val displayHost = remember(pageUrl) {
@@ -331,22 +362,33 @@ internal fun BrowserSmartOmniboxBar(
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Security / Incognito / Shield Button -> opens Site Info Sheet
+                    // Back button when editing on Home, otherwise Site Info / Shield Button
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(36.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onOpenSiteInfo)
+                            .clickable(
+                                onClick = {
+                                    if (isUrlFocused && isHomeTab) {
+                                        onDismissOmnibox()
+                                    } else {
+                                        onOpenSiteInfo()
+                                    }
+                                },
+                            )
                             .testTag("browser_omnibox_shield_button"),
                         contentAlignment = Alignment.Center,
                     ) {
                         val iconVector = when {
+                            isUrlFocused && isHomeTab -> Icons.AutoMirrored.Rounded.ArrowBack
                             isTabIncognito -> Icons.Rounded.VisibilityOff
                             isHomeTab -> Icons.Rounded.Search
                             isHttps -> Icons.Rounded.Lock
                             else -> Icons.Rounded.WarningAmber
                         }
                         val iconTint = when {
+                            isUrlFocused && isHomeTab -> palette.textPrimary
                             isTabIncognito -> palette.accent
                             isHomeTab -> palette.textSecondary
                             isHttps -> EmeraldPulse
@@ -354,7 +396,11 @@ internal fun BrowserSmartOmniboxBar(
                         }
                         Icon(
                             imageVector = iconVector,
-                            contentDescription = "Site info and security",
+                            contentDescription = if (isUrlFocused && isHomeTab) {
+                                "Close search"
+                            } else {
+                                "Site info and security"
+                            },
                             tint = iconTint,
                             modifier = Modifier.size(18.dp),
                         )
@@ -376,6 +422,14 @@ internal fun BrowserSmartOmniboxBar(
                             .padding(horizontal = 4.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {
+                        val submitAction: () -> Unit = {
+                            if (addressText.isNotBlank()) {
+                                hasRealFocus = false
+                                awaitingProgrammaticFocus = false
+                                onUrlFocusChange(false)
+                                onSubmitInput(addressText)
+                            }
+                        }
                         BasicTextField(
                             value = if (isUrlFocused) addressText else if (isHomeTab) "" else displayHost,
                             onValueChange = { onAddressTextChange(it) },
@@ -390,16 +444,35 @@ internal fun BrowserSmartOmniboxBar(
                                 imeAction = ImeAction.Go,
                             ),
                             keyboardActions = KeyboardActions(
-                                onGo = {
-                                    onUrlFocusChange(false)
-                                    onSubmitInput(addressText)
-                                },
+                                onGo = { submitAction() },
+                                onSearch = { submitAction() },
+                                onDone = { submitAction() },
+                                onSend = { submitAction() },
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester)
+                                .onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) {
+                                        if (keyEvent.type == KeyEventType.KeyUp) {
+                                            submitAction()
+                                        }
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
                                 .onFocusChanged { state ->
-                                    onUrlFocusChange(state.isFocused)
+                                    val wasFocused = hasRealFocus
+                                    hasRealFocus = state.isFocused
+                                    if (state.isFocused) {
+                                        awaitingProgrammaticFocus = false
+                                        if (!isUrlFocused) {
+                                            onUrlFocusChange(true)
+                                        }
+                                    } else if (wasFocused && !awaitingProgrammaticFocus && isUrlFocused) {
+                                        onUrlFocusChange(false)
+                                    }
                                 }
                                 .testTag("browser_address_input"),
                         ) { innerTextField ->
@@ -426,6 +499,7 @@ internal fun BrowserSmartOmniboxBar(
                             IconButton(
                                 onClick = { onAddressTextChange("") },
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(36.dp)
                                     .testTag("browser_omnibox_clear_button"),
                             ) {
@@ -434,6 +508,27 @@ internal fun BrowserSmartOmniboxBar(
                                     contentDescription = "Clear text",
                                     tint = palette.textSecondary,
                                     modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    if (addressText.isNotBlank()) {
+                                        hasRealFocus = false
+                                        awaitingProgrammaticFocus = false
+                                        onUrlFocusChange(false)
+                                        onSubmitInput(addressText)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
+                                    .testTag("browser_omnibox_go_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Go",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                         }
@@ -780,7 +875,7 @@ internal fun BrowserBottomNavBar(
                 .fillMaxWidth()
                 .navigationBarsPadding(),
         ) {
-            HorizontalDivider(color = Color.Black.copy(alpha = 0.08f), thickness = 0.6.dp)
+            HorizontalDivider(color = Color.White.copy(alpha = 0.09f), thickness = 0.6.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -967,7 +1062,7 @@ internal fun BrowserWorldMenuSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.14f))
+                .background(Color.Black.copy(alpha = 0.42f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -979,7 +1074,7 @@ internal fun BrowserWorldMenuSheet(
                 color = Color.Transparent,
                 shape = RoundedCornerShape(26.dp),
                 shadowElevation = 18.dp,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                 modifier = Modifier
                     .padding(end = 12.dp, bottom = 10.dp)
                     .navigationBarsPadding()

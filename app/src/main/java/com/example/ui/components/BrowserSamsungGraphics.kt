@@ -84,78 +84,76 @@ internal fun SamsungAuroraHomeBackground(
     isVaultPrivateBrowser: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val topCyan = if (isVaultPrivateBrowser) SamsungVaultAuroraCyan else SamsungAuroraCyan
-    val topMist = if (isVaultPrivateBrowser) SamsungVaultAuroraMist else SamsungAuroraMist
-    val midPeri = if (isVaultPrivateBrowser) SamsungVaultAuroraPeriwinkle else SamsungAuroraPeriwinkle
-    val midPink = if (isVaultPrivateBrowser) SamsungVaultAuroraViolet else SamsungAuroraPink
-    val bottomLavender = if (isVaultPrivateBrowser) SamsungVaultAuroraLavender else SamsungAuroraLavender
+    val primaryGlow = if (isVaultPrivateBrowser) SamsungVaultAuroraCyan else SamsungAuroraCyan
+    val secondaryGlow = if (isVaultPrivateBrowser) SamsungVaultAuroraPeriwinkle else SamsungAuroraPeriwinkle
+    val topBase = if (isVaultPrivateBrowser) Color(0xFF04070B) else Color(0xFF060910)
+    val midBase = if (isVaultPrivateBrowser) Color(0xFF070C13) else Color(0xFF0A101C)
+    val bottomBase = Color(0xFF030407)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(
             brush = Brush.verticalGradient(
                 colorStops = arrayOf(
-                    0.00f to topMist,
-                    0.35f to midPeri.copy(alpha = 0.72f),
-                    0.72f to midPink,
-                    1.00f to bottomLavender,
+                    0.00f to topBase,
+                    0.42f to midBase,
+                    0.82f to Color(0xFF06080E),
+                    1.00f to bottomBase,
                 ),
             ),
         )
-        // Top-left aqua/cyan wash
+        // Upper-left luminous cyan/emerald atmospheric nebula
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    topCyan.copy(alpha = 0.92f),
-                    topCyan.copy(alpha = 0.42f),
+                    primaryGlow.copy(alpha = 0.16f),
+                    primaryGlow.copy(alpha = 0.05f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.14f, size.height * 0.10f),
+                center = Offset(size.width * 0.18f, size.height * 0.12f),
                 radius = size.width * 0.85f,
             ),
-            center = Offset(size.width * 0.14f, size.height * 0.10f),
+            center = Offset(size.width * 0.18f, size.height * 0.12f),
             radius = size.width * 0.85f,
         )
-        // Top-right soft bright mist
+        // Upper-right deep sapphire obsidian sheen
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFF3F8FD).copy(alpha = 0.95f),
-                    topMist.copy(alpha = 0.45f),
+                    secondaryGlow.copy(alpha = 0.14f),
+                    secondaryGlow.copy(alpha = 0.04f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.92f, size.height * 0.22f),
-                radius = size.width * 0.75f,
-            ),
-            center = Offset(size.width * 0.92f, size.height * 0.22f),
-            radius = size.width * 0.75f,
-        )
-        // Mid-left luminous periwinkle aurora bloom
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    midPeri.copy(alpha = 0.95f),
-                    midPeri.copy(alpha = 0.45f),
-                    Color.Transparent,
-                ),
-                center = Offset(size.width * 0.26f, size.height * 0.44f),
+                center = Offset(size.width * 0.88f, size.height * 0.24f),
                 radius = size.width * 0.72f,
             ),
-            center = Offset(size.width * 0.26f, size.height * 0.44f),
+            center = Offset(size.width * 0.88f, size.height * 0.24f),
             radius = size.width * 0.72f,
         )
-        // Lower orchid/pink aurora glow
+        // Subtle Blackhole event-horizon ambient halo behind search & speed dials
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    midPink.copy(alpha = 0.95f),
-                    midPink.copy(alpha = 0.42f),
+                    SamsungOrbCyan.copy(alpha = 0.07f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.62f, size.height * 0.76f),
-                radius = size.width * 0.95f,
+                center = Offset(size.width * 0.50f, size.height * 0.48f),
+                radius = size.width * 0.78f,
             ),
-            center = Offset(size.width * 0.62f, size.height * 0.76f),
-            radius = size.width * 0.95f,
+            center = Offset(size.width * 0.50f, size.height * 0.48f),
+            radius = size.width * 0.78f,
+        )
+        // Subtle luxury hairline orbital rings echoing Blackhole identity
+        drawCircle(
+            color = primaryGlow.copy(alpha = 0.07f),
+            radius = size.minDimension * 0.56f,
+            center = Offset(size.width * 0.50f, size.height * 0.34f),
+            style = Stroke(width = 1.2f),
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.035f),
+            radius = size.minDimension * 0.82f,
+            center = Offset(size.width * 0.50f, size.height * 0.34f),
+            style = Stroke(width = 1.0f),
         )
     }
 }
@@ -174,12 +172,12 @@ internal fun SamsungGlassPlanetOrb(
         val ringRy = minDim * 0.155f
         val ringWidth = minDim * ringStrokeRatio
 
-        // Soft ambient cyan-violet bloom behind top-right arc & lower-left arc
+        // Soft ambient cyan-sapphire Blackhole rim bloom
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    SamsungOrbCyan.copy(alpha = 0.34f),
-                    SamsungOrbCyan.copy(alpha = 0.10f),
+                    SamsungOrbCyan.copy(alpha = 0.32f),
+                    SamsungOrbCyan.copy(alpha = 0.09f),
                     Color.Transparent,
                 ),
                 center = Offset(center.x + sphereRadius * 0.55f, center.y - sphereRadius * 0.55f),
@@ -191,7 +189,7 @@ internal fun SamsungGlassPlanetOrb(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    SamsungOrbBlue.copy(alpha = 0.22f),
+                    SamsungOrbBlue.copy(alpha = 0.24f),
                     Color.Transparent,
                 ),
                 center = Offset(center.x - sphereRadius * 0.65f, center.y + sphereRadius * 0.55f),
@@ -203,9 +201,9 @@ internal fun SamsungGlassPlanetOrb(
 
         val ringGradient = Brush.linearGradient(
             colors = listOf(
-                SamsungOrbViolet,
                 SamsungOrbBlue,
                 SamsungOrbCyan,
+                SamsungOrbViolet,
             ),
             start = Offset(center.x - ringRx, center.y + ringRx * 0.4f),
             end = Offset(center.x + ringRx, center.y - ringRx * 0.4f),
@@ -217,7 +215,7 @@ internal fun SamsungGlassPlanetOrb(
             bottom = center.y + ringRy,
         )
 
-        // 1. Back half of the ring (upper arc, behind the frosted sphere)
+        // 1. Back half of the ring (upper arc, behind the obsidian sphere)
         rotate(degrees = tiltDegrees, pivot = center) {
             val backPath = Path().apply {
                 addArc(ringBounds, 180f, 180f)
@@ -229,14 +227,14 @@ internal fun SamsungGlassPlanetOrb(
             )
         }
 
-        // 2. Frosted 3D glass sphere body
+        // 2. Dark smoked-obsidian 3D sphere core
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFFFFFFFF).copy(alpha = 0.96f),
-                    Color(0xFFEAF5FF).copy(alpha = 0.92f),
-                    Color(0xFFD5E6FB).copy(alpha = 0.88f),
-                    Color(0xFFBACDF7).copy(alpha = 0.78f),
+                    Color(0xFF283A58),
+                    Color(0xFF141D2E),
+                    Color(0xFF090D16),
+                    Color(0xFF04060A),
                 ),
                 center = Offset(center.x - sphereRadius * 0.25f, center.y - sphereRadius * 0.28f),
                 radius = sphereRadius * 1.45f,
@@ -244,20 +242,20 @@ internal fun SamsungGlassPlanetOrb(
             radius = sphereRadius,
             center = center,
         )
-        // Subtle specular rim highlight
+        // Crisp cyan-silver specular rim highlight
         drawCircle(
             brush = Brush.linearGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.85f),
+                    Color.White.copy(alpha = 0.55f),
                     Color.Transparent,
-                    SamsungOrbCyan.copy(alpha = 0.25f),
+                    SamsungOrbCyan.copy(alpha = 0.42f),
                 ),
                 start = Offset(center.x - sphereRadius, center.y - sphereRadius),
                 end = Offset(center.x + sphereRadius, center.y + sphereRadius),
             ),
             radius = sphereRadius,
             center = center,
-            style = Stroke(width = (minDim * 0.012f).coerceAtLeast(1.5f)),
+            style = Stroke(width = (minDim * 0.014f).coerceAtLeast(1.8f)),
         )
 
         // 3. Front half of the ring (lower arc crossing in front of the sphere)
@@ -290,29 +288,29 @@ internal fun BrowserOnboardingScreen(
             .fillMaxSize()
             .testTag("browser_onboarding_screen"),
     ) {
-        // Dreamy pastel blue-to-periwinkle onboarding gradient
+        // Luxury Obsidian & Luminous Cyan Blackhole onboarding backdrop
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
                         0.00f to SamsungOnboardTop,
-                        0.45f to SamsungOnboardMid,
-                        0.82f to SamsungOnboardBottom,
-                        1.00f to Color(0xFF6B7AE9),
+                        0.48f to SamsungOnboardMid,
+                        1.00f to SamsungOnboardBottom,
                     ),
                 ),
             )
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        SamsungOrbCyan.copy(alpha = 0.22f),
+                        SamsungOrbCyan.copy(alpha = 0.16f),
+                        SamsungOrbBlue.copy(alpha = 0.07f),
                         Color.Transparent,
                     ),
-                    center = Offset(size.width * 0.56f, size.height * 0.34f),
-                    radius = size.width * 0.65f,
+                    center = Offset(size.width * 0.50f, size.height * 0.36f),
+                    radius = size.width * 0.70f,
                 ),
-                center = Offset(size.width * 0.56f, size.height * 0.34f),
-                radius = size.width * 0.65f,
+                center = Offset(size.width * 0.50f, size.height * 0.36f),
+                radius = size.width * 0.70f,
             )
         }
 
@@ -332,8 +330,9 @@ internal fun BrowserOnboardingScreen(
                 horizontalArrangement = Arrangement.Start,
             ) {
                 Surface(
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = Color(0xCC131926),
                     shape = CircleShape,
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CircleShape)
@@ -400,7 +399,7 @@ internal fun BrowserOnboardingScreen(
                         fontSize = 15.5.sp,
                         lineHeight = 22.sp,
                     ),
-                    color = Color.White,
+                    color = Color(0xFFD5DCE8),
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -410,16 +409,17 @@ internal fun BrowserOnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Surface(
-                        color = Color.White,
+                        color = Color(0xFF132238),
                         shape = CircleShape,
+                        border = BorderStroke(0.8.dp, SamsungOrbCyan.copy(alpha = 0.45f)),
                         modifier = Modifier.size(34.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.VerifiedUser,
                                 contentDescription = null,
-                                tint = SamsungOnboardBottom,
-                                modifier = Modifier.size(20.dp),
+                                tint = SamsungOrbCyan,
+                                modifier = Modifier.size(19.dp),
                             )
                         }
                     }
@@ -429,6 +429,7 @@ internal fun BrowserOnboardingScreen(
                         pushStringAnnotation(tag = "TERMS", annotation = "Terms and Conditions")
                         withStyle(
                             SpanStyle(
+                                color = SamsungOrbCyan,
                                 fontWeight = FontWeight.Bold,
                                 textDecoration = TextDecoration.Underline,
                             ),
@@ -440,6 +441,7 @@ internal fun BrowserOnboardingScreen(
                         pushStringAnnotation(tag = "PRIVACY", annotation = "Privacy Notice")
                         withStyle(
                             SpanStyle(
+                                color = SamsungOrbCyan,
                                 fontWeight = FontWeight.Bold,
                                 textDecoration = TextDecoration.Underline,
                             ),
@@ -455,7 +457,7 @@ internal fun BrowserOnboardingScreen(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 13.5.sp,
                             lineHeight = 19.sp,
-                            color = Color.White.copy(alpha = 0.96f),
+                            color = Color(0xFFB5C0D4),
                         ),
                         onClick = { offset ->
                             legalAnnotated.getStringAnnotations(offset, offset)
@@ -473,10 +475,10 @@ internal fun BrowserOnboardingScreen(
                 onClick = onContinue,
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = SamsungOnboardContinueBg,
-                    contentColor = Color.White,
+                    containerColor = SamsungOrbCyan,
+                    contentColor = Color(0xFF041923),
                 ),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
                 modifier = Modifier
                     .width(210.dp)
                     .height(54.dp)
@@ -486,7 +488,7 @@ internal fun BrowserOnboardingScreen(
                     text = "Continue",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                     ),
                 )
             }

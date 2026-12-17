@@ -39,6 +39,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -85,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.BrowserOmniboxUrlResolver
 import com.example.data.local.BrowserPreferencesStore
 import com.example.data.local.BrowserProfile
 import com.example.data.local.BrowserSearchEngine
@@ -370,6 +373,8 @@ fun DownloadedVideosBrowserPanel(
     val latestForceDarkWeb by rememberUpdatedState(isForceDarkWeb)
 
     val isVpnActive by CloudflareDnsVpnService.isVpnActive.collectAsStateWithLifecycle()
+    val vpnErrorMessage by CloudflareDnsVpnService.vpnErrorMessage.collectAsStateWithLifecycle()
+    val vpnQueriesResolved by CloudflareDnsVpnService.dnsQueriesResolved.collectAsStateWithLifecycle()
     val isEphemeralSession by ephemeralSessionManager.isEphemeralMode.collectAsStateWithLifecycle()
     val latestPermanentCookieLock by rememberUpdatedState(isPermanentCookieLock)
     val latestOnAutoSyncCookies by rememberUpdatedState(onAutoSyncCookies)
@@ -402,6 +407,7 @@ fun DownloadedVideosBrowserPanel(
 
     var addressText by remember { mutableStateOf("") }
     var isUrlFocused by remember { mutableStateOf(false) }
+    var omniboxFocusRequestId by remember { mutableIntStateOf(0) }
     var clipboardPreview by remember { mutableStateOf<String?>(null) }
 
     var showMenuSheet by remember { mutableStateOf(false) }
@@ -543,9 +549,23 @@ fun DownloadedVideosBrowserPanel(
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             CloudflareDnsVpnService.start(context)
-            localStatusBanner = "Cloudflare 1.1.1.1 VPN tunnel enabled"
+            localStatusBanner = "Starting 1.1.1.1 Cloudflare DNS VPN..."
         } else {
             localStatusBanner = "VPN permission denied"
+        }
+    }
+
+    LaunchedEffect(vpnErrorMessage) {
+        val err = vpnErrorMessage
+        if (!err.isNullOrBlank()) {
+            localStatusBanner = err
+            CloudflareDnsVpnService.clearVpnError()
+        }
+    }
+
+    LaunchedEffect(isVpnActive) {
+        if (isVpnActive && localStatusBanner?.startsWith("Starting 1.1.1.1") == true) {
+            localStatusBanner = "Connected to 1.1.1.1 Cloudflare DNS"
         }
     }
 
@@ -561,7 +581,7 @@ fun DownloadedVideosBrowserPanel(
             vpnPermissionLauncher.launch(prepareIntent)
         } else {
             CloudflareDnsVpnService.start(context)
-            localStatusBanner = "Cloudflare 1.1.1.1 VPN tunnel enabled"
+            localStatusBanner = "Starting 1.1.1.1 Cloudflare DNS VPN..."
         }
     }
 
@@ -716,15 +736,27 @@ fun DownloadedVideosBrowserPanel(
         }
     }
 
-    fun normalizeInputToUrl(raw: String, engine: BrowserSearchEngine = searchEngine): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return HOME_TAB_URL
-        return when {
-            trimmed.startsWith("http://", ignoreCase = true) ||
-                trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-            trimmed.contains(".") && !trimmed.contains(" ") -> "https://$trimmed"
-            else -> "${engine.searchTemplate}${Uri.encode(trimmed)}"
+    fun focusOmniboxForEditing() {
+        if (activeTab.isHome && addressText == HOME_TAB_URL) {
+            addressText = ""
         }
+        barsScrollHidden = false
+        showMenuSheet = false
+        showSiteInfoSheet = false
+        showTabsBarTray = false
+        isUrlFocused = true
+        omniboxFocusRequestId += 1
+    }
+
+    fun dismissOmniboxFocus() {
+        focusManager.clearFocus()
+        isUrlFocused = false
+        addressText = if (activeTab.isHome) "" else activeTab.url
+    }
+
+    fun normalizeInputToUrl(raw: String, engine: BrowserSearchEngine = searchEngine): String {
+        val resolved = BrowserOmniboxUrlResolver.resolveInputToUrl(raw, engine)
+        return if (resolved == BrowserOmniboxUrlResolver.HOME_URL) HOME_TAB_URL else resolved
     }
 
     fun applyDesktopSettings(wv: WebView, desktop: Boolean) {
@@ -774,6 +806,7 @@ fun DownloadedVideosBrowserPanel(
         barsScrollHidden = false
         val rawNormalized = normalizeInputToUrl(raw, searchEngine)
         if (rawNormalized == HOME_TAB_URL) {
+            webViews[activeTab.id]?.stopLoading()
             updateTabById(activeTab.id) {
                 it.copy(title = "New Tab", url = HOME_TAB_URL, progress = 0, canGoBack = false, canGoForward = false)
             }
@@ -1176,6 +1209,8 @@ fun DownloadedVideosBrowserPanel(
                 }
             },
             focusRequester = omniboxFocusRequester,
+            focusRequestTrigger = omniboxFocusRequestId,
+            onDismissOmnibox = { dismissOmniboxFocus() },
             progress = activeTab.progress,
             isVpnActive = isVpnActive,
             isDesktopMode = isDesktopMode,
@@ -1236,6 +1271,7 @@ fun DownloadedVideosBrowserPanel(
                         syncedDomainsCount = syncedDomains.size,
                         exitButtonLabel = exitButtonLabel,
                         heroBannerDismissed = heroBannerDismissed,
+                        isSearchActive = !isBottomAddressBar && isUrlFocused,
                         onDismissHeroBanner = { browserPrefs.setHeroBannerDismissed(true) },
                         onHeroPrimaryAction = {
                             if (isVaultPrivateBrowser) {
@@ -1245,10 +1281,7 @@ fun DownloadedVideosBrowserPanel(
                             }
                         },
                         onExitBrowser = onExitBrowser,
-                        onFocusSearchBar = {
-                            isUrlFocused = true
-                            runCatching { omniboxFocusRequester.requestFocus() }
-                        },
+                        onFocusSearchBar = { focusOmniboxForEditing() },
                         onOpenShortcut = { shortcutUrl -> openUrlInActiveTab(shortcutUrl) },
                         onOpenSettings = { openFeatureWindow(BrowserFeatureWindow.SETTINGS) },
                         onOpenSiteInfo = { showSiteInfoSheet = true },
@@ -1715,6 +1748,7 @@ fun DownloadedVideosBrowserPanel(
 
                                     webViews[tabId] = this
                                     tabUrlsById[tabId] = activeTab.url
+                                    applyDesktopSettings(this, isDesktopMode)
                                     onBindWebViewRef(this)
                                     onResume()
                                     resumeTimers()
@@ -1733,6 +1767,22 @@ fun DownloadedVideosBrowserPanel(
                                 .testTag("browser_webview"),
                         )
                     }
+                }
+
+                // Dismiss search/URL overlay cleanly when tapping anywhere outside the omnibox
+                if (isUrlFocused) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.56f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                dismissOmniboxFocus()
+                            }
+                            .testTag("browser_omnibox_dismiss_scrim"),
+                    )
                 }
 
                 // Pull-to-Refresh Floating Pill
@@ -2006,8 +2056,7 @@ fun DownloadedVideosBrowserPanel(
                         onForward = { webViews[activeTab.id]?.goForward() },
                         onHomeOrSearch = {
                             if (activeTab.isHome) {
-                                isUrlFocused = true
-                                runCatching { omniboxFocusRequester.requestFocus() }
+                                focusOmniboxForEditing()
                             } else {
                                 openUrlInActiveTab("")
                             }
@@ -2205,6 +2254,7 @@ fun DownloadedVideosBrowserPanel(
             adBlockEnabled = adBlockEnabled,
             blockedAdsCount = blockedAdsCount,
             isVpnActive = isVpnActive,
+            vpnQueriesResolved = vpnQueriesResolved,
             isDesktopMode = isDesktopMode,
             isForceDarkWeb = isForceDarkWeb,
             isBottomAddressBar = isBottomAddressBar,

@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.LruCache
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -75,7 +77,16 @@ import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
 import com.example.vault.data.VaultEncryptedMediaDataSource
 import com.example.vault.data.VaultFileEntry
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -83,13 +94,85 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+private val VaultThumbDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(3)
+private val VaultVideoDecodeSemaphore = Semaphore(3)
+private val VaultQualityProbeSemaphore = Semaphore(2)
+private val VaultTilePlaceholderBrush = Brush.linearGradient(
+    colors = listOf(PhotosSurfaceDark, PhotosSurfaceElevated),
+)
+private val VaultVideoTileTopScrimBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.Black.copy(alpha = 0.48f),
+        Color.Transparent,
+    ),
+)
+
 data class VaultCachedThumb(
     val bitmap: ImageBitmap?,
     val durationMs: Long,
 )
 
+data class VaultVideoQualityMetrics(
+    val width: Int,
+    val height: Int,
+    val bitrateBps: Long,
+    val durationMs: Long,
+    val sizeBytes: Long,
+    val lastModifiedMs: Long,
+) {
+    val pixelArea: Long
+        get() = width.coerceAtLeast(0).toLong() * height.coerceAtLeast(0).toLong()
+
+    val minDimension: Int
+        get() = minOf(width.coerceAtLeast(0), height.coerceAtLeast(0))
+
+    val effectiveBitrateBps: Long
+        get() = when {
+            bitrateBps > 0L -> bitrateBps
+            durationMs > 0L && sizeBytes > 0L -> (sizeBytes * 8_000L) / durationMs
+            else -> 0L
+        }
+}
+
+object VaultVideoQualityRanker {
+    fun isBetterQuality(
+        candidate: VaultVideoQualityMetrics,
+        currentBest: VaultVideoQualityMetrics,
+    ): Boolean {
+        val candArea = candidate.pixelArea
+        val bestArea = currentBest.pixelArea
+        if (candArea != bestArea) return candArea > bestArea
+
+        val candMin = candidate.minDimension
+        val bestMin = currentBest.minDimension
+        if (candMin != bestMin) return candMin > bestMin
+
+        val candBitrate = candidate.effectiveBitrateBps
+        val bestBitrate = currentBest.effectiveBitrateBps
+        if (candBitrate != bestBitrate) return candBitrate > bestBitrate
+
+        if (candidate.sizeBytes != currentBest.sizeBytes) {
+            return candidate.sizeBytes > currentBest.sizeBytes
+        }
+        return candidate.lastModifiedMs > currentBest.lastModifiedMs
+    }
+
+    fun selectBestIndex(metricsList: List<VaultVideoQualityMetrics>): Int {
+        if (metricsList.isEmpty()) return -1
+        var bestIdx = 0
+        for (i in 1 until metricsList.size) {
+            if (isBetterQuality(metricsList[i], metricsList[bestIdx])) {
+                bestIdx = i
+            }
+        }
+        return bestIdx
+    }
+}
+
 internal object VaultThumbCache {
     private val cache = object : LruCache<String, VaultCachedThumb>(180) {}
+    private val qualityCache = object : LruCache<String, VaultVideoQualityMetrics>(240) {}
 
     private fun buildKey(entry: VaultFileEntry): String =
         "${entry.uriString}|${entry.localFilePath.orEmpty()}|${entry.lastModifiedMs}|${entry.sizeBytes}"
@@ -103,6 +186,16 @@ internal object VaultThumbCache {
             synchronized(cache) {
                 cache.put(buildKey(entry), value)
             }
+        }
+    }
+
+    fun getQuality(entry: VaultFileEntry): VaultVideoQualityMetrics? = synchronized(qualityCache) {
+        qualityCache.get(buildKey(entry))
+    }
+
+    fun putQuality(entry: VaultFileEntry, metrics: VaultVideoQualityMetrics) {
+        synchronized(qualityCache) {
+            qualityCache.put(buildKey(entry), metrics)
         }
     }
 }
@@ -255,6 +348,7 @@ fun VaultPhotosTimelineGrid(
     contentTopPadding: Dp = 0.dp,
     contentBottomPadding: Dp = 32.dp,
 ) {
+    val appContext = LocalContext.current.applicationContext
     val isSelectionMode = selectedUris.isNotEmpty()
     val galleryRows = remember(entries) {
         buildVaultGalleryGridRows(entries = entries, columns = 3)
@@ -271,6 +365,37 @@ fun VaultPhotosTimelineGrid(
 
     LaunchedEffect(activeDateLabel) {
         onActiveDateChanged(activeDateLabel)
+    }
+
+    LaunchedEffect(listState, galleryRows, heroContent) {
+        val heroOffset = if (heroContent != null) 1 else 0
+        androidx.compose.runtime.snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        }
+            .map { lastIdx -> (lastIdx - heroOffset).coerceAtLeast(0) }
+            .distinctUntilChanged()
+            .collect { rowIdx ->
+                val upcomingEntries = ArrayList<VaultFileEntry>(12)
+                for (i in (rowIdx + 1)..minOf(rowIdx + 4, galleryRows.lastIndex)) {
+                    val row = galleryRows[i]
+                    if (row is VaultGalleryListRow.GridRow) {
+                        for (entry in row.entries) {
+                            if (VaultThumbCache.get(entry) == null) {
+                                upcomingEntries.add(entry)
+                            }
+                        }
+                    }
+                }
+                if (upcomingEntries.isNotEmpty()) {
+                    coroutineScope {
+                        upcomingEntries.take(9).forEach { nextEntry ->
+                            launch(VaultThumbDispatcher) {
+                                loadVaultMediaThumb(appContext, cipher, nextEntry)
+                            }
+                        }
+                    }
+                }
+            }
     }
 
     val totalLazyItems = (if (heroContent != null) 1 else 0) +
@@ -290,13 +415,13 @@ fun VaultPhotosTimelineGrid(
                 .testTag("vault_gallery_grid"),
         ) {
             if (heroContent != null) {
-                item(key = "vault_gallery_hero") {
+                item(key = "vault_gallery_hero", contentType = "vault_hero") {
                     heroContent()
                 }
             }
 
             if (galleryRows.isEmpty()) {
-                item(key = "vault_gallery_empty") {
+                item(key = "vault_gallery_empty", contentType = "vault_empty") {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -310,6 +435,12 @@ fun VaultPhotosTimelineGrid(
                 items(
                     items = galleryRows,
                     key = { it.key },
+                    contentType = { row ->
+                        when (row) {
+                            is VaultGalleryListRow.DateHeader -> "vault_date_header"
+                            is VaultGalleryListRow.GridRow -> "vault_grid_row"
+                        }
+                    },
                 ) { row ->
                     when (row) {
                         is VaultGalleryListRow.DateHeader -> {
@@ -379,6 +510,7 @@ private fun VaultPhotosMediaTile(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val isVideo = entry.category == VaultCategory.VIDEOS
 
     val cachedInitial = remember(entry.uriString, entry.localFilePath, entry.lastModifiedMs, entry.sizeBytes) {
@@ -392,7 +524,7 @@ private fun VaultPhotosMediaTile(
         entry.category,
     ) {
         if (value == null) {
-            value = loadVaultMediaThumb(context, cipher, entry)
+            value = loadVaultMediaThumb(appContext, cipher, entry)
         }
     }
 
@@ -451,11 +583,7 @@ private fun VaultPhotosMediaTile(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(PhotosSurfaceDark, PhotosSurfaceElevated),
-                            ),
-                        ),
+                        .background(VaultTilePlaceholderBrush),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -473,14 +601,7 @@ private fun VaultPhotosMediaTile(
                         .fillMaxWidth()
                         .height(40.dp)
                         .align(Alignment.TopCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.45f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                        ),
+                        .background(VaultVideoTileTopScrimBrush),
                 )
 
                 Row(
@@ -539,14 +660,17 @@ internal suspend fun loadVaultMediaThumb(
     entry: VaultFileEntry,
 ): VaultCachedThumb {
     VaultThumbCache.get(entry)?.let { return it }
-    val loaded = withContext(Dispatchers.IO) {
-        if (entry.category == VaultCategory.VIDEOS) {
-            decodeVideoThumbAndDuration(context, cipher, entry)
-        } else {
-            VaultCachedThumb(
-                bitmap = decodePhotoThumb(cipher, entry, maxDim = 540),
-                durationMs = 0L,
-            )
+    val loaded = withContext(VaultThumbDispatcher) {
+        VaultVideoDecodeSemaphore.withPermit {
+            VaultThumbCache.get(entry)?.let { return@withPermit it }
+            if (entry.category == VaultCategory.VIDEOS) {
+                decodeVideoThumbAndDuration(context, cipher, entry)
+            } else {
+                VaultCachedThumb(
+                    bitmap = decodePhotoThumb(cipher, entry, maxDim = 420)?.also { it.prepareToDraw() },
+                    durationMs = 0L,
+                )
+            }
         }
     }
     VaultThumbCache.put(entry, loaded)
@@ -579,6 +703,19 @@ private fun decodePhotoThumb(cipher: VaultCipher, entry: VaultFileEntry, maxDim:
     }.getOrNull()
 }
 
+private fun downscaleThumbIfNeeded(bitmap: Bitmap, maxDim: Int = 400): Bitmap {
+    val longest = maxOf(bitmap.width, bitmap.height)
+    if (longest <= maxDim || longest <= 0) return bitmap
+    val ratio = maxDim.toFloat() / longest.toFloat()
+    val targetW = (bitmap.width * ratio).toInt().coerceAtLeast(1)
+    val targetH = (bitmap.height * ratio).toInt().coerceAtLeast(1)
+    return runCatching {
+        Bitmap.createScaledBitmap(bitmap, targetW, targetH, true).also { scaled ->
+            if (scaled !== bitmap) bitmap.recycle()
+        }
+    }.getOrDefault(bitmap)
+}
+
 private fun decodeVideoThumbAndDuration(
     context: Context,
     cipher: VaultCipher,
@@ -598,14 +735,147 @@ private fun decodeVideoThumbAndDuration(
             ?.toLongOrNull()
             ?.coerceAtLeast(0L)
             ?: 0L
-        val frame = retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-            ?: retriever.getFrameAtTime(0L)
+        val rawFrame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            retriever.getScaledFrameAtTime(
+                500_000L,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                400,
+                400,
+            ) ?: retriever.getScaledFrameAtTime(
+                0L,
+                MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                400,
+                400,
+            )
+        } else {
+            retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: retriever.getFrameAtTime(0L)
+        }
+        val compactFrame = rawFrame?.let { downscaleThumbIfNeeded(it, 400).asImageBitmap() }
+            ?.also { it.prepareToDraw() }
         VaultCachedThumb(
-            bitmap = frame?.asImageBitmap(),
+            bitmap = compactFrame,
             durationMs = durationMs,
         )
     } catch (_: Throwable) {
         VaultCachedThumb(bitmap = null, durationMs = 0L)
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun probeVideoQualityMetrics(
+    context: Context,
+    cipher: VaultCipher,
+    entry: VaultFileEntry,
+): VaultVideoQualityMetrics {
+    VaultThumbCache.getQuality(entry)?.let { return it }
+    val retriever = MediaMetadataRetriever()
+    val metrics = try {
+        val localFile = entry.localFilePath?.let(::File)?.takeIf { it.exists() }
+        val dataSource = VaultEncryptedMediaDataSource(
+            context = context.applicationContext,
+            cipher = cipher,
+            localFile = localFile,
+            uri = Uri.parse(entry.uriString),
+        )
+        retriever.setDataSource(dataSource)
+        val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+            ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            ?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+            ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+            ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        VaultVideoQualityMetrics(
+            width = width,
+            height = height,
+            bitrateBps = bitrate,
+            durationMs = durationMs,
+            sizeBytes = entry.sizeBytes,
+            lastModifiedMs = entry.lastModifiedMs,
+        )
+    } catch (_: Throwable) {
+        VaultVideoQualityMetrics(
+            width = 0,
+            height = 0,
+            bitrateBps = 0L,
+            durationMs = 0L,
+            sizeBytes = entry.sizeBytes,
+            lastModifiedMs = entry.lastModifiedMs,
+        )
+    } finally {
+        runCatching { retriever.release() }
+    }
+    VaultThumbCache.putQuality(entry, metrics)
+    return metrics
+}
+
+internal suspend fun loadHighestQualityVaultVideoCover(
+    context: Context,
+    cipher: VaultCipher,
+    videoEntries: List<VaultFileEntry>,
+): ImageBitmap? {
+    if (videoEntries.isEmpty()) return null
+    return withContext(VaultThumbDispatcher) {
+        val metrics = coroutineScope {
+            videoEntries.map { entry ->
+                async {
+                    VaultQualityProbeSemaphore.withPermit {
+                        probeVideoQualityMetrics(context, cipher, entry)
+                    }
+                }
+            }.awaitAll()
+        }
+        val bestIdx = VaultVideoQualityRanker.selectBestIndex(metrics)
+        if (bestIdx !in videoEntries.indices) return@withContext null
+
+        // Try best video first, falling back through ranked candidates if frame decode fails
+        val rankedIndices = videoEntries.indices.sortedWith { a, b ->
+            when {
+                a == b -> 0
+                VaultVideoQualityRanker.isBetterQuality(metrics[a], metrics[b]) -> -1
+                else -> 1
+            }
+        }
+        for (idx in rankedIndices) {
+            val candidate = videoEntries[idx]
+            val candidateMetrics = metrics[idx]
+            val frame = captureCrispHeroVideoFrame(context, cipher, candidate, candidateMetrics.durationMs)
+            if (frame != null) return@withContext frame
+        }
+        null
+    }
+}
+
+private fun captureCrispHeroVideoFrame(
+    context: Context,
+    cipher: VaultCipher,
+    entry: VaultFileEntry,
+    durationMs: Long,
+): ImageBitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        val localFile = entry.localFilePath?.let(::File)?.takeIf { it.exists() }
+        val dataSource = VaultEncryptedMediaDataSource(
+            context = context.applicationContext,
+            cipher = cipher,
+            localFile = localFile,
+            uri = Uri.parse(entry.uriString),
+        )
+        retriever.setDataSource(dataSource)
+        val targetTimeUs = when {
+            durationMs > 4_000L -> (durationMs * 180L).coerceIn(800_000L, 6_000_000L)
+            durationMs > 1_000L -> (durationMs * 350L).coerceAtLeast(500_000L)
+            else -> 500_000L
+        }
+        val frame = retriever.getFrameAtTime(targetTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: retriever.getFrameAtTime(0L)
+        frame?.asImageBitmap()
+    } catch (_: Throwable) {
+        null
     } finally {
         runCatching { retriever.release() }
     }

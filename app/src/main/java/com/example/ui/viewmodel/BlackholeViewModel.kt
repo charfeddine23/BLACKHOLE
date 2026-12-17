@@ -422,6 +422,9 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
             )
             if (savedPath != null) {
                 appPreferences.setDownloadsCoverPath(savedPath)
+                _vaultStatusMessage.value = "Downloads cover photo updated."
+            } else {
+                _vaultStatusMessage.value = "Unable to load selected cover photo."
             }
         }
     }
@@ -431,6 +434,7 @@ class BlackholeViewModel(application: Application) : AndroidViewModel(applicatio
             val existing = appPreferences.downloadsCoverPath.value
             appPreferences.setDownloadsCoverPath(null)
             com.example.util.CoverImageStorage.deleteCoverFile(context, existing)
+            _vaultStatusMessage.value = "Downloads cover photo reset to default."
         }
     }
 

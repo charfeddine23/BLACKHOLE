@@ -85,8 +85,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.local.BrowserPinnedSite
 import com.example.data.local.BrowserSearchEngine
 import com.example.data.local.SiteLogoFetcher
+import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.EmeraldPulse
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.PhotosTextSecondary
 import com.example.ui.theme.SamsungFrostedHeroFill
 import com.example.ui.theme.SamsungFrostedSearchFill
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +108,7 @@ internal fun BrowserStartPageHome(
     syncedDomainsCount: Int,
     exitButtonLabel: String = "Videos",
     heroBannerDismissed: Boolean = false,
+    isSearchActive: Boolean = false,
     onDismissHeroBanner: () -> Unit = {},
     onHeroPrimaryAction: () -> Unit = {},
     onExitBrowser: () -> Unit = {},
@@ -175,13 +179,13 @@ internal fun BrowserStartPageHome(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
+                .then(if (isSearchActive) Modifier else Modifier.statusBarsPadding())
                 .padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Top Header Row: Back pill on left + Sliders & Profile Badge on right (matches Samsung Browser Beta)
+            // Top Header Row: Back pill on left + Sliders & Profile Badge on right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -192,9 +196,9 @@ internal fun BrowserStartPageHome(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.42f),
+                        color = Color(0xCC121824),
                         shape = CircleShape,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CircleShape)
@@ -209,20 +213,20 @@ internal fun BrowserStartPageHome(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Back to $exitButtonLabel",
-                                tint = Color(0xFF1A1D24),
+                                tint = ChromeSilver,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = exitButtonLabel,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFF1A1D24),
+                                color = ChromeSilver,
                             )
                         }
                     }
 
                     if (enableEditableSpeedDials && isEditingPinnedSites) {
                         Surface(
-                            color = Color(0xFF11131A),
+                            color = NeonCyan,
                             shape = CircleShape,
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -231,8 +235,8 @@ internal fun BrowserStartPageHome(
                         ) {
                             Text(
                                 text = "Done",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF041923),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             )
                         }
@@ -244,21 +248,21 @@ internal fun BrowserStartPageHome(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.42f),
+                        color = Color(0xCC121824),
                         shape = CircleShape,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
                             .clickable(onClick = onOpenSettings)
-                            .minimumInteractiveComponentSize()
                             .testTag("browser_start_settings_button"),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = "Customize & Settings",
-                                tint = Color(0xFF1A1D24),
+                                tint = ChromeSilver,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -271,13 +275,13 @@ internal fun BrowserStartPageHome(
                             .background(
                                 Brush.linearGradient(
                                     colors = if (isVaultPrivateBrowser) {
-                                        listOf(Color(0xFF5D54E8), Color(0xFF2F2878))
+                                        listOf(Color(0xFF0E7490), Color(0xFF082F49))
                                     } else {
-                                        listOf(Color(0xFF3A82F6), Color(0xFF21469A))
+                                        listOf(Color(0xFF2563EB), Color(0xFF172554))
                                     },
                                 ),
                             )
-                            .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            .border(1.2.dp, NeonCyan.copy(alpha = 0.65f), CircleShape)
                             .clickable(onClick = onOpenSiteInfo)
                             .testTag("browser_home_vault_badge"),
                         contentAlignment = Alignment.Center,
@@ -309,7 +313,7 @@ internal fun BrowserStartPageHome(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Frosted Glass Promo Hero Card (matches Samsung Browser Beta banner)
+            // Smoked Obsidian Glass Promo Hero Card
             AnimatedVisibility(
                 visible = !heroBannerDismissed,
                 enter = expandVertically() + fadeIn(),
@@ -318,8 +322,8 @@ internal fun BrowserStartPageHome(
                 Surface(
                     color = SamsungFrostedHeroFill,
                     shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.52f)),
-                    shadowElevation = 2.dp,
+                    border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.24f)),
+                    shadowElevation = 6.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 520.dp)
@@ -330,7 +334,7 @@ internal fun BrowserStartPageHome(
                             .fillMaxWidth()
                             .padding(start = 20.dp, end = 14.dp, top = 16.dp, bottom = 18.dp),
                     ) {
-                        // Tilted 3D Frosted Planet Orb on right
+                        // Tilted 3D Smoked-Obsidian Planet Orb on right
                         SamsungGlassPlanetOrb(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -342,16 +346,17 @@ internal fun BrowserStartPageHome(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
+                                .minimumInteractiveComponentSize()
                                 .size(30.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.08f))
+                                .background(Color.White.copy(alpha = 0.08f))
                                 .clickable(onClick = onDismissHeroBanner),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Dismiss banner",
-                                tint = Color(0xFF2B2F3A),
+                                tint = ChromeSilver.copy(alpha = 0.85f),
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -367,15 +372,15 @@ internal fun BrowserStartPageHome(
                                     fontSize = 21.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = Color(0xFF101218),
+                                color = ChromeSilver,
                             )
                             Text(
                                 text = if (isVaultPrivateBrowser) "for Isolated Vault" else "for Downloads",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = Color(0xFF101218),
+                                color = NeonCyan,
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -385,13 +390,14 @@ internal fun BrowserStartPageHome(
                                     "Stream cleanly and save media faster."
                                 },
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = Color(0xFF2E3340),
+                                color = PhotosTextSecondary,
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             Surface(
-                                color = Color(0xFF0A0B0F),
+                                color = NeonCyan,
                                 shape = CircleShape,
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(CircleShape)
                                     .clickable(onClick = onHeroPrimaryAction),
                             ) {
@@ -399,9 +405,9 @@ internal fun BrowserStartPageHome(
                                     text = if (isVaultPrivateBrowser) "Privacy Shield" else "View Downloads",
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                     ),
-                                    color = Color.White,
+                                    color = Color(0xFF041923),
                                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                                 )
                             }
@@ -410,14 +416,16 @@ internal fun BrowserStartPageHome(
                 }
             }
 
-            // Centered Translucent Pill Search Bar ("Search or URL")
+            // Centered Obsidian Smoked-Glass Search Pill ("Search or URL")
             Surface(
                 color = SamsungFrostedSearchFill,
                 shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.36f)),
+                shadowElevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 520.dp)
+                    .minimumInteractiveComponentSize()
                     .height(52.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .clickable(onClick = onFocusSearchBar)
@@ -432,7 +440,7 @@ internal fun BrowserStartPageHome(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Search",
-                        tint = Color.White.copy(alpha = 0.92f),
+                        tint = NeonCyan,
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .size(21.dp),
@@ -441,9 +449,9 @@ internal fun BrowserStartPageHome(
                         text = "Search or URL",
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontWeight = FontWeight.Medium,
                         ),
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = ChromeSilver.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -570,10 +578,10 @@ internal fun BrowserStartPageHome(
                                 modifier = Modifier
                                     .size(52.dp)
                                     .clip(RoundedCornerShape(17.dp))
-                                    .background(Color.White.copy(alpha = 0.34f))
+                                    .background(Color(0xC0121824))
                                     .border(
                                         width = 0.9.dp,
-                                        color = Color.White.copy(alpha = 0.42f),
+                                        color = NeonCyan.copy(alpha = 0.30f),
                                         shape = RoundedCornerShape(17.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -581,7 +589,7 @@ internal fun BrowserStartPageHome(
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
                                     contentDescription = "Add new site",
-                                    tint = Color.White,
+                                    tint = NeonCyan,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }

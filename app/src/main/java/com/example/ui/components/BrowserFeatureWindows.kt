@@ -155,6 +155,7 @@ internal fun BrowserFeatureWindowHost(
     adBlockEnabled: Boolean,
     blockedAdsCount: Int,
     isVpnActive: Boolean,
+    vpnQueriesResolved: Long = 0L,
     isDesktopMode: Boolean,
     isForceDarkWeb: Boolean,
     isBottomAddressBar: Boolean,
@@ -394,6 +395,7 @@ internal fun BrowserFeatureWindowHost(
                                 BrowserFeatureWindow.VPN -> VpnWindowContent(
                                     palette = palette,
                                     isVpnActive = isVpnActive,
+                                    queriesResolved = vpnQueriesResolved,
                                     onToggleVpn = onToggleVpn,
                                 )
                             }
@@ -1680,6 +1682,7 @@ private fun TextSizeWindowContent(
 private fun VpnWindowContent(
     palette: BrowserThemePalette,
     isVpnActive: Boolean,
+    queriesResolved: Long,
     onToggleVpn: () -> Unit,
 ) {
     Column(
@@ -1725,7 +1728,11 @@ private fun VpnWindowContent(
                     )
                     Text(
                         text = if (isVpnActive) {
-                            "Encrypted Cloudflare 1.1.1.1 tunnel secures your DNS queries on-device"
+                            if (queriesResolved > 0L) {
+                                "Encrypted 1.1.1.1 tunnel active · $queriesResolved DNS queries protected"
+                            } else {
+                                "Encrypted Cloudflare 1.1.1.1 tunnel secures your DNS queries on-device"
+                            }
                         } else {
                             "Enable encrypted Cloudflare 1.1.1.1 DNS for stronger privacy and speed"
                         },

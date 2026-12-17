@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.PhotosAccentBlue
 import com.example.ui.theme.PhotosOutlineSubtle
@@ -76,7 +77,6 @@ import com.example.ui.theme.PhotosSurfaceDark
 import com.example.ui.theme.PhotosSurfaceElevated
 import com.example.ui.theme.PhotosTextPrimary
 import com.example.ui.theme.PhotosTextSecondary
-import com.example.ui.theme.PlasmaViolet
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -159,7 +159,7 @@ internal fun GalleryAlbumHeroHeader(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    PlasmaViolet.copy(alpha = 0.24f),
+                                    ElectricBlue.copy(alpha = 0.20f),
                                     NeonCyan.copy(alpha = 0.14f),
                                     Color.Transparent,
                                 ),

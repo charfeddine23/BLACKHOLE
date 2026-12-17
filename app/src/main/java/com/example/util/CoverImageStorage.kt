@@ -76,8 +76,8 @@ object CoverImageStorage {
     }
 
     private fun decodeScaledBitmap(context: Context, uri: Uri): Bitmap? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
                 val source = ImageDecoder.createSource(context.contentResolver, uri)
                 ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                     val maxDim = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
@@ -91,22 +91,39 @@ object CoverImageStorage {
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }
             }.getOrNull()
-        } else {
-            runCatching {
+            if (decoded != null) return decoded
+        }
+
+        val streamDecoded = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+            var sampleSize = 1
+            while (longest / sampleSize > MAX_COVER_DIMENSION_PX && sampleSize < 16) {
+                sampleSize *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            }
+        }.getOrNull()
+        if (streamDecoded != null) return streamDecoded
+
+        return runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                val fd = pfd.fileDescriptor ?: return@use null
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, bounds)
-                }
+                BitmapFactory.decodeFileDescriptor(fd, null, bounds)
                 val longest = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
                 var sampleSize = 1
                 while (longest / sampleSize > MAX_COVER_DIMENSION_PX && sampleSize < 16) {
                     sampleSize *= 2
                 }
                 val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, opts)
-                }
-            }.getOrNull()
-        }
+                BitmapFactory.decodeFileDescriptor(fd, null, opts)
+            }
+        }.getOrNull()
     }
 }

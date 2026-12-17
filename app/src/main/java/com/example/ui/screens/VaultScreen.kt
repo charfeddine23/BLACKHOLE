@@ -136,6 +136,7 @@ fun VaultScreen(
     val instagramDownloadState by vaultViewModel.instagramDownloadState.collectAsStateWithLifecycle()
     val instagramCooldownSec by vaultViewModel.instagramCooldownSec.collectAsStateWithLifecycle()
     val vaultCoverPath by vaultViewModel.vaultCoverPath.collectAsStateWithLifecycle()
+    val vaultSessionVolume by vaultViewModel.vaultSessionVolume.collectAsStateWithLifecycle()
     var showVaultSettings by remember { mutableStateOf(false) }
     var vaultBrowserWebViewRef by remember { mutableStateOf<WebView?>(null) }
 
@@ -269,17 +270,80 @@ fun VaultScreen(
         }
     }
 
+    val vaultCoverOpenDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { selectedUri: Uri? ->
+        vaultViewModel.endExternalSystemFlow()
+        if (selectedUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    selectedUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            vaultViewModel.setVaultCover(selectedUri)
+        }
+    }
+
+    val vaultCoverGetContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { selectedUri: Uri? ->
+        vaultViewModel.endExternalSystemFlow()
+        if (selectedUri != null) {
+            vaultViewModel.setVaultCover(selectedUri)
+        }
+    }
+
+    val vaultCoverLegacyPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        vaultViewModel.endExternalSystemFlow()
+        val selectedUri = if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data ?: result.data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        } else {
+            null
+        }
+        if (selectedUri != null) {
+            vaultViewModel.setVaultCover(selectedUri)
+        }
+    }
+
     val launchVaultCoverPicker: () -> Unit = {
         vaultViewModel.beginExternalSystemFlow()
-        val launched = runCatching {
-            vaultCoverPickerLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-            )
-            true
-        }.getOrDefault(false)
+        val launchedPhotoPicker = if (ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)) {
+            runCatching {
+                vaultCoverPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val launched = launchedPhotoPicker ||
+            runCatching {
+                vaultCoverOpenDocumentLauncher.launch(arrayOf("image/*"))
+                true
+            }.getOrDefault(false) ||
+            runCatching {
+                vaultCoverGetContentLauncher.launch("image/*")
+                true
+            }.getOrDefault(false) ||
+            runCatching {
+                val pickIntent = Intent(
+                    Intent.ACTION_PICK,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ).apply {
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                vaultCoverLegacyPickerLauncher.launch(pickIntent)
+                true
+            }.getOrDefault(false)
+
         if (!launched) {
             vaultViewModel.endExternalSystemFlow()
-            vaultViewModel.reportStatusError("Photo picker is unavailable on this device.")
+            vaultViewModel.reportStatusError("No compatible image picker found on this device.")
         }
     }
 
@@ -936,6 +1000,8 @@ fun VaultScreen(
                     initialUri = playbackSession.uriString,
                     cipher = vaultViewModel.getCipher(),
                     noScreenshotEnabled = noScreenshotEnabled,
+                    sessionVolume = vaultSessionVolume,
+                    onSessionVolumeChange = vaultViewModel::setVaultSessionVolume,
                     onRestoreEntry = { entry -> vaultViewModel.restoreEntry(entry) },
                     onDeleteEntry = { entry -> vaultViewModel.deleteEntry(entry) },
                     onClose = vaultViewModel::closePlayer,

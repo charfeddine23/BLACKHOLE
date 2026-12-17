@@ -164,6 +164,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val _inspectorState = MutableStateFlow<VaultInspectorUiState>(VaultInspectorUiState.Idle)
     val inspectorState: StateFlow<VaultInspectorUiState> = _inspectorState.asStateFlow()
 
+    private val _vaultSessionVolume = MutableStateFlow(0f)
+    val vaultSessionVolume: StateFlow<Float> = _vaultSessionVolume.asStateFlow()
+
     private val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
 
@@ -195,7 +198,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun isAwaitingExternalSystemFlow(): Boolean = awaitingExternalSystemFlow
 
+    fun setVaultSessionVolume(volume: Float) {
+        _vaultSessionVolume.value = volume.coerceIn(0f, 1f)
+    }
+
     fun unlockAfterBiometricVerification(noticeMessage: String? = null) {
+        _vaultSessionVolume.value = 0f
         viewModelScope.launch {
             refreshStorageAndPermissionState(noticeMessage = noticeMessage, unlock = true)
             if (_uiState.value.hasAllFilesAccess && _uiState.value.pendingUnremovedOriginals.isNotEmpty()) {
@@ -601,6 +609,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun lockVaultNow() {
         awaitingExternalSystemFlow = false
+        _vaultSessionVolume.value = 0f
         activeTransferJob?.cancel()
         activeTransferJob = null
         pickerLoadJob?.cancel()

@@ -179,19 +179,33 @@ fun VaultHomeCategoriesDashboard(
         }
     }
 
-    val latestMediaEntry = remember(filteredTimelineEntries, timelineEntries) {
-        (filteredTimelineEntries.maxByOrNull { it.lastModifiedMs }
-            ?: timelineEntries.maxByOrNull { it.lastModifiedMs })
+    val videoSignature = remember(videoEntries) {
+        videoEntries.joinToString("|") { "${it.uriString}:${it.sizeBytes}:${it.lastModifiedMs}" }
+    }
+    val latestPhotoOrMedia = remember(photoEntries, filteredTimelineEntries, timelineEntries) {
+        photoEntries.maxByOrNull { it.lastModifiedMs }
+            ?: filteredTimelineEntries.maxByOrNull { it.lastModifiedMs }
+            ?: timelineEntries.maxByOrNull { it.lastModifiedMs }
     }
 
     val heroCoverBitmap by produceState<ImageBitmap?>(
         initialValue = null,
         vaultCoverPath,
-        latestMediaEntry?.uriString,
-        latestMediaEntry?.localFilePath,
+        videoSignature,
+        latestPhotoOrMedia?.uriString,
+        latestPhotoOrMedia?.localFilePath,
     ) {
         val custom = CoverImageStorage.loadCoverBitmap(vaultCoverPath)?.asImageBitmap()
-        value = custom ?: latestMediaEntry?.let { loadVaultMediaThumb(context, cipher, it).bitmap }
+        if (custom != null) {
+            value = custom
+            return@produceState
+        }
+        val bestVideoCover = if (videoEntries.isNotEmpty()) {
+            loadHighestQualityVaultVideoCover(context, cipher, videoEntries)
+        } else {
+            null
+        }
+        value = bestVideoCover ?: latestPhotoOrMedia?.let { loadVaultMediaThumb(context, cipher, it).bitmap }
     }
 
     val isSelectionActive = selectedUris.isNotEmpty()
@@ -255,6 +269,7 @@ fun VaultHomeCategoriesDashboard(
                     subtitle = countSubtitle,
                     coverBitmap = heroCoverBitmap,
                     topSafeInset = topSafeInset,
+                    onCoverClick = onPickCoverPhoto,
                 )
             },
             contentTopPadding = 0.dp,
@@ -750,6 +765,9 @@ fun VaultCategoryDetailScreen(
     val isMediaGalleryOnly = category == VaultCategory.VIDEOS || category == VaultCategory.PHOTOS
 
     if (isMediaGalleryOnly) {
+        val categorySignature = remember(categoryEntries) {
+            categoryEntries.joinToString("|") { "${it.uriString}:${it.sizeBytes}:${it.lastModifiedMs}" }
+        }
         val latestEntry = remember(filteredCategoryEntries, categoryEntries) {
             (filteredCategoryEntries.maxByOrNull { it.lastModifiedMs }
                 ?: categoryEntries.maxByOrNull { it.lastModifiedMs })
@@ -757,10 +775,21 @@ fun VaultCategoryDetailScreen(
         val heroCoverBitmap by produceState<ImageBitmap?>(
             initialValue = null,
             vaultCoverPath,
+            category,
+            categorySignature,
             latestEntry?.uriString,
         ) {
             val custom = CoverImageStorage.loadCoverBitmap(vaultCoverPath)?.asImageBitmap()
-            value = custom ?: latestEntry?.let { loadVaultMediaThumb(context, cipher, it).bitmap }
+            if (custom != null) {
+                value = custom
+                return@produceState
+            }
+            val bestVideoCover = if (category == VaultCategory.VIDEOS && categoryEntries.isNotEmpty()) {
+                loadHighestQualityVaultVideoCover(context, cipher, categoryEntries)
+            } else {
+                null
+            }
+            value = bestVideoCover ?: latestEntry?.let { loadVaultMediaThumb(context, cipher, it).bitmap }
         }
 
         Box(
@@ -786,6 +815,7 @@ fun VaultCategoryDetailScreen(
                         subtitle = "${filteredCategoryEntries.size} ${if (filteredCategoryEntries.size == 1) "item" else "items"}",
                         coverBitmap = heroCoverBitmap,
                         topSafeInset = topSafeInset,
+                        onCoverClick = onPickCoverPhoto,
                     )
                 },
                 contentTopPadding = 0.dp,

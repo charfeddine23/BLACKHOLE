@@ -1,17 +1,22 @@
 package com.example
 
+import com.example.data.local.BrowserOmniboxUrlResolver
 import com.example.data.local.BrowserPreferencesStore
 import com.example.data.local.BrowserProfile
+import com.example.data.local.BrowserSearchEngine
 import com.example.engine.extractor.InstagramUrlHelper
 import com.example.engine.extractor.VideoStreamExtractor
 import com.example.engine.network.ClientSpoofer
 import com.example.engine.network.DnsPacketCodec
+import com.example.ui.screens.VaultVideoQualityMetrics
+import com.example.ui.screens.VaultVideoQualityRanker
 import com.example.ui.theme.AlexandriaFontFamily
 import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.luxuryFontFamilyFor
 import com.example.vault.data.VaultCategory
 import com.example.vault.data.VaultCipher
+import com.example.vault.data.VaultDecryptedChunkCache
 import okhttp3.Request
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -185,6 +190,126 @@ class BlackholeCoreUnitTest {
         assertEquals(PlayfairDisplayFontFamily, luxuryFontFamilyFor("BlackHole Vault", editorialDisplay = true))
         assertEquals(AmiriFontFamily, luxuryFontFamilyFor("فيديو إنستغرام", editorialDisplay = true))
         assertEquals(AlexandriaFontFamily, luxuryFontFamilyFor("Mixed Title عنوان", editorialDisplay = false))
+    }
+
+    @Test
+    fun `browser omnibox resolver handles bare domains localhost urls and search queries`() {
+        assertEquals(
+            BrowserOmniboxUrlResolver.HOME_URL,
+            BrowserOmniboxUrlResolver.resolveInputToUrl("   ", BrowserSearchEngine.GOOGLE),
+        )
+        assertEquals(
+            BrowserOmniboxUrlResolver.HOME_URL,
+            BrowserOmniboxUrlResolver.resolveInputToUrl("about:home", BrowserSearchEngine.DUCKDUCKGO),
+        )
+        assertEquals(
+            "https://instagram.com/reel/abc",
+            BrowserOmniboxUrlResolver.resolveInputToUrl("instagram.com/reel/abc", BrowserSearchEngine.GOOGLE),
+        )
+        assertEquals(
+            "http://localhost:8080/api",
+            BrowserOmniboxUrlResolver.resolveInputToUrl("localhost:8080/api", BrowserSearchEngine.GOOGLE),
+        )
+        assertEquals(
+            "http://example.org/watch",
+            BrowserOmniboxUrlResolver.resolveInputToUrl("http://example.org/watch", BrowserSearchEngine.GOOGLE),
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=kotlin%20compose%20guide",
+            BrowserOmniboxUrlResolver.resolveInputToUrl("kotlin compose guide", BrowserSearchEngine.DUCKDUCKGO),
+        )
+    }
+
+    @Test
+    fun `vault video quality ranker prioritizes resolution then bitrate then file size`() {
+        val sdLow = VaultVideoQualityMetrics(
+            width = 1280,
+            height = 720,
+            bitrateBps = 3_000_000L,
+            durationMs = 15_000L,
+            sizeBytes = 5_000_000L,
+            lastModifiedMs = 1000L,
+        )
+        val fhdHighBitrate = VaultVideoQualityMetrics(
+            width = 1080,
+            height = 1920,
+            bitrateBps = 12_000_000L,
+            durationMs = 10_000L,
+            sizeBytes = 15_000_000L,
+            lastModifiedMs = 2000L,
+        )
+        val uhd4k = VaultVideoQualityMetrics(
+            width = 3840,
+            height = 2160,
+            bitrateBps = 20_000_000L,
+            durationMs = 8_000L,
+            sizeBytes = 20_000_000L,
+            lastModifiedMs = 500L,
+        )
+        val fhdLowerBitrate = VaultVideoQualityMetrics(
+            width = 1080,
+            height = 1920,
+            bitrateBps = 5_000_000L,
+            durationMs = 10_000L,
+            sizeBytes = 6_250_000L,
+            lastModifiedMs = 9000L,
+        )
+
+        assertEquals(2, VaultVideoQualityRanker.selectBestIndex(listOf(sdLow, fhdHighBitrate, uhd4k)))
+        assertEquals(0, VaultVideoQualityRanker.selectBestIndex(listOf(fhdHighBitrate, fhdLowerBitrate)))
+        assertEquals(-1, VaultVideoQualityRanker.selectBestIndex(emptyList()))
+    }
+
+    @Test
+    fun `dns packet codec builds tcp rst for dot probes and extracts cache keys`() {
+        val synPacket = ByteArray(40)
+        synPacket[0] = 0x45.toByte()
+        synPacket[2] = 0x00; synPacket[3] = 40.toByte()
+        synPacket[8] = 64.toByte()
+        synPacket[9] = 6.toByte() // TCP
+        synPacket[12] = 10; synPacket[13] = 111; synPacket[14] = 111; synPacket[15] = 1
+        synPacket[16] = 10; synPacket[17] = 111; synPacket[18] = 111; synPacket[19] = 2
+        synPacket[20] = (41234 ushr 8).toByte(); synPacket[21] = (41234 and 0xFF).toByte()
+        synPacket[22] = (853 ushr 8).toByte(); synPacket[23] = (853 and 0xFF).toByte()
+        synPacket[27] = 99.toByte() // seq = 99
+        synPacket[32] = 0x50.toByte()
+        synPacket[33] = 0x02.toByte() // SYN
+
+        val parsedSyn = DnsPacketCodec.parseIpv4TcpSynPacket(synPacket, synPacket.size)
+        assertNotNull(parsedSyn)
+        assertEquals(853, parsedSyn!!.dstPort)
+        assertEquals(99L, parsedSyn.seqNum)
+
+        val rstPacket = DnsPacketCodec.buildIpv4TcpRstResponse(parsedSyn)
+        assertEquals(40, rstPacket.size)
+        assertEquals(0, DnsPacketCodec.computeChecksum(rstPacket, 0, 20))
+        assertEquals(0x14, rstPacket[33].toInt() and 0xFF) // RST + ACK
+        assertEquals(100, rstPacket[31].toInt() and 0xFF) // ack = seq + 1
+
+        val dnsQuery = byteArrayOf(
+            0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x03, 'a'.code.toByte(), 'p'.code.toByte(), 'i'.code.toByte(),
+            0x03, 'c'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
+            0x00, 0x00, 0x01, 0x00, 0x01,
+        )
+        assertEquals("api.com|1|1", DnsPacketCodec.extractDnsQuestionCacheKey(dnsQuery))
+        val newQuery = dnsQuery.copyOf().also { it[0] = 0x7A; it[1] = 0x0B }
+        val rewritten = DnsPacketCodec.rewriteTransactionId(dnsQuery, newQuery)
+        assertNotNull(rewritten)
+        assertEquals(0x7A.toByte(), rewritten!![0])
+        assertEquals(0x0B.toByte(), rewritten[1])
+    }
+
+    @Test
+    fun `vault decrypted chunk cache retains hot chunks and evicts oldest`() {
+        val cache = VaultDecryptedChunkCache(maxChunks = 2)
+        cache.put(0L, byteArrayOf(1, 2))
+        cache.put(1L, byteArrayOf(3, 4))
+        assertNotNull(cache.get(0L)) // access chunk 0 -> chunk 1 becomes eldest
+        cache.put(2L, byteArrayOf(5, 6))
+        assertNotNull(cache.get(0L))
+        assertNull(cache.get(1L))
+        assertNotNull(cache.get(2L))
     }
 }
 

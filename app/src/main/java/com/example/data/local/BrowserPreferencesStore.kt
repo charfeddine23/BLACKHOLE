@@ -70,6 +70,39 @@ enum class BrowserSearchEngine(
     BING("Bing", "https://www.bing.com/search?q="),
 }
 
+object BrowserOmniboxUrlResolver {
+    const val HOME_URL = "about:home"
+    private val BARE_HOST_PATTERN = Regex(
+        pattern = """^(localhost|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)(:\d{1,5})?([/?#].*)?$""",
+        option = RegexOption.IGNORE_CASE,
+    )
+
+    fun resolveInputToUrl(
+        raw: String,
+        engine: BrowserSearchEngine,
+    ): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.equals(HOME_URL, ignoreCase = true)) {
+            return HOME_URL
+        }
+        if (trimmed.startsWith("http://", ignoreCase = true)) {
+            val rest = trimmed.substring(7).trimStart('/')
+            return if (rest.isNotEmpty()) "http://$rest" else HOME_URL
+        }
+        if (trimmed.startsWith("https://", ignoreCase = true)) {
+            val rest = trimmed.substring(8).trimStart('/')
+            return if (rest.isNotEmpty()) "https://$rest" else HOME_URL
+        }
+        if (!trimmed.contains(' ') && BARE_HOST_PATTERN.matches(trimmed)) {
+            val scheme = if (trimmed.startsWith("localhost", ignoreCase = true)) "http://" else "https://"
+            return "$scheme$trimmed"
+        }
+        val encoded = java.net.URLEncoder.encode(trimmed, Charsets.UTF_8.name())
+            .replace("+", "%20")
+        return "${engine.searchTemplate}$encoded"
+    }
+}
+
 enum class BrowserProfile(
     val prefsName: String,
     val secureVaultName: String,

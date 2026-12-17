@@ -1,11 +1,15 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -140,6 +144,8 @@ fun DownloadedVideosSwipeUpSheet(
         mutableFloatStateOf(with(density) { (safeInsets.top + 258.dp).toPx() })
     }
 
+    var localCoverStatusMessage by remember { mutableStateOf<String?>(null) }
+
     val coverPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { selectedUri: Uri? ->
@@ -148,11 +154,89 @@ fun DownloadedVideosSwipeUpSheet(
         }
     }
 
-    val launchCoverPicker = {
-        runCatching {
-            coverPickerLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-            )
+    val coverOpenDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { selectedUri: Uri? ->
+        if (selectedUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    selectedUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            onSetDownloadsCover(selectedUri)
+        }
+    }
+
+    val coverGetContentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { selectedUri: Uri? ->
+        if (selectedUri != null) {
+            onSetDownloadsCover(selectedUri)
+        }
+    }
+
+    val coverLegacyPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val selectedUri = if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data ?: result.data?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        } else {
+            null
+        }
+        if (selectedUri != null) {
+            onSetDownloadsCover(selectedUri)
+        }
+    }
+
+    val launchCoverPicker: () -> Unit = {
+        val launchedPhotoPicker = if (ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)) {
+            runCatching {
+                coverPickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                )
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val launched = launchedPhotoPicker ||
+            runCatching {
+                coverOpenDocLauncher.launch(arrayOf("image/*"))
+                true
+            }.getOrDefault(false) ||
+            runCatching {
+                coverGetContentLauncher.launch("image/*")
+                true
+            }.getOrDefault(false) ||
+            runCatching {
+                val pickIntent = Intent(
+                    Intent.ACTION_PICK,
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                ).apply {
+                    type = "image/*"
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                coverLegacyPickerLauncher.launch(pickIntent)
+                true
+            }.getOrDefault(false)
+
+        if (!launched) {
+            localCoverStatusMessage = "No compatible image picker found on this device."
+        }
+    }
+
+    LaunchedEffect(localCoverStatusMessage) {
+        if (!localCoverStatusMessage.isNullOrBlank()) {
+            delay(3200)
+            localCoverStatusMessage = null
+        }
+    }
+
+    LaunchedEffect(vaultStatusMessage, showBrowserTab) {
+        if (!showBrowserTab && !vaultStatusMessage.isNullOrBlank()) {
+            delay(3200)
+            onDismissVaultStatus()
         }
     }
 
@@ -416,6 +500,7 @@ fun DownloadedVideosSwipeUpSheet(
                                 subtitle = countSubtitle,
                                 coverBitmap = heroCoverBitmap,
                                 topSafeInset = safeInsets.top,
+                                onCoverClick = { launchCoverPicker() },
                             )
                         },
                         emptyOrNoMatchContent = if (isGridEmpty) {
@@ -681,6 +766,60 @@ fun DownloadedVideosSwipeUpSheet(
                                 }
                             },
                         )
+                    }
+
+                    val activeGalleryStatus = localCoverStatusMessage ?: vaultStatusMessage
+                    AnimatedVisibility(
+                        visible = !activeGalleryStatus.isNullOrBlank(),
+                        enter = fadeIn() + slideInVertically { it / 2 },
+                        exit = fadeOut() + slideOutVertically { it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                bottom = safeInsets.bottom + when {
+                                    isSelectionActive || isSearchOpen -> 92.dp
+                                    else -> 18.dp
+                                },
+                            ),
+                    ) {
+                        Surface(
+                            color = PhotosSurfaceElevated.copy(alpha = 0.96f),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(0.9.dp, PhotosOutlineSubtle),
+                            shadowElevation = 8.dp,
+                            modifier = Modifier.testTag("downloads_cover_status_pill"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = activeGalleryStatus.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = PhotosTextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        localCoverStatusMessage = null
+                                        onDismissVaultStatus()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Dismiss status message",
+                                        tint = PhotosTextSecondary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

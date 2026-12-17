@@ -50,6 +50,27 @@ interface VaultRandomAccessReader : AutoCloseable {
     fun readAt(offset: Long, dest: ByteArray, destOffset: Int, length: Int): Int
 }
 
+class VaultDecryptedChunkCache(private val maxChunks: Int = 8) {
+    private val cache = object : LinkedHashMap<Long, ByteArray>(maxChunks + 2, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>?): Boolean {
+            return size > maxChunks
+        }
+    }
+
+    @Synchronized
+    fun get(chunkIndex: Long): ByteArray? = cache[chunkIndex]
+
+    @Synchronized
+    fun put(chunkIndex: Long, plainBytes: ByteArray) {
+        cache[chunkIndex] = plainBytes
+    }
+
+    @Synchronized
+    fun clear() {
+        cache.clear()
+    }
+}
+
 class FileVaultRandomAccessReader(private val file: File) : VaultRandomAccessReader {
     private val raf = RandomAccessFile(file, "r")
     override val totalLength: Long = raf.length()
@@ -482,12 +503,13 @@ class VaultCipher(
         dest: ByteArray,
         destOffset: Int,
         length: Int,
+        chunkCache: VaultDecryptedChunkCache? = null,
     ): Int {
         if (length <= 0) return 0
         if (header.formatVersion == FORMAT_VERSION_V1) {
             return decryptRangeLegacyV1(reader, header, plaintextOffset, dest, destOffset, length)
         }
-        return decryptRangeGcmV2(reader, header, plaintextOffset, dest, destOffset, length)
+        return decryptRangeGcmV2(reader, header, plaintextOffset, dest, destOffset, length, chunkCache)
     }
 
     private fun decryptRangeLegacyV1(
@@ -547,6 +569,7 @@ class VaultCipher(
         dest: ByteArray,
         destOffset: Int,
         length: Int,
+        chunkCache: VaultDecryptedChunkCache? = null,
     ): Int {
         val effectivePlainLen = resolvePlaintextLength(reader.totalLength, header)
         if (plaintextOffset < 0L || plaintextOffset >= effectivePlainLen) return -1
@@ -558,40 +581,48 @@ class VaultCipher(
         val lastChunkIndex = if (effectivePlainLen == 0L) 0L else (effectivePlainLen - 1L) / CHUNK_PLAIN_BYTES.toLong()
         val dek = getOrCreateDataKey()
         val baseNonce = header.payloadIv.copyOfRange(0, GCM_IV_BYTES)
-        val cipher = Cipher.getInstance(GCM_TRANSFORM)
+        var cipher: Cipher? = null
 
         var copied = 0
         var currPlainOffset = plaintextOffset
         while (copied < totalToCopy) {
             val chunkIndex = currPlainOffset / CHUNK_PLAIN_BYTES.toLong()
             val intraChunkOffset = (currPlainOffset % CHUNK_PLAIN_BYTES.toLong()).toInt()
-            val isFinal = chunkIndex == lastChunkIndex
-            val encChunkStart = header.payloadStartOffset + chunkIndex * encChunkStride
-            val encExpectedLen = if (!isFinal) {
-                (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES)
+            val cachedPlain = chunkCache?.get(chunkIndex)
+            val plainChunk = if (cachedPlain != null) {
+                cachedPlain
             } else {
-                (reader.totalLength - encChunkStart)
-                    .coerceIn(0L, (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES).toLong())
-                    .toInt()
-            }
-            if (encExpectedLen < GCM_TAG_BYTES) return if (copied > 0) copied else -1
+                val isFinal = chunkIndex == lastChunkIndex
+                val encChunkStart = header.payloadStartOffset + chunkIndex * encChunkStride
+                val encExpectedLen = if (!isFinal) {
+                    (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES)
+                } else {
+                    (reader.totalLength - encChunkStart)
+                        .coerceIn(0L, (CHUNK_PLAIN_BYTES + GCM_TAG_BYTES).toLong())
+                        .toInt()
+                }
+                if (encExpectedLen < GCM_TAG_BYTES) return if (copied > 0) copied else -1
 
-            val encBuf = ByteArray(encExpectedLen)
-            var encRead = 0
-            while (encRead < encExpectedLen) {
-                val r = reader.readAt(encChunkStart + encRead, encBuf, encRead, encExpectedLen - encRead)
-                if (r <= 0) break
-                encRead += r
-            }
-            if (encRead != encExpectedLen) {
-                throw IOException("Corrupt or truncated encrypted vault chunk at index $chunkIndex.")
-            }
+                val encBuf = ByteArray(encExpectedLen)
+                var encRead = 0
+                while (encRead < encExpectedLen) {
+                    val r = reader.readAt(encChunkStart + encRead, encBuf, encRead, encExpectedLen - encRead)
+                    if (r <= 0) break
+                    encRead += r
+                }
+                if (encRead != encExpectedLen) {
+                    throw IOException("Corrupt or truncated encrypted vault chunk at index $chunkIndex.")
+                }
 
-            val nonce = incrementNonce12(baseNonce, chunkIndex)
-            val aad = buildChunkAad(FORMAT_VERSION_V2, header.category, chunkIndex, isFinal)
-            cipher.init(Cipher.DECRYPT_MODE, dek, GCMParameterSpec(GCM_TAG_BITS, nonce))
-            cipher.updateAAD(aad)
-            val plainChunk = cipher.doFinal(encBuf, 0, encRead)
+                val activeCipher = cipher ?: Cipher.getInstance(GCM_TRANSFORM).also { cipher = it }
+                val nonce = incrementNonce12(baseNonce, chunkIndex)
+                val aad = buildChunkAad(FORMAT_VERSION_V2, header.category, chunkIndex, isFinal)
+                activeCipher.init(Cipher.DECRYPT_MODE, dek, GCMParameterSpec(GCM_TAG_BITS, nonce))
+                activeCipher.updateAAD(aad)
+                val decrypted = activeCipher.doFinal(encBuf, 0, encRead)
+                chunkCache?.put(chunkIndex, decrypted)
+                decrypted
+            }
             val availInChunk = plainChunk.size - intraChunkOffset
             if (availInChunk <= 0) break
             val copyLen = minOf(availInChunk, totalToCopy - copied)
