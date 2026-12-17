@@ -11,8 +11,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -38,7 +41,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -60,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,7 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -461,11 +463,7 @@ fun DownloadedVideosSwipeUpSheet(
                     )
                 }
             } else {
-                val bottomContentClearance = safeInsets.bottom + when {
-                    isSelectionActive -> 92.dp
-                    isSearchOpen -> 112.dp
-                    else -> 28.dp
-                }
+                val bottomContentClearance = safeInsets.bottom + if (isSelectionActive) 92.dp else 28.dp
                 val countSubtitle = remember(filteredVideos.size, videos.size, selectedPlatform) {
                     val count = filteredVideos.size
                     val unit = if (count == 1) "video" else "videos"
@@ -534,7 +532,7 @@ fun DownloadedVideosSwipeUpSheet(
                     )
 
                     // Floating top overlay matching Samsung Gallery Album header chrome
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .align(Alignment.TopCenter),
@@ -578,6 +576,10 @@ fun DownloadedVideosSwipeUpSheet(
                                         isSearchOpen = true
                                     }
                                 },
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
+                                searchPlaceholder = "Search downloads...",
+                                searchInputTestTag = "downloads_search_input",
                                 moreMenuExpanded = showMoreMenu,
                                 moreTestTag = "downloads_more_menu_button",
                                 onOpenMoreMenu = { showMoreMenu = true },
@@ -685,52 +687,22 @@ fun DownloadedVideosSwipeUpSheet(
                                 },
                             )
                         }
-                    }
 
-                    // Floating Search panel when Search icon is toggled
-                    AnimatedVisibility(
-                        visible = isSearchOpen && !isSelectionActive,
-                        enter = fadeIn() + slideInVertically { it / 2 },
-                        exit = fadeOut() + slideOutVertically { it / 2 },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(
-                                start = 14.dp,
-                                end = 14.dp,
-                                bottom = safeInsets.bottom + 14.dp,
+                        AnimatedVisibility(
+                            visible = isSearchOpen && !isSelectionActive && distinctPlatforms.size > 1,
+                            enter = fadeIn() + expandVertically(
+                                animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
                             ),
-                    ) {
-                        Surface(
-                            color = PhotosSurfaceElevated.copy(alpha = 0.96f),
-                            shape = RoundedCornerShape(24.dp),
-                            border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
-                            shadowElevation = 10.dp,
-                            modifier = Modifier.fillMaxWidth(),
+                            exit = fadeOut() + shrinkVertically(
+                                animationSpec = spring(dampingRatio = 0.9f, stiffness = 440f),
+                            ),
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                            ) {
-                                DownloadsFloatingSearchField(
-                                    query = searchQuery,
-                                    onQueryChange = { searchQuery = it },
-                                    onClear = {
-                                        if (searchQuery.isNotEmpty()) {
-                                            searchQuery = ""
-                                        } else {
-                                            isSearchOpen = false
-                                        }
-                                    },
-                                )
-                                if (distinctPlatforms.size > 1) {
-                                    DownloadsPlatformFilterRow(
-                                        platforms = distinctPlatforms,
-                                        selectedPlatform = selectedPlatform,
-                                        onSelectPlatform = { selectedPlatform = it },
-                                    )
-                                }
-                            }
+                            DownloadsPlatformFilterRow(
+                                platforms = distinctPlatforms,
+                                selectedPlatform = selectedPlatform,
+                                onSelectPlatform = { selectedPlatform = it },
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
                         }
                     }
 
@@ -778,10 +750,7 @@ fun DownloadedVideosSwipeUpSheet(
                             .padding(
                                 start = 16.dp,
                                 end = 16.dp,
-                                bottom = safeInsets.bottom + when {
-                                    isSelectionActive || isSearchOpen -> 92.dp
-                                    else -> 18.dp
-                                },
+                                bottom = safeInsets.bottom + if (isSelectionActive) 92.dp else 18.dp,
                             ),
                     ) {
                         Surface(
@@ -838,67 +807,16 @@ fun DownloadedVideosSwipeUpSheet(
 }
 
 @Composable
-private fun DownloadsFloatingSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClear: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = PhotosTextSecondary,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    text = "Search by title, source, or quality...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PhotosTextSecondary,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = PhotosTextPrimary),
-                cursorBrush = SolidColor(PhotosAccentBlue),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("downloads_search_input"),
-            )
-        }
-        IconButton(
-            onClick = onClear,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Clear search",
-                tint = PhotosTextSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-@Composable
 private fun DownloadsPlatformFilterRow(
     platforms: List<String>,
     selectedPlatform: String?,
     onSelectPlatform: (String?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         item(key = "all_platforms") {
             DownloadsFilterPill(
@@ -926,13 +844,14 @@ private fun DownloadsFilterPill(
     onClick: () -> Unit,
 ) {
     Surface(
-        color = if (selected) PhotosAccentBlueContainer else PhotosSurfaceDark,
+        color = if (selected) PhotosAccentBlueContainer else GalleryFloatingCapsuleBg,
         shape = RoundedCornerShape(50),
         border = BorderStroke(
             width = 0.75.dp,
-            color = if (selected) PhotosAccentBlue.copy(alpha = 0.6f) else PhotosOutlineSubtle,
+            color = if (selected) PhotosAccentBlue.copy(alpha = 0.7f) else GalleryFloatingCapsuleStroke,
         ),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(50))
             .clickable(onClick = onClick),
     ) {
@@ -941,7 +860,7 @@ private fun DownloadsFilterPill(
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = if (selected) PhotosAccentBlue else PhotosTextSecondary,
+            color = if (selected) PhotosAccentBlue else Color.White.copy(alpha = 0.9f),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
         )

@@ -2,10 +2,11 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -33,7 +34,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -77,7 +77,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -89,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.GalleryAlbumFloatingTopBar
 import com.example.ui.components.GalleryAlbumHeroHeader
+import com.example.ui.components.GalleryFloatingCapsuleBg
+import com.example.ui.components.GalleryFloatingCapsuleStroke
 import com.example.ui.components.GalleryPureBlack
 import com.example.ui.components.GallerySelectionFloatingBar
 import com.example.ui.theme.CrimsonAlert
@@ -239,11 +240,7 @@ fun VaultHomeCategoriesDashboard(
         }
     }
 
-    val bottomContentClearance = when {
-        isSelectionActive -> 108.dp
-        isSearchOpen -> 128.dp
-        else -> 36.dp
-    }
+    val bottomContentClearance = if (isSelectionActive) 108.dp else 36.dp
 
     Box(
         modifier = Modifier
@@ -341,6 +338,10 @@ fun VaultHomeCategoriesDashboard(
                             isSearchOpen = true
                         }
                     },
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    searchPlaceholder = "Search Vault...",
+                    searchInputTestTag = "vault_search_input",
                     moreMenuExpanded = showMoreMenu,
                     moreTestTag = "vault_more_menu_button",
                     onOpenMoreMenu = { showMoreMenu = true },
@@ -548,6 +549,51 @@ fun VaultHomeCategoriesDashboard(
                 )
             }
 
+            AnimatedVisibility(
+                visible = isSearchOpen && !isSelectionActive,
+                enter = fadeIn() + expandVertically(
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
+                ),
+                exit = fadeOut() + shrinkVertically(
+                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 440f),
+                ),
+            ) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                ) {
+                    VaultMediaFilter.entries.forEach { option ->
+                        item(key = option.name) {
+                            val selected = mediaFilter == option
+                            Surface(
+                                color = if (selected) PhotosAccentBlueContainer else GalleryFloatingCapsuleBg,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    if (selected) PhotosAccentBlue.copy(alpha = 0.7f) else GalleryFloatingCapsuleStroke,
+                                ),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { mediaFilter = option },
+                            ) {
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = if (selected) PhotosAccentBlue else Color.White.copy(alpha = 0.9f),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             Box(modifier = Modifier.padding(horizontal = 12.dp)) {
                 VaultTransferAndStatusSection(
                     uiState = uiState,
@@ -560,16 +606,16 @@ fun VaultHomeCategoriesDashboard(
             }
         }
 
-        // Bottom floating chrome: Batch action bar OR Search panel
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (isSelectionActive) {
+        // Bottom floating chrome: Batch action bar when selecting items
+        if (isSelectionActive) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 val chosenItems = filteredTimelineEntries.filter { it.uriString in selectedUris }
                 VaultBatchActionBottomBar(
                     selectedCount = chosenItems.size,
@@ -589,110 +635,6 @@ fun VaultHomeCategoriesDashboard(
                         }
                     },
                 )
-            } else {
-                AnimatedVisibility(
-                    visible = isSearchOpen,
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 },
-                ) {
-                    Surface(
-                        color = PhotosSurfaceElevated.copy(alpha = 0.96f),
-                        shape = RoundedCornerShape(24.dp),
-                        border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
-                        shadowElevation = 10.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = PhotosTextSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text(
-                                            text = "Search encrypted photos & videos...",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = PhotosTextSecondary,
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = { searchQuery = it },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = PhotosTextPrimary,
-                                        ),
-                                        cursorBrush = SolidColor(PhotosAccentBlue),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("vault_search_input"),
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        if (searchQuery.isNotEmpty()) {
-                                            searchQuery = ""
-                                        } else {
-                                            isSearchOpen = false
-                                        }
-                                    },
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Clear search",
-                                        tint = PhotosTextSecondary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                VaultMediaFilter.entries.forEach { option ->
-                                    item(key = option.name) {
-                                        val selected = mediaFilter == option
-                                        Surface(
-                                            color = if (selected) PhotosAccentBlueContainer else PhotosSurfaceDark,
-                                            shape = RoundedCornerShape(50),
-                                            border = BorderStroke(
-                                                0.75.dp,
-                                                if (selected) PhotosAccentBlue.copy(alpha = 0.6f) else PhotosOutlineSubtle,
-                                            ),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .clickable { mediaFilter = option },
-                                        ) {
-                                            Text(
-                                                text = option.label,
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                ),
-                                                color = if (selected) PhotosAccentBlue else PhotosTextSecondary,
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -929,6 +871,10 @@ fun VaultCategoryDetailScreen(
                                 isSearchOpen = true
                             }
                         },
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = { searchQuery = it },
+                        searchPlaceholder = "Search $categoryTitle...",
+                        searchInputTestTag = "vault_category_search_input",
                         moreMenuExpanded = showMoreMenu,
                         moreTestTag = "vault_category_more_menu",
                         onOpenMoreMenu = { showMoreMenu = true },
@@ -1019,63 +965,6 @@ fun VaultCategoryDetailScreen(
                             }
                         },
                     )
-                }
-            } else if (isSearchOpen) {
-                Surface(
-                    color = PhotosSurfaceElevated.copy(alpha = 0.96f),
-                    shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(0.8.dp, PhotosOutlineSubtle),
-                    shadowElevation = 10.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = PhotosTextSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = "Search $categoryTitle...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = PhotosTextSecondary,
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = PhotosTextPrimary),
-                                cursorBrush = SolidColor(PhotosAccentBlue),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (searchQuery.isNotEmpty()) searchQuery = "" else isSearchOpen = false
-                            },
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Clear search",
-                                tint = PhotosTextSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
                 }
             }
         }

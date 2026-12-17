@@ -1,6 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -10,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -25,8 +28,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -40,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,23 +59,32 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.NeonCyan
@@ -77,6 +94,7 @@ import com.example.ui.theme.PhotosSurfaceDark
 import com.example.ui.theme.PhotosSurfaceElevated
 import com.example.ui.theme.PhotosTextPrimary
 import com.example.ui.theme.PhotosTextSecondary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -268,7 +286,37 @@ internal fun GalleryAlbumFloatingTopBar(
     onDismissMoreMenu: () -> Unit,
     moreMenuContent: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
+    searchQuery: String = "",
+    onSearchQueryChange: (String) -> Unit = {},
+    searchPlaceholder: String = "Search...",
+    searchInputTestTag: String = "gallery_top_search_input",
 ) {
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val density = LocalDensity.current
+
+    val expandProgress by animateFloatAsState(
+        targetValue = if (isSearchOpen) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.88f,
+            stiffness = 380f,
+        ),
+        label = "capsule_search_expand",
+    )
+    val clampedProgress = expandProgress.coerceIn(0f, 1f)
+
+    LaunchedEffect(isSearchOpen) {
+        if (isSearchOpen) {
+            delay(70)
+            runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
+        } else {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+        }
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -278,7 +326,6 @@ internal fun GalleryAlbumFloatingTopBar(
                 end = 12.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Box(
             modifier = Modifier
@@ -306,65 +353,190 @@ internal fun GalleryAlbumFloatingTopBar(
             }
         }
 
-        Surface(
-            color = GalleryFloatingCapsuleBg,
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(0.6.dp, GalleryFloatingCapsuleStroke),
-            shadowElevation = 4.dp,
+        Spacer(modifier = Modifier.width(8.dp))
+
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            val collapsedWidth = minOf(maxWidth, 152.dp)
+            val currentWidth = lerp(collapsedWidth, maxWidth, clampedProgress)
+            val containerBg = lerpColor(
+                GalleryFloatingCapsuleBg,
+                PhotosSurfaceElevated.copy(alpha = 0.94f),
+                clampedProgress,
+            )
+            val containerBorder = lerpColor(
+                GalleryFloatingCapsuleStroke,
+                PhotosAccentBlue.copy(alpha = 0.45f),
+                clampedProgress,
+            )
+            val collapsedAlpha = (1f - clampedProgress * 2.6f).coerceIn(0f, 1f)
+            val searchAlpha = ((clampedProgress - 0.16f) / 0.84f).coerceIn(0f, 1f)
+            val slideOffsetPx = with(density) { 12.dp.toPx() } * (1f - clampedProgress)
+
+            Surface(
+                color = containerBg,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(0.65.dp, containerBorder),
+                shadowElevation = lerp(4.dp, 8.dp, clampedProgress),
+                modifier = Modifier
+                    .width(currentWidth)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(50)),
             ) {
-                IconButton(
-                    onClick = onPrimaryAction,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag(primaryActionTestTag),
-                ) {
-                    Icon(
-                        imageVector = primaryActionIcon,
-                        contentDescription = primaryActionDescription,
-                        tint = Color.White,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (clampedProgress < 0.96f) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(horizontal = 4.dp)
+                                .graphicsLayer {
+                                    alpha = collapsedAlpha
+                                    val s = 0.92f + 0.08f * collapsedAlpha
+                                    scaleX = s
+                                    scaleY = s
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = onPrimaryAction,
+                                enabled = !isSearchOpen,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag(primaryActionTestTag),
+                            ) {
+                                Icon(
+                                    imageVector = primaryActionIcon,
+                                    contentDescription = primaryActionDescription,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
 
-                IconButton(
-                    onClick = onToggleSearch,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag(searchTestTag),
-                ) {
-                    Icon(
-                        imageVector = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                        contentDescription = if (isSearchOpen) "Close search" else "Search",
-                        tint = if (isSearchOpen) PhotosAccentBlue else Color.White,
-                        modifier = Modifier.size(21.dp),
-                    )
-                }
+                            IconButton(
+                                onClick = onToggleSearch,
+                                enabled = !isSearchOpen,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag(if (!isSearchOpen) searchTestTag else "${searchTestTag}_collapsed"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "Search",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
 
-                Box {
-                    IconButton(
-                        onClick = onOpenMoreMenu,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag(moreTestTag),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = "More options",
-                            tint = Color.White,
-                            modifier = Modifier.size(21.dp),
-                        )
+                            Box {
+                                IconButton(
+                                    onClick = onOpenMoreMenu,
+                                    enabled = !isSearchOpen,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag(moreTestTag),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = "More options",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = moreMenuExpanded,
+                                    onDismissRequest = onDismissMoreMenu,
+                                    modifier = Modifier.background(PhotosSurfaceElevated),
+                                    content = moreMenuContent,
+                                )
+                            }
+                        }
                     }
 
-                    DropdownMenu(
-                        expanded = moreMenuExpanded,
-                        onDismissRequest = onDismissMoreMenu,
-                        modifier = Modifier.background(PhotosSurfaceElevated),
-                        content = moreMenuContent,
-                    )
+                    if (isSearchOpen || clampedProgress > 0.04f) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(start = 14.dp, end = 2.dp)
+                                .graphicsLayer {
+                                    alpha = searchAlpha
+                                    translationX = slideOffsetPx
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = PhotosAccentBlue,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = searchPlaceholder,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = PhotosTextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = PhotosTextPrimary,
+                                    ),
+                                    cursorBrush = SolidColor(PhotosAccentBlue),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                    keyboardActions = KeyboardActions(
+                                        onSearch = {
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                        },
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(focusRequester)
+                                        .testTag(searchInputTestTag),
+                                )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchQueryChange("") },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("${searchInputTestTag}_clear"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Cancel,
+                                        contentDescription = "Clear search text",
+                                        tint = PhotosTextSecondary,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onToggleSearch,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag(if (isSearchOpen) searchTestTag else "${searchTestTag}_close"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Close search",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
