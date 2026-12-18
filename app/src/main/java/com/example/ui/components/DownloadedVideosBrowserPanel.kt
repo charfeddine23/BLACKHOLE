@@ -98,6 +98,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.BrowserOmniboxUrlResolver
 import com.example.data.local.BrowserPreferencesStore
@@ -430,13 +433,7 @@ fun DownloadedVideosBrowserPanel(
     val pullTriggerPx = with(density) { 88.dp.toPx() }
     val maxPullPx = with(density) { 128.dp.toPx() }
 
-    val barsVisible = !barsScrollHidden ||
-        activeTab.isHome ||
-        isUrlFocused ||
-        showMenuSheet ||
-        showSiteInfoSheet ||
-        activeSubTray != null ||
-        activeFeatureWindow != null
+    val barsVisible = true
 
     val blockedAdsCounter = remember { AtomicInteger(0) }
     var blockedAdsCount by remember { mutableIntStateOf(0) }
@@ -486,21 +483,26 @@ fun DownloadedVideosBrowserPanel(
         )
     }
 
-    // Read clipboard text safely when Omnibox gets focus for Paste & Go
-    LaunchedEffect(isUrlFocused) {
-        if (isUrlFocused) {
-            clipboardPreview = runCatching {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                val clip = cm?.primaryClip
-                if (clip != null && clip.itemCount > 0) {
-                    clip.getItemAt(0).coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-            }.getOrNull()
-        } else {
-            clipboardPreview = null
+    fun refreshDetectedClipboardLink() {
+        clipboardPreview = extractClipboardDetectedLink(context)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshDetectedClipboardLink()
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Read detected clipboard URL when browser opens, switches tabs, or URL bar gains focus
+    LaunchedEffect(isUrlFocused, activeTab.id, activeTab.isHome) {
+        refreshDetectedClipboardLink()
     }
 
     // Apply Force Dark immediately when toggled on open WebViews
@@ -548,7 +550,7 @@ fun DownloadedVideosBrowserPanel(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            CloudflareDnsVpnService.start(context)
+            CloudflareDnsVpnService.start(context.applicationContext)
             localStatusBanner = "Starting 1.1.1.1 Cloudflare DNS VPN..."
         } else {
             localStatusBanner = "VPN permission denied"
@@ -570,17 +572,22 @@ fun DownloadedVideosBrowserPanel(
     }
 
     fun toggleCloudflareVpn() {
+        val appCtx = context.applicationContext
         if (isVpnActive) {
-            CloudflareDnsVpnService.stop(context)
+            CloudflareDnsVpnService.stop(appCtx)
             localStatusBanner = "1.1.1.1 VPN tunnel disconnected"
             return
         }
-        val prepareIntent = runCatching { VpnService.prepare(context) }.getOrNull()
+        val prepareIntent = runCatching { VpnService.prepare(appCtx) }.getOrNull()
         if (prepareIntent != null) {
             onBeforeExternalFlow()
-            vpnPermissionLauncher.launch(prepareIntent)
+            runCatching {
+                vpnPermissionLauncher.launch(prepareIntent)
+            }.onFailure { err ->
+                localStatusBanner = err.message ?: "Unable to request VPN permission"
+            }
         } else {
-            CloudflareDnsVpnService.start(context)
+            CloudflareDnsVpnService.start(appCtx)
             localStatusBanner = "Starting 1.1.1.1 Cloudflare DNS VPN..."
         }
     }
@@ -1244,10 +1251,10 @@ fun DownloadedVideosBrowserPanel(
             .testTag("downloaded_videos_browser_panel"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Smart Omnibox (hidden on clean Start Page unless Search is focused)
+            // Top Smart Omnibox (stays visible on loaded pages; on Vault Start Page URL edits inline in place)
             if (!isBottomAddressBar) {
                 AnimatedVisibility(
-                    visible = barsVisible && (!activeTab.isHome || isUrlFocused),
+                    visible = barsVisible && (!activeTab.isHome || (!isVaultPrivateBrowser && isUrlFocused)),
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut(),
                 ) {
@@ -1268,10 +1275,29 @@ fun DownloadedVideosBrowserPanel(
                         pinnedSites = pinnedSites,
                         enableEditableSpeedDials = enableEditableSpeedDials,
                         isVaultPrivateBrowser = isVaultPrivateBrowser,
-                        syncedDomainsCount = syncedDomains.size,
                         exitButtonLabel = exitButtonLabel,
                         heroBannerDismissed = heroBannerDismissed,
-                        isSearchActive = !isBottomAddressBar && isUrlFocused,
+                        isSearchActive = !isBottomAddressBar && !isVaultPrivateBrowser && isUrlFocused,
+                        isInlineUrlEditable = isVaultPrivateBrowser,
+                        inlineAddressText = addressText,
+                        onInlineAddressTextChange = { addressText = it },
+                        isInlineUrlFocused = isUrlFocused,
+                        onInlineUrlFocusChange = { focused ->
+                            isUrlFocused = focused
+                            if (focused && addressText == HOME_TAB_URL) {
+                                addressText = ""
+                            }
+                        },
+                        inlineFocusRequester = omniboxFocusRequester,
+                        inlineFocusRequestTrigger = omniboxFocusRequestId,
+                        detectedClipboardUrl = clipboardPreview,
+                        onSubmitInlineUrl = { openUrlInActiveTab(it) },
+                        onPasteClipboardUrl = { pasted ->
+                            addressText = pasted
+                            isUrlFocused = true
+                            omniboxFocusRequestId += 1
+                        },
+                        onDismissInlineUrl = { dismissOmniboxFocus() },
                         onDismissHeroBanner = { browserPrefs.setHeroBannerDismissed(true) },
                         onHeroPrimaryAction = {
                             if (isVaultPrivateBrowser) {
@@ -1284,7 +1310,6 @@ fun DownloadedVideosBrowserPanel(
                         onFocusSearchBar = { focusOmniboxForEditing() },
                         onOpenShortcut = { shortcutUrl -> openUrlInActiveTab(shortcutUrl) },
                         onOpenSettings = { openFeatureWindow(BrowserFeatureWindow.SETTINGS) },
-                        onOpenSiteInfo = { showSiteInfoSheet = true },
                         onAddPinnedSite = { label, url, previewLogoPath ->
                             val added = browserPrefs.addPinnedSite(label, url, logoPath = previewLogoPath)
                             if (added != null) {
@@ -1363,15 +1388,10 @@ fun DownloadedVideosBrowserPanel(
                                         }
                                     }
 
-                                    // Scroll-aware auto-hide toolbars
-                                    setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-                                        if (tabId == tabs.getOrNull(activeTabIndex)?.id) {
-                                            val dy = scrollY - oldScrollY
-                                            if (scrollY > 120 && dy > 20 && !isUrlFocused && activeSubTray == null && !showMenuSheet && !showSiteInfoSheet) {
-                                                barsScrollHidden = true
-                                            } else if (dy < -18 || scrollY <= 24) {
-                                                barsScrollHidden = false
-                                            }
+                                    // Keep top and bottom bars permanently visible while browsing
+                                    setOnScrollChangeListener { _, _, _, _, _ ->
+                                        if (barsScrollHidden) {
+                                            barsScrollHidden = false
                                         }
                                     }
 
@@ -1770,11 +1790,12 @@ fun DownloadedVideosBrowserPanel(
                 }
 
                 // Dismiss search/URL overlay cleanly when tapping anywhere outside the omnibox
-                if (isUrlFocused) {
+                // (For Vault Start Page, inline editing stays in place without dimming or overlay blocking)
+                if (isUrlFocused && !(isVaultPrivateBrowser && activeTab.isHome)) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.56f))
+                            .background(if (isVaultPrivateBrowser) Color.Transparent else Color.Black.copy(alpha = 0.56f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -2259,6 +2280,8 @@ fun DownloadedVideosBrowserPanel(
             isForceDarkWeb = isForceDarkWeb,
             isBottomAddressBar = isBottomAddressBar,
             isPermanentCookieLock = isPermanentCookieLock,
+            isVaultPrivateBrowser = isVaultPrivateBrowser,
+            isIncognitoTab = activeTab.isIncognito,
             syncedDomains = syncedDomains,
             storedCookieCount = storedCookieCount,
             searchEngine = searchEngine,
@@ -2439,4 +2462,19 @@ private fun canonicalRouteIdentity(url: String): String {
         }
         .joinToString("&")
     return if (keyParams.isNotBlank()) "$host$path?$keyParams" else "$host$path"
+}
+
+private fun extractClipboardDetectedLink(context: Context): String? {
+    return runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = cm?.primaryClip
+        if (clip == null || clip.itemCount <= 0) return@runCatching null
+        val text = clip.getItemAt(0).coerceToText(context)?.toString()?.trim().orEmpty()
+        if (text.isBlank() || text.contains('\n') || text.contains('\r')) return@runCatching null
+        val hasHttpScheme = text.startsWith("http://", ignoreCase = true) ||
+            text.startsWith("https://", ignoreCase = true)
+        val isSingleTokenUrl = !text.contains(" ") &&
+            (hasHttpScheme || android.util.Patterns.WEB_URL.matcher(text).matches())
+        if (isSingleTokenUrl) text else null
+    }.getOrNull()
 }

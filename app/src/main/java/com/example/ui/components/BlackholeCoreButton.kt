@@ -67,7 +67,6 @@ import com.example.ui.theme.ChromeSilver
 import com.example.ui.theme.CrimsonAlert
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.PlasmaViolet
@@ -601,24 +600,7 @@ fun BlackholeCoreButton(
                         }
 
                         DownloadPhase.IDLE -> {
-                            Icon(
-                                imageVector = Icons.Rounded.ArrowDownward,
-                                contentDescription = null,
-                                tint = ChromeSilver.copy(alpha = 0.88f),
-                                modifier = Modifier.size(32.dp),
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "TAP CORE",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = ChromeSilver,
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "AUTO CLIPBOARD",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MutedSlate,
-                            )
+                            // Keep singularity core completely empty in idle state
                         }
                     }
                 }

@@ -18,18 +18,19 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Dns
@@ -42,8 +43,11 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.SocketFactory
 
 internal data class ParsedIpv4UdpDnsPacket(
@@ -327,14 +331,24 @@ private data class CachedDnsReply(
 
 class CloudflareDnsVpnService : VpnService() {
 
+    private class SafeVpnFd(val pfd: ParcelFileDescriptor) {
+        private val closed = AtomicBoolean(false)
+
+        fun closeOnce() {
+            if (closed.compareAndSet(false, true)) {
+                runCatching { pfd.close() }
+            }
+        }
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writeLock = Any()
+    private val stateLock = Any()
 
     @Volatile
-    private var vpnInterface: ParcelFileDescriptor? = null
+    private var vpnInterface: SafeVpnFd? = null
 
-    private val queryConcurrencyLimit = Semaphore(24)
-
+    private var setupJob: Job? = null
     private var tunnelJob: Job? = null
 
     private val dnsResponseCache = object : LruCache<String, CachedDnsReply>(512) {}
@@ -348,15 +362,15 @@ class CloudflareDnsVpnService : VpnService() {
                     InetAddress.getByAddress(byteArrayOf(1, 1, 1, 1)),
                     InetAddress.getByAddress(byteArrayOf(1, 0, 0, 1)),
                 )
-                else -> Dns.SYSTEM.lookup(hostname)
+                else -> throw UnknownHostException("Blocked non-bootstrap DNS lookup in VPN tunnel: $hostname")
             }
         }
     }
 
-    private fun prepareProtectedSocket(socket: Socket): Socket {
+    private fun prepareProtectedSocket(socket: Socket, physicalNet: Network? = findBestPhysicalNetwork()): Socket {
         protect(socket)
-        findBestPhysicalNetwork()?.let { net ->
-            runCatching { net.bindSocket(socket) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 && physicalNet != null) {
+            runCatching { physicalNet.bindSocket(socket) }
         }
         return socket
     }
@@ -380,33 +394,64 @@ class CloudflareDnsVpnService : VpnService() {
 
     private val protectedDohClient: OkHttpClient by lazy {
         val protectedFactory = object : SocketFactory() {
-            private val delegate = getDefault()
+            override fun createSocket(): Socket = prepareProtectedSocket(Socket())
 
-            override fun createSocket(): Socket = prepareProtectedSocket(delegate.createSocket())
-            override fun createSocket(host: String?, port: Int): Socket =
-                delegate.createSocket(host, port).also { protect(it) }
-            override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
-                delegate.createSocket(host, port, localHost, localPort).also { protect(it) }
-            override fun createSocket(host: InetAddress?, port: Int): Socket =
-                delegate.createSocket(host, port).also { protect(it) }
-            override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
-                delegate.createSocket(address, port, localAddress, localPort).also { protect(it) }
+            override fun createSocket(host: String?, port: Int): Socket {
+                val addr = if (host.isNullOrBlank()) InetAddress.getLoopbackAddress() else InetAddress.getByName(host)
+                return createSocket(addr, port)
+            }
+
+            override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket {
+                val addr = if (host.isNullOrBlank()) InetAddress.getLoopbackAddress() else InetAddress.getByName(host)
+                return createSocket(addr, port, localHost, localPort)
+            }
+
+            override fun createSocket(host: InetAddress?, port: Int): Socket {
+                val sock = prepareProtectedSocket(Socket())
+                return try {
+                    sock.connect(InetSocketAddress(host, port), 1500)
+                    sock
+                } catch (t: Throwable) {
+                    runCatching { sock.close() }
+                    throw t
+                }
+            }
+
+            override fun createSocket(
+                address: InetAddress?,
+                port: Int,
+                localAddress: InetAddress?,
+                localPort: Int,
+            ): Socket {
+                val sock = prepareProtectedSocket(Socket())
+                return try {
+                    if (localAddress != null) {
+                        sock.bind(InetSocketAddress(localAddress, localPort))
+                    }
+                    sock.connect(InetSocketAddress(address, port), 1500)
+                    sock
+                } catch (t: Throwable) {
+                    runCatching { sock.close() }
+                    throw t
+                }
+            }
         }
         val dispatcher = Dispatcher().apply {
-            maxRequests = 48
-            maxRequestsPerHost = 16
+            maxRequests = 32
+            maxRequestsPerHost = 12
         }
         OkHttpClient.Builder()
             .dispatcher(dispatcher)
-            .connectionPool(ConnectionPool(8, 3, TimeUnit.MINUTES))
+            .connectionPool(ConnectionPool(6, 2, TimeUnit.MINUTES))
             .socketFactory(protectedFactory)
             .dns(cloudflareBootstrapDns)
             .followRedirects(false)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(true)
-            .connectTimeout(2500, TimeUnit.MILLISECONDS)
-            .readTimeout(2500, TimeUnit.MILLISECONDS)
-            .writeTimeout(2500, TimeUnit.MILLISECONDS)
-            .callTimeout(3200, TimeUnit.MILLISECONDS)
+            .connectTimeout(1200, TimeUnit.MILLISECONDS)
+            .readTimeout(1200, TimeUnit.MILLISECONDS)
+            .writeTimeout(1200, TimeUnit.MILLISECONDS)
+            .callTimeout(1800, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -418,7 +463,23 @@ class CloudflareDnsVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_START, null -> {
-                startVpnTunnel()
+                // Always enter foreground immediately to avoid ForegroundServiceDidNotStartInTimeException
+                ensureNotificationChannel()
+                val foregroundStarted = startForegroundTunnelNotification()
+                if (!foregroundStarted) {
+                    _isVpnActive.value = false
+                    _vpnErrorMessage.value = "Unable to start foreground 1.1.1.1 VPN notification"
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                if (prepare(this) != null) {
+                    _isVpnActive.value = false
+                    _vpnErrorMessage.value = "VPN permission required before enabling 1.1.1.1 DNS"
+                    stopForegroundCompat()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startVpnTunnelAsync()
             }
         }
         return START_STICKY
@@ -427,6 +488,7 @@ class CloudflareDnsVpnService : VpnService() {
     override fun onRevoke() {
         _vpnErrorMessage.value = "1.1.1.1 VPN was revoked by Android system settings"
         stopVpnTunnel()
+        stopSelf()
         super.onRevoke()
     }
 
@@ -436,72 +498,93 @@ class CloudflareDnsVpnService : VpnService() {
         super.onDestroy()
     }
 
-    private fun startVpnTunnel() {
-        if (tunnelJob?.isActive == true && vpnInterface != null) {
-            _isVpnActive.value = true
-            _vpnErrorMessage.value = null
-            return
-        }
-
-        if (prepare(this) != null) {
-            _isVpnActive.value = false
-            _vpnErrorMessage.value = "VPN permission required before enabling 1.1.1.1 DNS"
-            stopForegroundCompat()
-            stopSelf()
-            return
-        }
-
-        ensureNotificationChannel()
-        if (!startForegroundTunnelNotification()) {
-            _isVpnActive.value = false
-            _vpnErrorMessage.value = "Unable to start foreground VPN service"
-            stopSelf()
-            return
-        }
-
-        val physicalNet = findBestPhysicalNetwork()
-        val pfd = runCatching {
-            Builder().apply {
-                setSession("Blackhole 1.1.1.1 VPN")
-                addAddress(VIRTUAL_CLIENT_IP, 30)
-                addDnsServer(VIRTUAL_DNS_IP)
-                addRoute(VIRTUAL_DNS_IP, 32)
-                setMtu(1500)
-                setBlocking(true)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    setMetered(false)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 && physicalNet != null) {
-                    setUnderlyingNetworks(arrayOf(physicalNet))
-                }
-            }.establish()
-        }.getOrElse { err ->
-            _vpnErrorMessage.value = err.message ?: "Failed to create 1.1.1.1 VPN interface"
-            null
-        }
-
-        if (pfd == null) {
-            _isVpnActive.value = false
-            if (_vpnErrorMessage.value.isNullOrBlank()) {
-                _vpnErrorMessage.value = "Could not establish 1.1.1.1 VPN interface"
+    private fun startVpnTunnelAsync() {
+        synchronized(stateLock) {
+            if (tunnelJob?.isActive == true && vpnInterface != null) {
+                _isVpnActive.value = true
+                _vpnErrorMessage.value = null
+                return
             }
-            stopForegroundCompat()
-            stopSelf()
-            return
+            if (setupJob?.isActive == true) {
+                return
+            }
+            setupJob = scope.launch {
+                val physicalNet = runCatching { findBestPhysicalNetwork() }.getOrNull()
+                val pfd = runCatching {
+                    Builder().apply {
+                        setSession("Blackhole 1.1.1.1 VPN")
+                        addAddress(VIRTUAL_CLIENT_IP, 30)
+                        addDnsServer(VIRTUAL_DNS_IP)
+                        addRoute(VIRTUAL_DNS_IP, 32)
+                        setMtu(1500)
+                        setBlocking(true)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            setMetered(false)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 && physicalNet != null) {
+                            setUnderlyingNetworks(arrayOf(physicalNet))
+                        }
+                    }.establish()
+                }.getOrElse { err ->
+                    if (err is CancellationException) throw err
+                    _vpnErrorMessage.value = err.message ?: "Failed to create 1.1.1.1 VPN interface"
+                    null
+                }
+
+                if (pfd == null) {
+                    _isVpnActive.value = false
+                    if (_vpnErrorMessage.value.isNullOrBlank()) {
+                        _vpnErrorMessage.value = "Could not establish 1.1.1.1 VPN interface"
+                    }
+                    stopForegroundCompat()
+                    stopSelf()
+                    return@launch
+                }
+
+                val safeFd = SafeVpnFd(pfd)
+                synchronized(stateLock) {
+                    vpnInterface?.closeOnce()
+                    vpnInterface = safeFd
+                }
+                _vpnErrorMessage.value = null
+                _isVpnActive.value = true
+                launchTunPacketLoop(safeFd)
+            }
         }
+    }
 
-        vpnInterface = pfd
-        _vpnErrorMessage.value = null
-        _isVpnActive.value = true
-
+    private fun launchTunPacketLoop(safeFd: SafeVpnFd) {
         tunnelJob?.cancel()
         tunnelJob = scope.launch {
-            val input = FileInputStream(pfd.fileDescriptor)
-            val output = FileOutputStream(pfd.fileDescriptor)
+            // Do NOT close FileInputStream / FileOutputStream wrapping pfd.fileDescriptor directly;
+            // closing them triggers fdsan double-close native abort when ParcelFileDescriptor is closed.
+            val fd = safeFd.pfd.fileDescriptor
+            val input = FileInputStream(fd)
+            val output = FileOutputStream(fd)
             val buffer = ByteArray(4096)
+            val queryChannel = Channel<ParsedIpv4UdpDnsPacket>(
+                capacity = 64,
+                onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            )
+
+            val workers = List(8) {
+                launch {
+                    for (parsed in queryChannel) {
+                        if (!isActive || vpnInterface !== safeFd) break
+                        val responseDns = resolveOverCloudflare1111(parsed.dnsPayload) ?: continue
+                        val responsePacket = DnsPacketCodec.buildIpv4UdpDnsResponse(parsed, responseDns)
+                        synchronized(writeLock) {
+                            if (vpnInterface === safeFd) {
+                                runCatching { output.write(responsePacket) }
+                            }
+                        }
+                        _dnsQueriesResolved.value = _dnsQueriesResolved.value + 1L
+                    }
+                }
+            }
 
             try {
-                while (isActive && vpnInterface === pfd) {
+                while (isActive && vpnInterface === safeFd) {
                     val length = runCatching { input.read(buffer) }.getOrDefault(-1)
                     if (length <= 0) {
                         if (length < 0) break
@@ -514,75 +597,76 @@ class CloudflareDnsVpnService : VpnService() {
                         // Immediately reset DoT (853) / TCP DNS (53) probes so netd falls back to UDP in <1ms
                         val rstPacket = DnsPacketCodec.buildIpv4TcpRstResponse(tcpSyn)
                         synchronized(writeLock) {
-                            runCatching { output.write(rstPacket) }
+                            if (vpnInterface === safeFd) {
+                                runCatching { output.write(rstPacket) }
+                            }
                         }
                         continue
                     }
 
                     val parsed = DnsPacketCodec.parseIpv4UdpDnsPacket(packetCopy, length) ?: continue
-                    launch {
-                        queryConcurrencyLimit.withPermit {
-                            val responseDns = resolveOverCloudflare1111(parsed.dnsPayload) ?: return@withPermit
-                            val responsePacket = DnsPacketCodec.buildIpv4UdpDnsResponse(parsed, responseDns)
-                            synchronized(writeLock) {
+                    val cachedReply = resolveFromCacheOnly(parsed.dnsPayload)
+                    if (cachedReply != null) {
+                        val responsePacket = DnsPacketCodec.buildIpv4UdpDnsResponse(parsed, cachedReply)
+                        synchronized(writeLock) {
+                            if (vpnInterface === safeFd) {
                                 runCatching { output.write(responsePacket) }
                             }
-                            _dnsQueriesResolved.value = _dnsQueriesResolved.value + 1L
                         }
+                        _dnsQueriesResolved.value = _dnsQueriesResolved.value + 1L
+                    } else {
+                        queryChannel.trySend(parsed)
                     }
                 }
             } finally {
-                runCatching { input.close() }
-                runCatching { output.close() }
-                if (vpnInterface === pfd) {
-                    runCatching { pfd.close() }
-                    vpnInterface = null
-                    _isVpnActive.value = false
+                queryChannel.close()
+                workers.forEach { it.cancel() }
+                safeFd.closeOnce()
+                synchronized(stateLock) {
+                    if (vpnInterface === safeFd) {
+                        vpnInterface = null
+                        _isVpnActive.value = false
+                    }
                 }
             }
         }
     }
 
+    private fun resolveFromCacheOnly(dnsQuery: ByteArray): ByteArray? {
+        val cacheKey = DnsPacketCodec.extractDnsQuestionCacheKey(dnsQuery) ?: return null
+        val cached = synchronized(dnsResponseCache) { dnsResponseCache.get(cacheKey) } ?: return null
+        if (cached.expiresAtMs <= System.currentTimeMillis()) return null
+        return DnsPacketCodec.rewriteTransactionId(cached.responseBytes, dnsQuery)
+    }
+
     private fun resolveOverCloudflare1111(dnsQuery: ByteArray): ByteArray? {
         val cacheKey = DnsPacketCodec.extractDnsQuestionCacheKey(dnsQuery)
-        if (cacheKey != null) {
-            val cached = synchronized(dnsResponseCache) { dnsResponseCache.get(cacheKey) }
-            if (cached != null && cached.expiresAtMs > System.currentTimeMillis()) {
-                DnsPacketCodec.rewriteTransactionId(cached.responseBytes, dnsQuery)?.let { return it }
-            }
-        }
+        resolveFromCacheOnly(dnsQuery)?.let { return it }
 
         // Primary: Encrypted Cloudflare 1.1.1.1 DNS-over-HTTPS
-        val dohEndpoints = listOf(
-            "https://1.1.1.1/dns-query",
-            "https://1.0.0.1/dns-query",
-            "https://cloudflare-dns.com/dns-query",
-        )
         val mediaType = "application/dns-message".toMediaType()
-        for (endpoint in dohEndpoints) {
-            val bytes = runCatching {
-                val request = Request.Builder()
-                    .url(endpoint)
-                    .post(dnsQuery.toRequestBody(mediaType))
-                    .header("Accept", "application/dns-message")
-                    .header("Content-Type", "application/dns-message")
-                    .build()
-                protectedDohClient.newCall(request).execute().use { resp ->
-                    if (resp.isSuccessful) resp.body?.bytes() else null
-                }
-            }.getOrNull()
-            if (bytes != null && bytes.size >= 12) {
-                cacheResolvedReply(cacheKey, bytes)
-                return bytes
+        val dohBytes = runCatching {
+            val request = Request.Builder()
+                .url("https://1.1.1.1/dns-query")
+                .post(dnsQuery.toRequestBody(mediaType))
+                .header("Accept", "application/dns-message")
+                .header("Content-Type", "application/dns-message")
+                .build()
+            protectedDohClient.newCall(request).execute().use { resp ->
+                if (resp.isSuccessful) resp.body?.bytes() else null
             }
+        }.getOrNull()
+        if (dohBytes != null && dohBytes.size >= 12) {
+            cacheResolvedReply(cacheKey, dohBytes)
+            return dohBytes
         }
 
-        // Secondary fallback: Protected direct UDP to Cloudflare 1.1.1.1 & 1.0.0.1:53
+        // Fast protected direct UDP fallback to Cloudflare 1.1.1.1 & 1.0.0.1:53
         val udpResolvers = listOf(
             byteArrayOf(1, 1, 1, 1),
             byteArrayOf(1, 0, 0, 1),
         )
-        val physicalNet = findBestPhysicalNetwork()
+        val physicalNet = runCatching { findBestPhysicalNetwork() }.getOrNull()
         for (ipBytes in udpResolvers) {
             val bytes = runCatching {
                 DatagramSocket().use { sock ->
@@ -590,7 +674,7 @@ class CloudflareDnsVpnService : VpnService() {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1 && physicalNet != null) {
                         runCatching { physicalNet.bindSocket(sock) }
                     }
-                    sock.soTimeout = 2000
+                    sock.soTimeout = 1200
                     val addr = InetAddress.getByAddress(ipBytes)
                     sock.send(DatagramPacket(dnsQuery, dnsQuery.size, addr, 53))
                     val respBuf = ByteArray(4096)
@@ -624,13 +708,14 @@ class CloudflareDnsVpnService : VpnService() {
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java)
+            val manager = getSystemService(NotificationManager::class.java) ?: return
             val channel = NotificationChannel(
                 VPN_CHANNEL_ID,
                 "1.1.1.1 DNS Shield",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "Encrypted DNS-over-HTTPS tunnel"
+                setShowBadge(false)
             }
             manager.createNotificationChannel(channel)
         }
@@ -640,29 +725,38 @@ class CloudflareDnsVpnService : VpnService() {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification: Notification = NotificationCompat.Builder(this, VPN_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_vpn_shield)
             .setContentTitle("Blackhole 1.1.1.1 DNS Shield")
             .setContentText("Encrypted DNS-over-HTTPS tunnel active")
             .setOngoing(true)
             .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openIntent)
             .build()
-        return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            runCatching {
                 startForeground(
                     VPN_NOTIFICATION_ID,
                     notification,
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
                 )
-            } else {
+                true
+            }.recoverCatching {
                 startForeground(VPN_NOTIFICATION_ID, notification)
-            }
-            true
-        }.getOrDefault(false)
+                true
+            }.getOrDefault(false)
+        } else {
+            runCatching {
+                startForeground(VPN_NOTIFICATION_ID, notification)
+                true
+            }.getOrDefault(false)
+        }
     }
 
     private fun stopForegroundCompat() {
@@ -677,11 +771,15 @@ class CloudflareDnsVpnService : VpnService() {
     }
 
     private fun stopVpnTunnel() {
-        tunnelJob?.cancel()
-        tunnelJob = null
-        val activePfd = vpnInterface
-        vpnInterface = null
-        runCatching { activePfd?.close() }
+        synchronized(stateLock) {
+            setupJob?.cancel()
+            setupJob = null
+            tunnelJob?.cancel()
+            tunnelJob = null
+            val activePfd = vpnInterface
+            vpnInterface = null
+            activePfd?.closeOnce()
+        }
         _isVpnActive.value = false
         stopForegroundCompat()
     }
@@ -709,11 +807,12 @@ class CloudflareDnsVpnService : VpnService() {
 
         fun start(context: Context) {
             _vpnErrorMessage.value = null
-            val intent = Intent(context, CloudflareDnsVpnService::class.java).apply {
+            val appCtx = context.applicationContext
+            val intent = Intent(appCtx, CloudflareDnsVpnService::class.java).apply {
                 action = ACTION_START
             }
             runCatching {
-                ContextCompat.startForegroundService(context, intent)
+                ContextCompat.startForegroundService(appCtx, intent)
             }.onFailure { err ->
                 _isVpnActive.value = false
                 _vpnErrorMessage.value = err.message ?: "Unable to start 1.1.1.1 VPN service"
@@ -721,11 +820,13 @@ class CloudflareDnsVpnService : VpnService() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, CloudflareDnsVpnService::class.java).apply {
+            if (!_isVpnActive.value) return
+            val appCtx = context.applicationContext
+            val intent = Intent(appCtx, CloudflareDnsVpnService::class.java).apply {
                 action = ACTION_STOP
             }
             runCatching {
-                context.startService(intent)
+                appCtx.startService(intent)
             }.onFailure {
                 _isVpnActive.value = false
             }

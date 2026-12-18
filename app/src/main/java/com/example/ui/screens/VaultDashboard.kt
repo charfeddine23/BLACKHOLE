@@ -53,7 +53,6 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -78,14 +77,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.components.GalleryAlbumFloatingTopBar
 import com.example.ui.components.GalleryAlbumHeroHeader
 import com.example.ui.components.GalleryFloatingCapsuleBg
@@ -324,7 +326,7 @@ fun VaultHomeCategoriesDashboard(
                     backContentDescription = "Exit Vault",
                     backTestTag = "vault_back_button",
                     onBack = onBack,
-                    primaryActionIcon = Icons.Rounded.VisibilityOff,
+                    primaryActionIcon = ImageVector.vectorResource(R.drawable.ic_vault_browser),
                     primaryActionDescription = "Open Private Browser",
                     primaryActionTestTag = "vault_private_browser_button",
                     onPrimaryAction = onOpenPrivateBrowser,
@@ -507,7 +509,7 @@ fun VaultHomeCategoriesDashboard(
                             text = { Text("Private Browser", color = PhotosTextPrimary) },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_vault_browser),
                                     contentDescription = null,
                                     tint = PhotosAccentBlue,
                                 )

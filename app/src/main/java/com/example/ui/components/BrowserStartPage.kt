@@ -35,17 +35,19 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,19 +66,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,22 +118,50 @@ internal fun BrowserStartPageHome(
     pinnedSites: List<BrowserPinnedSite>,
     enableEditableSpeedDials: Boolean,
     isVaultPrivateBrowser: Boolean,
-    syncedDomainsCount: Int,
     exitButtonLabel: String = "Videos",
     heroBannerDismissed: Boolean = false,
     isSearchActive: Boolean = false,
+    isInlineUrlEditable: Boolean = false,
+    inlineAddressText: String = "",
+    onInlineAddressTextChange: (String) -> Unit = {},
+    isInlineUrlFocused: Boolean = false,
+    onInlineUrlFocusChange: (Boolean) -> Unit = {},
+    inlineFocusRequester: FocusRequester = remember { FocusRequester() },
+    inlineFocusRequestTrigger: Int = 0,
+    detectedClipboardUrl: String? = null,
+    onSubmitInlineUrl: (String) -> Unit = {},
+    onPasteClipboardUrl: (String) -> Unit = {},
+    onDismissInlineUrl: () -> Unit = {},
     onDismissHeroBanner: () -> Unit = {},
     onHeroPrimaryAction: () -> Unit = {},
     onExitBrowser: () -> Unit = {},
     onFocusSearchBar: () -> Unit,
     onOpenShortcut: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenSiteInfo: () -> Unit,
     onAddPinnedSite: (label: String, url: String, previewLogoPath: String?) -> Boolean,
     onUpdatePinnedSite: (id: String, label: String, url: String, previewLogoPath: String?) -> Boolean,
     onDeletePinnedSite: (id: String) -> Boolean,
 ) {
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var hasInlineRealFocus by remember { mutableStateOf(false) }
+    var awaitingInlineProgrammaticFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isInlineUrlEditable, inlineFocusRequestTrigger) {
+        if (isInlineUrlEditable && inlineFocusRequestTrigger > 0) {
+            awaitingInlineProgrammaticFocus = true
+            withFrameNanos { }
+            runCatching { inlineFocusRequester.requestFocus() }
+            keyboardController?.show()
+            delay(80L)
+            if (!hasInlineRealFocus && isInlineUrlFocused) {
+                runCatching { inlineFocusRequester.requestFocus() }
+                keyboardController?.show()
+            }
+            delay(140L)
+            awaitingInlineProgrammaticFocus = false
+        }
+    }
     var isEditingPinnedSites by remember { mutableStateOf(false) }
     var showSiteEditorDialog by remember { mutableStateOf(false) }
     var editingSite by remember { mutableStateOf<BrowserPinnedSite?>(null) }
@@ -172,6 +213,16 @@ internal fun BrowserStartPageHome(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (isInlineUrlEditable && isInlineUrlFocused) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onDismissInlineUrl() }
+                } else {
+                    Modifier
+                },
+            )
             .testTag("browser_start_page_home"),
     ) {
         SamsungAuroraHomeBackground(isVaultPrivateBrowser = isVaultPrivateBrowser)
@@ -243,70 +294,24 @@ internal fun BrowserStartPageHome(
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Surface(
+                    color = Color(0xCC121824),
+                    shape = CircleShape,
+                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenSettings)
+                        .testTag("browser_start_settings_button"),
                 ) {
-                    Surface(
-                        color = Color(0xCC121824),
-                        shape = CircleShape,
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenSettings)
-                            .testTag("browser_start_settings_button"),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Customize & Settings",
-                                tint = ChromeSilver,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = if (isVaultPrivateBrowser) {
-                                        listOf(Color(0xFF0E7490), Color(0xFF082F49))
-                                    } else {
-                                        listOf(Color(0xFF2563EB), Color(0xFF172554))
-                                    },
-                                ),
-                            )
-                            .border(1.2.dp, NeonCyan.copy(alpha = 0.65f), CircleShape)
-                            .clickable(onClick = onOpenSiteInfo)
-                            .testTag("browser_home_vault_badge"),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isVaultPrivateBrowser) {
-                                Icons.Rounded.VisibilityOff
-                            } else {
-                                Icons.Rounded.VerifiedUser
-                            },
-                            contentDescription = "Privacy & Session Status",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp),
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Customize & Settings",
+                            tint = ChromeSilver,
+                            modifier = Modifier.size(20.dp),
                         )
-                        if (syncedDomainsCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(2.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(EmeraldPulse)
-                                    .border(1.dp, Color.White, CircleShape),
-                            )
-                        }
                     }
                 }
             }
@@ -416,11 +421,14 @@ internal fun BrowserStartPageHome(
                 }
             }
 
-            // Centered Obsidian Smoked-Glass Search Pill ("Search or URL")
+            // Centered Obsidian Smoked-Glass Search Pill ("Search or URL") — inline editable for Vault Browser
             Surface(
                 color = SamsungFrostedSearchFill,
                 shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.36f)),
+                border = BorderStroke(
+                    width = if (isInlineUrlEditable && isInlineUrlFocused) 1.35.dp else 1.dp,
+                    color = NeonCyan.copy(alpha = if (isInlineUrlEditable && isInlineUrlFocused) 0.78f else 0.36f),
+                ),
                 shadowElevation = 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -428,33 +436,205 @@ internal fun BrowserStartPageHome(
                     .minimumInteractiveComponentSize()
                     .height(52.dp)
                     .clip(RoundedCornerShape(28.dp))
-                    .clickable(onClick = onFocusSearchBar)
+                    .then(
+                        if (!isInlineUrlEditable) {
+                            Modifier.clickable(onClick = onFocusSearchBar)
+                        } else {
+                            Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                onFocusSearchBar()
+                            }
+                        },
+                    )
                     .testTag("browser_start_hero_search"),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = NeonCyan,
+                if (isInlineUrlEditable) {
+                    val submitInlineAction: () -> Unit = {
+                        if (inlineAddressText.isNotBlank()) {
+                            hasInlineRealFocus = false
+                            awaitingInlineProgrammaticFocus = false
+                            onInlineUrlFocusChange(false)
+                            onSubmitInlineUrl(inlineAddressText)
+                        }
+                    }
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(21.dp),
-                    )
-                    Text(
-                        text = "Search or URL",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = ChromeSilver.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            .fillMaxSize()
+                            .padding(start = 16.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (inlineAddressText.isEmpty()) {
+                                Text(
+                                    text = "Search or URL",
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    color = ChromeSilver.copy(alpha = 0.76f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = inlineAddressText,
+                                onValueChange = onInlineAddressTextChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ChromeSilver,
+                                ),
+                                cursorBrush = SolidColor(NeonCyan),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Uri,
+                                    imeAction = ImeAction.Go,
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onGo = { submitInlineAction() },
+                                    onSearch = { submitInlineAction() },
+                                    onDone = { submitInlineAction() },
+                                    onSend = { submitInlineAction() },
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(inlineFocusRequester)
+                                    .onPreviewKeyEvent { keyEvent ->
+                                        if (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) {
+                                            if (keyEvent.type == KeyEventType.KeyUp) {
+                                                submitInlineAction()
+                                            }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    .onFocusChanged { state ->
+                                        val wasFocused = hasInlineRealFocus
+                                        hasInlineRealFocus = state.isFocused
+                                        if (state.isFocused) {
+                                            awaitingInlineProgrammaticFocus = false
+                                            if (!isInlineUrlFocused) {
+                                                onInlineUrlFocusChange(true)
+                                            }
+                                        } else if (wasFocused && !awaitingInlineProgrammaticFocus && isInlineUrlFocused) {
+                                            onInlineUrlFocusChange(false)
+                                        }
+                                    }
+                                    .testTag("browser_start_inline_input"),
+                            )
+                        }
+
+                        if (!detectedClipboardUrl.isNullOrBlank() &&
+                            inlineAddressText.trim() != detectedClipboardUrl.trim()
+                        ) {
+                            Surface(
+                                color = NeonCyan.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(0.75.dp, NeonCyan.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .padding(start = 6.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        onPasteClipboardUrl(detectedClipboardUrl)
+                                        runCatching { inlineFocusRequester.requestFocus() }
+                                    }
+                                    .testTag("browser_start_paste_button"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ContentPaste,
+                                        contentDescription = "Paste link",
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "Paste",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = NeonCyan,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+
+                        if (inlineAddressText.isNotEmpty()) {
+                            IconButton(
+                                onClick = { onInlineAddressTextChange("") },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(34.dp)
+                                    .testTag("browser_start_clear_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear URL",
+                                    tint = ChromeSilver.copy(alpha = 0.8f),
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = submitInlineAction,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(36.dp)
+                                    .testTag("browser_start_go_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = "Go",
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = NeonCyan,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .size(21.dp),
+                        )
+                        Text(
+                            text = "Search or URL",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = ChromeSilver.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -70,11 +69,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.PhotosAccentBlue
 import com.example.ui.theme.PhotosAccentBlueContainer
 import com.example.ui.theme.PhotosMosaicBg
@@ -366,7 +367,7 @@ internal fun VaultLibraryLightScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_vault_browser),
                                 contentDescription = "Open Private Browser",
                                 tint = PhotosAccentBlue,
                                 modifier = Modifier.size(24.dp),
@@ -513,7 +514,7 @@ private fun VaultHeroStatsCard(
                         }
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.VisibilityOff,
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_vault_browser),
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.9f),
                             modifier = Modifier.size(20.dp),
@@ -979,7 +980,7 @@ internal fun VaultFiveTabFloatingDock(
                         text = { Text("Private Browser", color = PhotosTextPrimary) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_vault_browser),
                                 contentDescription = null,
                                 tint = PhotosAccentBlue,
                             )

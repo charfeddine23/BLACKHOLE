@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -69,6 +70,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.ContentPasteGo
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.History
@@ -127,6 +129,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -490,6 +493,52 @@ internal fun BrowserSmartOmniboxBar(
                                     )
                                 }
                                 innerTextField()
+                            }
+                        }
+                    }
+
+                    val showRightPastePill = !clipboardPreview.isNullOrBlank() &&
+                        addressText.trim() != clipboardPreview.trim() &&
+                        (isUrlFocused || isVaultPrivateBrowser)
+
+                    if (showRightPastePill) {
+                        Surface(
+                            color = palette.accentContainer.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(0.75.dp, palette.accent.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(50))
+                                .clickable {
+                                    onAddressTextChange(clipboardPreview!!)
+                                    if (!isUrlFocused) {
+                                        onUrlFocusChange(true)
+                                    }
+                                    runCatching { focusRequester.requestFocus() }
+                                }
+                                .testTag("browser_omnibox_paste_pill"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentPaste,
+                                    contentDescription = "Paste link",
+                                    tint = palette.accent,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = "Paste",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = palette.accent,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -977,23 +1026,48 @@ internal fun BrowserBottomNavBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .border(
-                                width = 1.6.dp,
-                                color = SamsungBottomBarInk,
-                                shape = RoundedCornerShape(5.dp),
-                            ),
+                        modifier = Modifier.size(26.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = tabsCount.coerceAtMost(99).toString(),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            color = SamsungBottomBarInk,
+                        // Subtle stacked back-tab depth frame
+                        Box(
+                            modifier = Modifier
+                                .offset(x = 2.2.dp, y = (-2.2).dp)
+                                .size(18.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .border(
+                                    width = 1.25.dp,
+                                    color = SamsungBottomBarInk.copy(alpha = 0.42f),
+                                    shape = RoundedCornerShape(6.dp),
+                                ),
                         )
+                        // Primary front tab card with clipped smooth rounded corners
+                        Box(
+                            modifier = Modifier
+                                .offset(x = (-1.1).dp, y = 1.1.dp)
+                                .size(19.dp)
+                                .clip(RoundedCornerShape(6.5.dp))
+                                .background(SamsungBottomBarBg)
+                                .background(SamsungBottomBarInk.copy(alpha = 0.12f))
+                                .border(
+                                    width = 1.65.dp,
+                                    color = SamsungBottomBarInk,
+                                    shape = RoundedCornerShape(6.5.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tabsCount.coerceAtMost(99).toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                color = SamsungBottomBarInk,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
 
@@ -1502,7 +1576,7 @@ internal fun BrowserSiteInfoSheet(
                                     isHomeTab -> if (isVaultPrivateBrowser || isIncognitoTab) {
                                         "Isolated private session · No history saved"
                                     } else {
-                                        "Standard secure browsing"
+                                        "Session & DNS protection"
                                     }
                                     isHttps -> "Secure encrypted connection (HTTPS)"
                                     else -> "Warning: Unencrypted connection (HTTP)"

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -504,24 +506,47 @@ internal fun BrowserTabsOverviewOverlay(
                                     .testTag("browser_tabs_filter_standard"),
                                 contentAlignment = Alignment.Center,
                             ) {
+                                val filterInk = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary
                                 Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .border(
-                                            width = 1.7.dp,
-                                            color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
-                                            shape = RoundedCornerShape(6.dp),
-                                        ),
+                                    modifier = Modifier.size(24.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(
-                                        text = standardCount.toString(),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = if (!showPrivateFilter) PhotosTextPrimary else PhotosTextSecondary,
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 2.dp, y = (-2).dp)
+                                            .size(17.dp)
+                                            .clip(RoundedCornerShape(5.5.dp))
+                                            .border(
+                                                width = 1.2.dp,
+                                                color = filterInk.copy(alpha = 0.40f),
+                                                shape = RoundedCornerShape(5.5.dp),
+                                            ),
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = (-1).dp, y = 1.dp)
+                                            .size(18.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(filterInk.copy(alpha = 0.10f))
+                                            .border(
+                                                width = 1.65.dp,
+                                                color = filterInk,
+                                                shape = RoundedCornerShape(6.dp),
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = standardCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                lineHeight = 10.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                            ),
+                                            color = filterInk,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }

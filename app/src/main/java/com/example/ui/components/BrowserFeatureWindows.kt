@@ -160,6 +160,8 @@ internal fun BrowserFeatureWindowHost(
     isForceDarkWeb: Boolean,
     isBottomAddressBar: Boolean,
     isPermanentCookieLock: Boolean,
+    isVaultPrivateBrowser: Boolean = false,
+    isIncognitoTab: Boolean = false,
     syncedDomains: List<String>,
     storedCookieCount: Int,
     searchEngine: BrowserSearchEngine,
@@ -336,6 +338,8 @@ internal fun BrowserFeatureWindowHost(
                                     blockedAdsCount = blockedAdsCount,
                                     isVpnActive = isVpnActive,
                                     isPermanentCookieLock = isPermanentCookieLock,
+                                    isVaultPrivateBrowser = isVaultPrivateBrowser,
+                                    isIncognitoTab = isIncognitoTab,
                                     storedCookieCount = storedCookieCount,
                                     bookmarksCount = bookmarks.size,
                                     historyCount = historyEntries.size,
@@ -1127,6 +1131,8 @@ private fun SettingsWindowContent(
     blockedAdsCount: Int,
     isVpnActive: Boolean,
     isPermanentCookieLock: Boolean,
+    isVaultPrivateBrowser: Boolean = false,
+    isIncognitoTab: Boolean = false,
     storedCookieCount: Int,
     bookmarksCount: Int,
     historyCount: Int,
@@ -1195,6 +1201,18 @@ private fun SettingsWindowContent(
         }
 
         WindowSectionCard(palette = palette, title = "Privacy & Security") {
+            WindowSettingNavRow(
+                palette = palette,
+                icon = if (isVaultPrivateBrowser || isIncognitoTab) Icons.Rounded.VisibilityOff else Icons.Rounded.Shield,
+                title = "Browsing Protection Mode",
+                subtitle = if (isVaultPrivateBrowser || isIncognitoTab) {
+                    "Isolated private session · No history saved"
+                } else {
+                    "Standard secure browsing"
+                },
+                onClick = { onOpenSubWindow(BrowserFeatureWindow.PRIVACY) },
+            )
+            WindowDivider(palette)
             WindowSettingSwitchRow(
                 palette = palette,
                 icon = Icons.Rounded.Block,
