@@ -96,6 +96,7 @@ import com.example.vault.browser.RateLimiterUiStatus
 import com.example.vault.browser.VaultInspectorUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -1079,8 +1080,8 @@ private fun formatDurationSeconds(seconds: Double): String {
     val mins = (total % 3600) / 60
     val secs = total % 60
     return if (hrs > 0) {
-        String.format("%d:%02d:%02d", hrs, mins, secs)
+        String.format(Locale.US, "%d:%02d:%02d", hrs, mins, secs)
     } else {
-        String.format("%02d:%02d", mins, secs)
+        String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 }

@@ -330,7 +330,7 @@ class SafVaultRepository(
         getPrefs().edit()
             .putString(KEY_SAF_TREE_URI, treeUri.toString())
             .putString(KEY_STORAGE_MODE, VaultStorageMode.SAF_EXTERNAL.name)
-            .commit()
+            .apply()
         true
     }
 
@@ -341,7 +341,7 @@ class SafVaultRepository(
         ensureProtectedDir(hiddenExternalVaultDir)
         getPrefs().edit()
             .putString(KEY_STORAGE_MODE, VaultStorageMode.PHONE_DOWNLOADS.name)
-            .commit()
+            .apply()
         true
     }
 
@@ -349,7 +349,7 @@ class SafVaultRepository(
         getPrefs().edit()
             .remove(KEY_SAF_TREE_URI)
             .putString(KEY_STORAGE_MODE, VaultStorageMode.INTERNAL.name)
-            .commit()
+            .apply()
     }
 
     suspend fun listVaultEntries(): List<VaultFileEntry> = withContext(Dispatchers.IO) {

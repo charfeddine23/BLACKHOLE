@@ -3,6 +3,7 @@ package com.example.vault.browser
 import android.util.Log
 import android.webkit.WebView
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 
 /**
  * Immutable, privacy-safe snapshot produced strictly on explicit user tap.
@@ -31,7 +32,7 @@ data class VaultCaptureSnapshot(
 
     fun logSummary(): String {
         val playbackTime = activeVideo?.let {
-            String.format("%.1fs / %.1fs (paused=%s)", it.currentTimeSeconds, it.durationSeconds, it.paused)
+            String.format(Locale.US, "%.1fs / %.1fs (paused=%s)", it.currentTimeSeconds, it.durationSeconds, it.paused)
         } ?: "no-video-element"
         return buildString {
             appendLine("sanitizedPageUrl=$pageUrl")

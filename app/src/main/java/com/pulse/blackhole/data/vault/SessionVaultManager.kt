@@ -61,7 +61,7 @@ class SessionVaultManager(
                 recreated.edit()
                     .putString(KEY_COOKIES_CONTENT, recoveredFromBackup)
                     .putLong(KEY_LAST_SAVED_MS, System.currentTimeMillis())
-                    .commit()
+                    .apply()
             }
             recreated
         }
@@ -78,7 +78,7 @@ class SessionVaultManager(
             sharedPreferences.edit()
                 .putString(KEY_COOKIES_CONTENT, normalized)
                 .putLong(KEY_LAST_SAVED_MS, System.currentTimeMillis())
-                .commit()
+                .apply()
             writeToEncryptedBackupFile(normalized)
         }
     }

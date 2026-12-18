@@ -93,6 +93,7 @@ import com.example.util.formatByteSize
 import com.example.vault.instagram.InstagramDownloadUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -874,5 +875,5 @@ private fun formatIgDuration(seconds: Double): String {
     val total = seconds.roundToInt().coerceAtLeast(0)
     val mins = total / 60
     val secs = total % 60
-    return String.format("%02d:%02d", mins, secs)
+    return String.format(Locale.US, "%02d:%02d", mins, secs)
 }

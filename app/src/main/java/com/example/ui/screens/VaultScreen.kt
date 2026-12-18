@@ -165,12 +165,13 @@ fun VaultScreen(
         }
     }
 
-    // Auto-lock on genuine backgrounding/leaving screen while keeping external system flows unlocked
+    // Auto-lock on genuine backgrounding/leaving screen while keeping external system flows and config changes unlocked
     DisposableEffect(lifecycleOwner, vaultViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> {
-                    if (!vaultViewModel.isAwaitingExternalSystemFlow()) {
+                    val isChangingConfig = context.findActivity()?.isChangingConfigurations == true
+                    if (!isChangingConfig && !vaultViewModel.isAwaitingExternalSystemFlow()) {
                         vaultViewModel.lockVaultNow()
                     }
                 }
@@ -184,7 +185,9 @@ fun VaultScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            vaultViewModel.lockVaultNow()
+            if (context.findActivity()?.isChangingConfigurations != true) {
+                vaultViewModel.lockVaultNow()
+            }
         }
     }
 
@@ -330,11 +333,8 @@ fun VaultScreen(
                 true
             }.getOrDefault(false) ||
             runCatching {
-                val pickIntent = Intent(
-                    Intent.ACTION_PICK,
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                ).apply {
-                    type = "image/*"
+                val pickIntent = Intent(Intent.ACTION_PICK).apply {
+                    setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 vaultCoverLegacyPickerLauncher.launch(pickIntent)

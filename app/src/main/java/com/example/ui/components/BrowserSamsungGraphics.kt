@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.ClickableText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -52,21 +51,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.SamsungAuroraCyan
-import com.example.ui.theme.SamsungAuroraLavender
-import com.example.ui.theme.SamsungAuroraMist
 import com.example.ui.theme.SamsungAuroraPeriwinkle
-import com.example.ui.theme.SamsungAuroraPink
 import com.example.ui.theme.SamsungOnboardBottom
-import com.example.ui.theme.SamsungOnboardContinueBg
 import com.example.ui.theme.SamsungOnboardMid
 import com.example.ui.theme.SamsungOnboardTitleInk
 import com.example.ui.theme.SamsungOnboardTop
@@ -74,10 +71,7 @@ import com.example.ui.theme.SamsungOrbBlue
 import com.example.ui.theme.SamsungOrbCyan
 import com.example.ui.theme.SamsungOrbViolet
 import com.example.ui.theme.SamsungVaultAuroraCyan
-import com.example.ui.theme.SamsungVaultAuroraLavender
-import com.example.ui.theme.SamsungVaultAuroraMist
 import com.example.ui.theme.SamsungVaultAuroraPeriwinkle
-import com.example.ui.theme.SamsungVaultAuroraViolet
 
 @Composable
 internal fun SamsungAuroraHomeBackground(
@@ -424,47 +418,43 @@ internal fun BrowserOnboardingScreen(
                         }
                     }
 
+                    val linkStyle = TextLinkStyles(
+                        style = SpanStyle(
+                            color = SamsungOrbCyan,
+                            fontWeight = FontWeight.Bold,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    )
                     val legalAnnotated = buildAnnotatedString {
                         append("By continuing, you agree to the ")
-                        pushStringAnnotation(tag = "TERMS", annotation = "Terms and Conditions")
-                        withStyle(
-                            SpanStyle(
-                                color = SamsungOrbCyan,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = TextDecoration.Underline,
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = "TERMS",
+                                styles = linkStyle,
+                                linkInteractionListener = { activeLegalDialogTitle = "Terms and Conditions" },
                             ),
                         ) {
                             append("Terms and Conditions")
                         }
-                        pop()
                         append(" and ")
-                        pushStringAnnotation(tag = "PRIVACY", annotation = "Privacy Notice")
-                        withStyle(
-                            SpanStyle(
-                                color = SamsungOrbCyan,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = TextDecoration.Underline,
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                tag = "PRIVACY",
+                                styles = linkStyle,
+                                linkInteractionListener = { activeLegalDialogTitle = "Privacy Notice" },
                             ),
                         ) {
                             append("Privacy Notice.")
                         }
-                        pop()
                     }
 
-                    @Suppress("DEPRECATION")
-                    ClickableText(
+                    Text(
                         text = legalAnnotated,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 13.5.sp,
                             lineHeight = 19.sp,
                             color = Color(0xFFB5C0D4),
                         ),
-                        onClick = { offset ->
-                            legalAnnotated.getStringAnnotations(offset, offset)
-                                .firstOrNull()?.let { ann ->
-                                    activeLegalDialogTitle = ann.item
-                                }
-                        },
                     )
                 }
             }
