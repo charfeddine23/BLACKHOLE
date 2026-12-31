@@ -25,6 +25,7 @@ import com.example.vault.data.VaultCipher
 import com.example.vault.data.VaultHeaderMetadata
 import com.example.vault.data.VaultStorageMode
 import com.example.vault.data.VaultTransferStage
+import com.example.vault.data.deleteEntry
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol

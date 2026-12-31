@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
 import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -17,15 +15,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,21 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,7 +38,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -68,31 +46,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.engine.extractor.InstagramUrlHelper
-import com.example.ui.components.DownloadedVideosBrowserPanel
-import com.example.ui.components.FloatingBlackholeDownloadOverlay
-import com.example.ui.components.InstagramResolverSheet
-import com.example.ui.components.PreDownloadInspectorSheet
-import com.example.ui.components.collectLiveWebViewMediaCandidates
 import com.example.ui.components.rememberSafeScreenInsets
-import com.example.ui.theme.ChromeSilver
-import com.example.ui.theme.CrimsonAlert
-import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassStrokeBright
-import com.example.ui.theme.MutedSlate
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.PhotosMosaicBg
 import com.example.ui.theme.PlasmaViolet
 import com.example.ui.viewmodel.BlackholeViewModel
 import com.example.vault.browser.EphemeralSessionManager
@@ -100,9 +63,38 @@ import com.example.vault.browser.VaultInspectorUiState
 import com.example.vault.browser.VaultWebViewInspector
 import com.example.vault.data.VaultCategory
 import com.example.vault.instagram.InstagramDownloadUiState
-import com.example.vault.ui.VaultUiState
 import com.example.vault.ui.VaultViewModel
 import kotlinx.coroutines.launch
+
+import com.example.vault.ui.closeDevicePicker
+import com.example.vault.ui.closePlayer
+import com.example.vault.ui.clearPickerSelection
+import com.example.vault.ui.clearVaultCover
+import com.example.vault.ui.consumePendingMediaDeleteSender
+import com.example.vault.ui.deleteActivePlayback
+import com.example.vault.ui.deleteEntries
+import com.example.vault.ui.deleteEntry
+import com.example.vault.ui.dismissPendingUnremovedOriginals
+import com.example.vault.ui.dismissStatus
+import com.example.vault.ui.moveMediaToVault
+import com.example.vault.ui.moveSelectedDeviceItemsToVault
+import com.example.vault.ui.navigateToDeviceDirectory
+import com.example.vault.ui.navigateUpDeviceDirectory
+import com.example.vault.ui.openDevicePicker
+import com.example.vault.ui.openEntry
+import com.example.vault.ui.reportStatusError
+import com.example.vault.ui.restoreActivePlayback
+import com.example.vault.ui.restoreEntries
+import com.example.vault.ui.restoreEntry
+import com.example.vault.ui.retryDeletePendingOriginals
+import com.example.vault.ui.revertToInternalVaultStorage
+import com.example.vault.ui.selectPhoneDownloadsVaultStorage
+import com.example.vault.ui.selectSafExternalFolder
+import com.example.vault.ui.setDevicePickerBrowseMode
+import com.example.vault.ui.setNoScreenshotEnabled
+import com.example.vault.ui.setVaultCover
+import com.example.vault.ui.togglePickerSelection
+import com.example.vault.ui.cancelActiveTransfer
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -683,141 +675,22 @@ fun VaultScreen(
                         }
                     }
                     uiState.isPrivateBrowserOpen -> {
-                        DownloadedVideosBrowserPanel(
-                        syncedDomains = vaultSyncedDomains,
-                        storedCookieCount = vaultStoredCookieCount,
-                        isPermanentCookieLock = vaultPermanentCookieLock,
-                        statusMessage = vaultBrowserStatusMessage,
-                        onAutoSyncCookies = { url -> vaultViewModel.syncVaultBrowserSession(url, silent = true) },
-                        onManualSyncCookies = { url -> vaultViewModel.syncVaultBrowserSession(url, silent = false) },
-                        onRestoreCookiesToBrowser = vaultViewModel::activateVaultBrowserCookies,
-                        onTogglePermanentCookieLock = vaultViewModel::toggleVaultPermanentCookieLock,
-                        onClearCookies = vaultViewModel::clearVaultBrowserCookies,
-                        onPullCurrentPage = { pageUrl ->
-                            if (InstagramUrlHelper.isInstagramMediaUrl(pageUrl)) {
-                                vaultViewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
-                            } else {
-                                vaultViewModel.inspectCurrentPage(pageUrl = pageUrl)
-                            }
-                        },
-                        webViewMonitor = vaultWebViewMonitor,
-                        ephemeralSessionManager = ephemeralSessionManager,
-                        rateLimiterStatus = rateLimiterStatus,
-                        onPullCurrentPageWithMedia = { pageUrl, liveWebView, sniffedVideos, sniffedAudios, snapshot, interceptedMedia ->
-                            val isInstagramPost = InstagramUrlHelper.isInstagramMediaUrl(pageUrl)
-                            browserScope.launch {
-                                val freshCapture = if (liveWebView != null) {
-                                    vaultWebViewInspector.captureFreshPlaybackSnapshot(liveWebView, pageUrl)
-                                } else {
-                                    null
-                                }
-                                val domUrls = (snapshot?.domCandidateUrls.orEmpty() + freshCapture?.domCandidateUrls.orEmpty()).distinct()
-                                val hasLiveStreams = sniffedVideos.isNotEmpty() ||
-                                    interceptedMedia.any { !it.isLikelyAd } ||
-                                    domUrls.any { !it.startsWith("blob:", ignoreCase = true) }
-                                if (isInstagramPost && !hasLiveStreams) {
-                                    vaultViewModel.openInstagramResolverSheet(initialUrl = pageUrl, autoResolve = true)
-                                } else {
-                                    if (isInstagramPost && vaultPermanentCookieLock) {
-                                        vaultViewModel.syncVaultBrowserSession(pageUrl, silent = true)
-                                    }
-                                    vaultViewModel.inspectCurrentPage(
-                                        pageUrl = pageUrl,
-                                        snapshot = freshCapture,
-                                        domVideoUrls = domUrls,
-                                        sniffedVideoUrls = sniffedVideos,
-                                        sniffedAudioUrls = sniffedAudios,
-                                        interceptedMedia = interceptedMedia,
-                                    )
-                                }
-                            }
-                        },
-                        onExitBrowser = vaultViewModel::closePrivateBrowser,
-                        onDismissStatus = vaultViewModel::clearVaultBrowserStatusMessage,
-                        onBindWebViewRef = { wv -> vaultBrowserWebViewRef = wv },
-                        isVaultPrivateBrowser = true,
-                        enableEditableSpeedDials = true,
-                        exitButtonLabel = "Vault",
-                        onBeforeExternalFlow = vaultViewModel::beginExternalSystemFlow,
-                        onDirectDownloadIntercepted = { dlUrl, mimetype ->
-                            val activeWv = vaultBrowserWebViewRef
-                            val pageUrl = activeWv?.url?.takeIf { it.startsWith("http", ignoreCase = true) } ?: dlUrl
-                            browserScope.launch {
-                                val freshCapture = if (activeWv != null) {
-                                    vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWv, pageUrl)
-                                } else {
-                                    null
-                                }
-                                val directRequest = com.example.vault.browser.InterceptedMediaRequest(
-                                    url = dlUrl,
-                                    pageUrl = pageUrl,
-                                    referer = pageUrl,
-                                    mimeHint = mimetype.orEmpty(),
-                                    mediaKind = com.example.vault.browser.InterceptedMediaKind.VIDEO_DIRECT,
-                                    capturedAtMs = System.currentTimeMillis(),
-                                    isLikelyAd = false,
-                                )
-                                vaultViewModel.inspectCurrentPage(
-                                    pageUrl = pageUrl,
-                                    snapshot = freshCapture,
-                                    domVideoUrls = freshCapture?.domCandidateUrls.orEmpty().distinct(),
-                                    sniffedVideoUrls = listOf(dlUrl),
-                                    interceptedMedia = listOf(directRequest),
-                                )
-                            }
-                            true
-                        },
-                        viewportOverlayContent = { currentPageUrl, isHomeTab, activeWebView, sniffedVideos, sniffedAudios, getInterceptedMedia ->
-                            FloatingBlackholeDownloadOverlay(
-                                downloadState = uiState.browserDownloadState,
-                                sniffedCandidatesCount = if (isHomeTab) 0 else sniffedVideos.size,
-                                isPageActive = !isHomeTab,
-                                activeDetectedVideo = if (isHomeTab) null else activeDetectedVideo,
-                                rateLimiterStatus = rateLimiterStatus,
-                                onTapBlackhole = {
-                                    val isInstagramPost = !isHomeTab &&
-                                        InstagramUrlHelper.isInstagramMediaUrl(currentPageUrl)
-                                    val capturedIntercepted = if (isHomeTab) emptyList() else getInterceptedMedia()
-                                    browserScope.launch {
-                                        val freshCapture = if (!isHomeTab && activeWebView != null) {
-                                            vaultWebViewInspector.captureFreshPlaybackSnapshot(activeWebView, currentPageUrl)
-                                        } else {
-                                            null
-                                        }
-                                        val domUrls = freshCapture?.domCandidateUrls.orEmpty().distinct()
-                                        val hasLiveStreams = sniffedVideos.isNotEmpty() ||
-                                            capturedIntercepted.any { !it.isLikelyAd } ||
-                                            !activeDetectedVideo?.bestDirectHttpUrl.isNullOrBlank() ||
-                                            domUrls.any { !it.startsWith("blob:", ignoreCase = true) }
-                                        if (isInstagramPost && !hasLiveStreams) {
-                                            vaultViewModel.openInstagramResolverSheet(
-                                                initialUrl = currentPageUrl,
-                                                autoResolve = true,
-                                            )
-                                        } else {
-                                            if (isInstagramPost && vaultPermanentCookieLock) {
-                                                vaultViewModel.syncVaultBrowserSession(currentPageUrl, silent = true)
-                                            }
-                                            vaultViewModel.inspectCurrentPage(
-                                                pageUrl = currentPageUrl,
-                                                snapshot = freshCapture,
-                                                domVideoUrls = domUrls,
-                                                sniffedVideoUrls = sniffedVideos,
-                                                sniffedAudioUrls = sniffedAudios,
-                                                interceptedMedia = capturedIntercepted,
-                                            )
-                                        }
-                                    }
-                                },
-                                onSelectCandidate = vaultViewModel::downloadSelectedCandidate,
-                                onCancelDownload = vaultViewModel::cancelBrowserDownload,
-                                onDismissStatus = vaultViewModel::dismissBrowserDownloadStatus,
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("vault_private_browser_panel"),
-                    )
+                        VaultPrivateBrowserHost(
+                            uiState = uiState,
+                            vaultViewModel = vaultViewModel,
+                            vaultSyncedDomains = vaultSyncedDomains,
+                            vaultStoredCookieCount = vaultStoredCookieCount,
+                            vaultPermanentCookieLock = vaultPermanentCookieLock,
+                            vaultBrowserStatusMessage = vaultBrowserStatusMessage,
+                            vaultWebViewMonitor = vaultWebViewMonitor,
+                            ephemeralSessionManager = ephemeralSessionManager,
+                            rateLimiterStatus = rateLimiterStatus,
+                            vaultWebViewInspector = vaultWebViewInspector,
+                            activeDetectedVideo = activeDetectedVideo,
+                            browserScope = browserScope,
+                            getWebViewRef = { vaultBrowserWebViewRef },
+                            onBindWebViewRef = { wv -> vaultBrowserWebViewRef = wv },
+                        )
                 }
                 activeCategory == null -> {
                     VaultHomeCategoriesDashboard(
@@ -870,113 +743,25 @@ fun VaultScreen(
                 }
             }
 
-            if (!uiState.isLocked && showVaultSettings) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = safeInsets.top),
-                ) {
-                    VaultSettingsOverlay(
-                        uiState = uiState,
-                        noScreenshotEnabled = noScreenshotEnabled,
-                        onToggleNoScreenshot = vaultViewModel::setNoScreenshotEnabled,
-                        onLockVaultNow = vaultViewModel::lockVaultNow,
-                        onRequestMediaPermission = requestMediaAccessPermission,
-                        onRequestAllFilesAccess = requestAllFilesAccess,
-                        onSelectInternalStorage = vaultViewModel::revertToInternalVaultStorage,
-                        onSelectSafFolder = {
-                            vaultViewModel.beginExternalSystemFlow()
-                            val launched = runCatching {
-                                openTreeLauncher.launch(null)
-                                true
-                            }.getOrDefault(false)
-                            if (!launched) {
-                                vaultViewModel.endExternalSystemFlow()
-                                vaultViewModel.reportStatusError("Unable to open folder picker on this device.")
-                            }
-                        },
-                        onSelectPhoneDownloadsStorage = vaultViewModel::selectPhoneDownloadsVaultStorage,
-                        onDismissStatus = vaultViewModel::dismissStatus,
-                        onClose = { showVaultSettings = false },
-                    )
-                }
-            }
-
-            if (!uiState.isLocked && uiState.devicePicker.isOpen) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = safeInsets.top, bottom = safeInsets.bottom),
-                ) {
-                    VaultDevicePickerSheet(
-                        pickerState = uiState.devicePicker,
-                        hasMediaAccess = uiState.hasMediaAccess,
-                        hasAllFilesAccess = uiState.hasAllFilesAccess,
-                        onClose = vaultViewModel::closeDevicePicker,
-                        onNavigateUpDirectory = { vaultViewModel.navigateUpDeviceDirectory() },
-                        onOpenDirectory = vaultViewModel::navigateToDeviceDirectory,
-                        onSwitchBrowseMode = vaultViewModel::setDevicePickerBrowseMode,
-                        onToggleSelect = vaultViewModel::togglePickerSelection,
-                        onClearSelection = vaultViewModel::clearPickerSelection,
-                        onConfirmMoveSelected = vaultViewModel::moveSelectedDeviceItemsToVault,
-                        onRequestMediaPermission = requestMediaAccessPermission,
-                        onRequestAllFilesAccess = requestAllFilesAccess,
-                        onOpenSystemPickerFallback = {
-                            launchSystemPickerFallback(
-                                uiState.devicePicker.category,
-                                uiState.devicePicker.browseFoldersMode,
-                            )
-                        },
-                    )
-                }
-            }
-
-            if (uiState.activePlayback?.category == VaultCategory.FILES) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = safeInsets.top),
-                ) {
-                    VaultProtectedFileViewer(
-                        session = uiState.activePlayback!!,
-                        cipher = vaultViewModel.getCipher(),
-                        noScreenshotEnabled = noScreenshotEnabled,
-                        onBeforeExternalOpen = vaultViewModel::beginExternalSystemFlow,
-                        onReportOpenError = vaultViewModel::reportStatusError,
-                        onRestore = vaultViewModel::restoreActivePlayback,
-                        onDelete = vaultViewModel::deleteActivePlayback,
-                        onClose = vaultViewModel::closePlayer,
-                    )
-                }
-            }
-
-            if (inspectorState !is VaultInspectorUiState.Idle) {
-                PreDownloadInspectorSheet(
-                    state = inspectorState,
-                    ytDlpBackendUrl = ytDlpBackendUrl,
-                    onSelectCandidate = vaultViewModel::selectInspectorCandidate,
-                    onReInspectUrl = vaultViewModel::reInspectManualUrl,
-                    onConfirmDownload = vaultViewModel::confirmInspectorDownload,
-                    onSaveYtDlpBackendUrl = vaultViewModel::setYtDlpBackendUrl,
-                    onCancelOrDismiss = vaultViewModel::dismissInspector,
-                    rateLimiterStatus = rateLimiterStatus,
-                )
-            }
-
-            if (showInstagramSheet) {
-                InstagramResolverSheet(
-                    initialUrl = instagramSheetUrl,
-                    state = instagramDownloadState,
-                    cooldownRemainingSec = instagramCooldownSec,
-                    backendBaseUrl = ytDlpBackendUrl,
-                    onResolveUrl = vaultViewModel::resolveInstagramUrl,
-                    onSelectCarouselItem = vaultViewModel::selectInstagramCarouselItem,
-                    onDownloadToVault = vaultViewModel::downloadInstagramPreviewToVault,
-                    onCancelDownload = vaultViewModel::cancelInstagramDownload,
-                    onSaveBackendBaseUrl = vaultViewModel::setYtDlpBackendUrl,
-                    onDismiss = vaultViewModel::dismissInstagramResolverSheet,
-                )
-            }
+            VaultOverlaysHost(
+                uiState = uiState,
+                vaultViewModel = vaultViewModel,
+                safeInsets = safeInsets,
+                showVaultSettings = showVaultSettings,
+                onDismissVaultSettings = { showVaultSettings = false },
+                noScreenshotEnabled = noScreenshotEnabled,
+                requestMediaAccessPermission = requestMediaAccessPermission,
+                requestAllFilesAccess = requestAllFilesAccess,
+                openTreeLauncher = openTreeLauncher,
+                launchSystemPickerFallback = launchSystemPickerFallback,
+                inspectorState = inspectorState,
+                ytDlpBackendUrl = ytDlpBackendUrl,
+                rateLimiterStatus = rateLimiterStatus,
+                showInstagramSheet = showInstagramSheet,
+                instagramSheetUrl = instagramSheetUrl,
+                instagramDownloadState = instagramDownloadState,
+                instagramCooldownSec = instagramCooldownSec,
+            )
             }
 
             // Fullscreen edge-to-edge swipeable Google Photos media pager for Photos & Videos
@@ -1009,251 +794,4 @@ fun VaultScreen(
             }
         }
     }
-}
-
-@Composable
-private fun VaultLockedGate(
-    uiState: VaultUiState,
-    noScreenshotEnabled: Boolean,
-    biometricMessage: String?,
-    onBack: () -> Unit,
-    onTriggerBiometric: () -> Unit,
-    onDismissStatus: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("vault_back_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Back",
-                    tint = ChromeSilver,
-                )
-            }
-
-            Surface(
-                color = EmeraldPulse.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(0.8.dp, EmeraldPulse.copy(alpha = 0.55f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Shield,
-                        contentDescription = null,
-                        tint = EmeraldPulse,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (noScreenshotEnabled) "FLAG_SECURE · BIOMETRIC ONLY" else "BIOMETRIC PROTECTED",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldPulse,
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(52.dp))
-
-        Surface(
-            color = com.example.ui.theme.PhotosSurfaceDark,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(0.9.dp, com.example.ui.theme.PhotosOutlineSubtle),
-            modifier = Modifier.widthIn(max = 460.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    com.example.ui.theme.PhotosAccentBlue.copy(alpha = 0.25f),
-                                    com.example.ui.theme.PhotosAccentBlueContainer.copy(alpha = 0.45f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Fingerprint,
-                        contentDescription = "Biometric Vault Lock",
-                        tint = com.example.ui.theme.PhotosAccentBlue,
-                        modifier = Modifier.size(44.dp),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Text(
-                    text = "Protected Vault",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = com.example.ui.theme.PhotosTextPrimary,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = if (noScreenshotEnabled) {
-                        "Biometric Locked · FLAG_SECURE\nAuthenticate to view and protect your private media"
-                    } else {
-                        "Biometric Locked\nAuthenticate to view and protect your private media"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = com.example.ui.theme.PhotosTextSecondary,
-                    textAlign = TextAlign.Center,
-                )
-
-                if (!biometricMessage.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = biometricMessage,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PlasmaViolet,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-
-                uiState.statusMessage?.takeIf { it.isNotBlank() }?.let { status ->
-                    val statusColor = if (uiState.isErrorStatus) CrimsonAlert else EmeraldPulse
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Surface(
-                        color = statusColor.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.85.dp, statusColor.copy(alpha = 0.55f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onDismissStatus() }
-                            .testTag("vault_locked_status_banner"),
-                    ) {
-                        Text(
-                            text = status,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = statusColor,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(22.dp))
-
-                Button(
-                    onClick = onTriggerBiometric,
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = com.example.ui.theme.PhotosAccentBlue,
-                        contentColor = com.example.ui.theme.PhotosOnAccentBlue,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .testTag("vault_biometric_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Fingerprint,
-                        contentDescription = "Unlock with biometric",
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Unlock with Biometrics",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    )
-                }
-
-            }
-        }
-    }
-}
-
-internal fun buildAllFilesAccessSettingIntents(packageName: String): List<Intent> {
-    val packageUri = Uri.parse("package:$packageName")
-    val fromPartsUri = Uri.fromParts("package", packageName, null)
-    val list = mutableListOf<Intent>()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        list += Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri)
-        list += Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-            data = fromPartsUri
-        }
-        list += Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-        list += Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-    }
-    list += buildAppDetailsSettingIntents(packageName)
-    return list
-}
-
-internal fun buildAppDetailsSettingIntents(packageName: String): List<Intent> {
-    val packageUri = Uri.parse("package:$packageName")
-    return listOf(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri),
-        Intent("miui.intent.action.APP_PERM_EDITOR").apply {
-            putExtra("extra_pkgname", packageName)
-        },
-        Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS),
-        Intent(Settings.ACTION_SETTINGS),
-    )
-}
-
-internal fun launchSystemSettingsCandidates(
-    context: Context,
-    candidates: List<Intent>,
-): Boolean {
-    val activity = context.findActivity()
-    val appContext = context.applicationContext ?: context
-    for (candidate in candidates) {
-        val launchedFromActivity = if (activity != null) {
-            runCatching {
-                activity.startActivity(Intent(candidate))
-                true
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-        if (launchedFromActivity) return true
-
-        val launchedNewTask = runCatching {
-            appContext.startActivity(Intent(candidate).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            true
-        }.getOrDefault(false)
-        if (launchedNewTask) return true
-    }
-    return false
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
-private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
-    is FragmentActivity -> this
-    is ContextWrapper -> baseContext.findFragmentActivity()
-    else -> null
 }

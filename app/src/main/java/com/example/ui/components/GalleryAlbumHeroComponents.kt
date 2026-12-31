@@ -359,7 +359,7 @@ internal fun GalleryAlbumFloatingTopBar(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterEnd,
         ) {
-            val collapsedWidth = minOf(maxWidth, 152.dp)
+            val collapsedWidth = minOf(maxWidth, 160.dp)
             val currentWidth = lerp(collapsedWidth, maxWidth, clampedProgress)
             val containerBg = lerpColor(
                 GalleryFloatingCapsuleBg,

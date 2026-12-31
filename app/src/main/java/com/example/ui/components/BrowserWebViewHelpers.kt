@@ -9,6 +9,32 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
 
+import android.content.ClipData
+import android.content.Intent
+import android.webkit.CookieManager
+import com.example.engine.network.ClientSpoofer
+import com.example.vault.browser.SafeWebViewConfig
+import java.util.UUID
+
+internal const val HOME_TAB_URL = "about:blackhole-home"
+
+internal enum class BrowserSubTray {
+    FIND,
+}
+
+internal data class BrowserTabState(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "New Tab",
+    val url: String = HOME_TAB_URL,
+    val progress: Int = 0,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val isIncognito: Boolean = false,
+) {
+    val isHome: Boolean get() = url == HOME_TAB_URL
+}
+
+
 internal const val UNLOCK_VIEWPORT_JS = """
 (function(){
   try {
@@ -295,4 +321,161 @@ internal fun extractClipboardDetectedLink(context: Context): String? {
             (hasHttpScheme || android.util.Patterns.WEB_URL.matcher(text).matches())
         if (isSingleTokenUrl) text else null
     }.getOrNull()
+}
+
+internal fun resolveDesktopModeUrl(url: String, desktop: Boolean): String {
+    if (!desktop) return url
+    return when {
+        url.startsWith("https://m.youtube.com", ignoreCase = true) ->
+            url.replaceFirst("https://m.youtube.com", "https://www.youtube.com", ignoreCase = true)
+        url.startsWith("https://m.facebook.com", ignoreCase = true) ->
+            url.replaceFirst("https://m.facebook.com", "https://www.facebook.com", ignoreCase = true)
+        url.startsWith("https://m.twitch.tv", ignoreCase = true) ->
+            url.replaceFirst("https://m.twitch.tv", "https://www.twitch.tv", ignoreCase = true)
+        else -> url
+    }
+}
+
+internal fun applyWebViewDesktopSettings(wv: WebView, desktop: Boolean) {
+    wv.settings.apply {
+        userAgentString = if (desktop) {
+            ClientSpoofer.CHROME_DESKTOP_USER_AGENT
+        } else {
+            SafeWebViewConfig.resolveConsistentUserAgent(wv.context)
+        }
+        useWideViewPort = true
+        loadWithOverviewMode = true
+    }
+}
+
+internal fun clearSiteCookiesForOrigin(targetUrl: String): String? {
+    return runCatching {
+        val cm = CookieManager.getInstance()
+        val parsed = Uri.parse(targetUrl)
+        val scheme = parsed.scheme ?: "https"
+        val host = parsed.host?.removePrefix("www.") ?: return null
+        val origins = listOf("$scheme://$host", "$scheme://www.$host", "$scheme://.$host")
+        origins.forEach { origin ->
+            val raw = cm.getCookie(origin)
+            if (!raw.isNullOrBlank()) {
+                raw.split(";").forEach { cookiePair ->
+                    val name = cookiePair.substringBefore("=").trim()
+                    if (name.isNotEmpty()) {
+                        cm.setCookie(origin, "$name=; Max-Age=0; Path=/")
+                    }
+                }
+            }
+        }
+        cm.flush()
+        host
+    }.getOrNull()
+}
+
+internal fun shareBrowserLink(context: Context, urlToShare: String, title: String, onBeforeExternalFlow: () -> Unit) {
+    if (urlToShare == HOME_TAB_URL || urlToShare.isBlank()) return
+    runCatching {
+        onBeforeExternalFlow()
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, urlToShare)
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Share Link"))
+    }
+}
+
+internal fun copyBrowserLink(context: Context, urlToCopy: String): Boolean {
+    if (urlToCopy == HOME_TAB_URL || urlToCopy.isBlank()) return false
+    return runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("URL", urlToCopy))
+        true
+    }.getOrDefault(false)
+}
+
+internal fun captureBrowserTabThumbnail(
+    tabId: String,
+    wv: WebView?,
+    tabThumbnails: MutableMap<String, android.graphics.Bitmap>,
+    activeTabId: String?,
+) {
+    if (wv == null) return
+    val w = wv.width
+    val h = wv.height
+    if (w <= 0 || h <= 0) return
+    runCatching {
+        val targetWidth = 320
+        val scale = (targetWidth.toFloat() / w.toFloat()).coerceAtMost(1f)
+        val targetHeight = (h * scale).toInt().coerceIn(120, 680)
+        val bmp = android.graphics.Bitmap.createBitmap(targetWidth, targetHeight, android.graphics.Bitmap.Config.RGB_565)
+        val canvas = android.graphics.Canvas(bmp)
+        canvas.scale(scale, scale)
+        canvas.translate(-wv.scrollX.toFloat(), -wv.scrollY.toFloat())
+        wv.draw(canvas)
+        if (tabThumbnails.size >= 10 && !tabThumbnails.containsKey(tabId)) {
+            val evictKey = tabThumbnails.keys.firstOrNull { it != activeTabId && it != tabId }
+                ?: tabThumbnails.keys.firstOrNull { it != tabId }
+            if (evictKey != null) {
+                tabThumbnails.remove(evictKey)
+            }
+        }
+        tabThumbnails[tabId] = bmp
+    }
+}
+
+internal fun enqueueBrowserSystemDownload(
+    context: Context,
+    browserPrefs: com.example.data.local.BrowserPreferencesStore,
+    isVaultPrivateBrowser: Boolean,
+    dlUrl: String,
+    userAgent: String? = null,
+    contentDisposition: String? = null,
+    mimetype: String? = null,
+): String {
+    val fileName = android.webkit.URLUtil.guessFileName(dlUrl, contentDisposition, mimetype)
+        .ifBlank { "download.bin" }
+    val queued = runCatching {
+        val req = android.app.DownloadManager.Request(Uri.parse(dlUrl)).apply {
+            setTitle(fileName)
+            if (!mimetype.isNullOrBlank()) setMimeType(mimetype)
+            if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
+            val cookies = CookieManager.getInstance().getCookie(dlUrl)
+            if (!cookies.isNullOrBlank()) addRequestHeader("Cookie", cookies)
+            setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
+        }
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        dm.enqueue(req)
+        true
+    }.getOrDefault(false)
+    return if (queued) {
+        browserPrefs.recordBrowserDownload(
+            fileName = fileName,
+            url = dlUrl,
+            mimeType = mimetype.orEmpty(),
+            statusLabel = "Downloading",
+            isVaultProtected = isVaultPrivateBrowser,
+        )
+        "Downloading: $fileName"
+    } else {
+        "Failed to start download"
+    }
+}
+
+internal fun applyWebViewZoom(wv: WebView?, targetPercent: Int): Int {
+    val clamped = targetPercent.coerceIn(50, 250)
+    if (wv != null) {
+        wv.evaluateJavascript(UNLOCK_VIEWPORT_JS, null)
+        wv.evaluateJavascript("document.documentElement.style.zoom = '${clamped}%';", null)
+    }
+    return clamped
+}
+
+internal fun resetWebViewZoom(wv: WebView?) {
+    if (wv == null) return
+    wv.evaluateJavascript("document.documentElement.style.zoom = '100%';", null)
+    var guard = 0
+    while (wv.zoomOut() && guard < 16) {
+        guard++
+    }
 }

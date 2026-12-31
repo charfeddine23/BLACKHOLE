@@ -13,6 +13,12 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.UUID
 
+import com.example.engine.extractor.deriveTitleFromUrl
+import com.example.engine.extractor.inferResolutionHeight
+import com.example.engine.extractor.looksLikeDownloadableVideoUrl
+import com.example.engine.extractor.looksLikeHlsUrl
+import com.example.engine.extractor.resolveMimeType
+
 data class ResolvedMediaCandidate(
     val id: String = UUID.randomUUID().toString(),
     val stream: ExtractedStream,

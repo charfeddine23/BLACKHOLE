@@ -122,3 +122,30 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
 }
+
+val checkMaxFileLines = tasks.register("checkMaxFileLines") {
+  group = "verification"
+  description = "Fails the build if any Kotlin source file under app/src exceeds 800 lines."
+  val maxLines = 800
+  val projectDirFile = layout.projectDirectory.asFile
+  val srcDir = layout.projectDirectory.dir("src").asFile
+  doLast {
+    val offenders = srcDir
+      .walkTopDown()
+      .filter { it.isFile && it.extension == "kt" }
+      .map { file -> file to file.useLines { it.count() } }
+      .filter { (_, count) -> count > maxLines }
+      .sortedByDescending { it.second }
+      .toList()
+    if (offenders.isNotEmpty()) {
+      val report = offenders.joinToString("\n") { (file, count) ->
+        "  - ${file.relativeTo(projectDirFile)}: $count lines (max $maxLines)"
+      }
+      throw GradleException("File line-count rule violated (max $maxLines lines per .kt file):\n$report")
+    }
+  }
+}
+
+tasks.named("preBuild").configure {
+  dependsOn(checkMaxFileLines)
+}

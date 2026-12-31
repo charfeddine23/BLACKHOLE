@@ -107,23 +107,23 @@ data class VaultUiState(
 
 class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val appPreferences = AppPreferences.getInstance(application)
-    private val clipboardDetector = ClipboardDetector(application.applicationContext)
-    private val vaultCipher = VaultCipher(application.applicationContext)
-    private val repository = SafVaultRepository(application.applicationContext, vaultCipher)
-    private val deviceBrowser = DeviceMediaBrowser(application.applicationContext)
-    private val requestRateLimiter = RequestRateLimiter()
-    private val vaultCookieVault = CookieVaultManager.getInstance(
+    internal val appPreferences = AppPreferences.getInstance(application)
+    internal val clipboardDetector = ClipboardDetector(application.applicationContext)
+    internal val vaultCipher = VaultCipher(application.applicationContext)
+    internal val repository = SafVaultRepository(application.applicationContext, vaultCipher)
+    internal val deviceBrowser = DeviceMediaBrowser(application.applicationContext)
+    internal val requestRateLimiter = RequestRateLimiter()
+    internal val vaultCookieVault = CookieVaultManager.getInstance(
         context = application.applicationContext,
         profile = BrowserProfile.VAULT,
     )
-    private val vaultWebViewSniffer by lazy {
+    internal val vaultWebViewSniffer by lazy {
         com.example.engine.extractor.WebViewStreamSniffer(
             application.applicationContext,
             vaultCookieVault,
         )
     }
-    private val vaultInstagramDownloader = InstagramVaultDownloader(
+    internal val vaultInstagramDownloader = InstagramVaultDownloader(
         context = application.applicationContext,
         vaultRepository = repository,
         backendBaseUrlProvider = { appPreferences.ytDlpBackendUrl.value },
@@ -135,19 +135,19 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     val vaultSyncedDomains: StateFlow<List<String>> = vaultCookieVault.syncedDomains
     val vaultStoredCookieCount: StateFlow<Int> = vaultCookieVault.storedCookieCount
     val vaultPermanentCookieLock: StateFlow<Boolean> = vaultCookieVault.keepForeverEnabled
-    private val _vaultBrowserStatusMessage = MutableStateFlow<String?>(null)
+    internal val _vaultBrowserStatusMessage = MutableStateFlow<String?>(null)
     val vaultBrowserStatusMessage: StateFlow<String?> = _vaultBrowserStatusMessage.asStateFlow()
 
     val instagramDownloadState: StateFlow<InstagramDownloadUiState> = vaultInstagramDownloader.state
     val instagramCooldownSec: StateFlow<Int> = vaultInstagramDownloader.cooldownRemainingSec
 
-    private val _showInstagramSheet = MutableStateFlow(false)
+    internal val _showInstagramSheet = MutableStateFlow(false)
     val showInstagramSheet: StateFlow<Boolean> = _showInstagramSheet.asStateFlow()
 
-    private val _instagramSheetUrl = MutableStateFlow("")
+    internal val _instagramSheetUrl = MutableStateFlow("")
     val instagramSheetUrl: StateFlow<String> = _instagramSheetUrl.asStateFlow()
 
-    private val browserDownloadEngine by lazy {
+    internal val browserDownloadEngine by lazy {
         VaultBrowserDownloadEngine(
             context = application.applicationContext,
             vaultRepository = repository,
@@ -161,23 +161,23 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     val ytDlpBackendUrl: StateFlow<String> = appPreferences.ytDlpBackendUrl
     val vaultCoverPath: StateFlow<String?> = appPreferences.vaultCoverPath
 
-    private val _inspectorState = MutableStateFlow<VaultInspectorUiState>(VaultInspectorUiState.Idle)
+    internal val _inspectorState = MutableStateFlow<VaultInspectorUiState>(VaultInspectorUiState.Idle)
     val inspectorState: StateFlow<VaultInspectorUiState> = _inspectorState.asStateFlow()
 
-    private val _vaultSessionVolume = MutableStateFlow(0f)
+    internal val _vaultSessionVolume = MutableStateFlow(0f)
     val vaultSessionVolume: StateFlow<Float> = _vaultSessionVolume.asStateFlow()
 
-    private val _uiState = MutableStateFlow(VaultUiState())
+    internal val _uiState = MutableStateFlow(VaultUiState())
     val uiState: StateFlow<VaultUiState> = _uiState.asStateFlow()
 
-    private var activeTransferJob: Job? = null
-    private var pickerLoadJob: Job? = null
-    private var browserDownloadJob: Job? = null
-    private var browserInspectJob: Job? = null
-    private val browserDownloadCancelled = AtomicBoolean(false)
+    internal var activeTransferJob: Job? = null
+    internal var pickerLoadJob: Job? = null
+    internal var browserDownloadJob: Job? = null
+    internal var browserInspectJob: Job? = null
+    internal val browserDownloadCancelled = AtomicBoolean(false)
 
     @Volatile
-    private var awaitingExternalSystemFlow: Boolean = false
+    internal var awaitingExternalSystemFlow: Boolean = false
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -228,7 +228,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun refreshStorageAndPermissionState(
+    internal suspend fun refreshStorageAndPermissionState(
         noticeMessage: String? = _uiState.value.statusMessage,
         unlock: Boolean = false,
     ) {
@@ -663,697 +663,6 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Built-In In-App Device Media & Files Explorer ----
 
-    fun openDevicePicker(
-        category: VaultCategory,
-        browseFolders: Boolean = false,
-    ) {
-        val rootPath = deviceBrowser.getExternalStorageRoot().absolutePath
-        _uiState.update {
-            it.copy(
-                devicePicker = VaultDevicePickerUiState(
-                    isOpen = true,
-                    category = category,
-                    browseFoldersMode = browseFolders || category == VaultCategory.FILES,
-                    isLoading = true,
-                    items = emptyList(),
-                    selectedUris = emptySet(),
-                    currentDirectoryPath = if (browseFolders || category == VaultCategory.FILES) rootPath else null,
-                    canNavigateUp = false,
-                ),
-            )
-        }
-        reloadDevicePickerItems()
-    }
-
-    fun setDevicePickerBrowseMode(browseFolders: Boolean) {
-        val current = _uiState.value.devicePicker
-        val rootPath = deviceBrowser.getExternalStorageRoot().absolutePath
-        _uiState.update {
-            it.copy(
-                devicePicker = current.copy(
-                    browseFoldersMode = browseFolders,
-                    isLoading = true,
-                    selectedUris = emptySet(),
-                    currentDirectoryPath = if (browseFolders) (current.currentDirectoryPath ?: rootPath) else null,
-                    canNavigateUp = browseFolders && current.currentDirectoryPath != null &&
-                        current.currentDirectoryPath != rootPath,
-                ),
-            )
-        }
-        reloadDevicePickerItems()
-    }
-
-    fun navigateToDeviceDirectory(dirPath: String) {
-        val rootPath = deviceBrowser.getExternalStorageRoot().absolutePath
-        _uiState.update {
-            it.copy(
-                devicePicker = it.devicePicker.copy(
-                    browseFoldersMode = true,
-                    isLoading = true,
-                    currentDirectoryPath = dirPath,
-                    canNavigateUp = dirPath != rootPath,
-                ),
-            )
-        }
-        reloadDevicePickerItems()
-    }
-
-    fun navigateUpDeviceDirectory(): Boolean {
-        val picker = _uiState.value.devicePicker
-        if (!picker.isOpen || !picker.browseFoldersMode) return false
-        val rootPath = deviceBrowser.getExternalStorageRoot().absolutePath
-        val currPath = picker.currentDirectoryPath ?: return false
-        if (currPath == rootPath) return false
-        val parent = File(currPath).parentFile ?: return false
-        val targetPath = if (parent.absolutePath.startsWith(rootPath)) parent.absolutePath else rootPath
-        navigateToDeviceDirectory(targetPath)
-        return true
-    }
-
-    fun reloadDevicePickerItems() {
-        pickerLoadJob?.cancel()
-        pickerLoadJob = viewModelScope.launch {
-            val snapshot = _uiState.value.devicePicker
-            if (!snapshot.isOpen) return@launch
-            _uiState.update {
-                it.copy(
-                    hasMediaAccess = repository.hasMediaReadAccess(),
-                    hasAllFilesAccess = repository.hasAllFilesAccess(),
-                    devicePicker = it.devicePicker.copy(isLoading = true),
-                )
-            }
-            val loadedItems = if (snapshot.browseFoldersMode) {
-                val root = deviceBrowser.getExternalStorageRoot()
-                val dir = snapshot.currentDirectoryPath?.let(::File) ?: root
-                val dirItems = if (repository.hasAllFilesAccess() || dir.canRead()) {
-                    deviceBrowser.listDeviceDirectory(dir)
-                } else {
-                    emptyList()
-                }
-                dirItems.ifEmpty {
-                    if (dir.absolutePath == root.absolutePath && !repository.hasAllFilesAccess()) {
-                        deviceBrowser.queryDeviceMedia(VaultCategory.FILES)
-                    } else {
-                        emptyList()
-                    }
-                }
-            } else {
-                deviceBrowser.queryDeviceMedia(snapshot.category)
-            }
-            _uiState.update {
-                it.copy(
-                    devicePicker = it.devicePicker.copy(
-                        isLoading = false,
-                        items = loadedItems,
-                    ),
-                )
-            }
-        }
-    }
-
-    fun togglePickerSelection(uriString: String) {
-        _uiState.update { state ->
-            val curr = state.devicePicker.selectedUris
-            val next = if (uriString in curr) curr - uriString else curr + uriString
-            state.copy(devicePicker = state.devicePicker.copy(selectedUris = next))
-        }
-    }
-
-    fun clearPickerSelection() {
-        _uiState.update { it.copy(devicePicker = it.devicePicker.copy(selectedUris = emptySet())) }
-    }
-
-    fun closeDevicePicker() {
-        pickerLoadJob?.cancel()
-        pickerLoadJob = null
-        _uiState.update {
-            it.copy(devicePicker = VaultDevicePickerUiState())
-        }
-    }
-
-    fun moveSelectedDeviceItemsToVault() {
-        if (activeTransferJob?.isActive == true) return
-        val picker = _uiState.value.devicePicker
-        val selectedItems = picker.items.filter { !it.isDirectory && it.uriString in picker.selectedUris }
-        if (selectedItems.isEmpty()) return
-
-        _uiState.update {
-            it.copy(devicePicker = it.devicePicker.copy(isOpen = false, selectedUris = emptySet()))
-        }
-
-        activeTransferJob = viewModelScope.launch {
-            var movedCount = 0
-            var originalsDeletedCount = 0
-            val pendingMediaUris = LinkedHashSet<Uri>()
-            val pendingOriginals = mutableListOf<PendingOriginalDeletion>()
-            var recoverableSenderQ: IntentSender? = null
-            var lastCategory = picker.category
-
-            try {
-                for ((index, item) in selectedItems.withIndex()) {
-                    val uri = Uri.parse(item.uriString)
-                    repository.moveMediaToVault(
-                        sourceUri = uri,
-                        fallbackCategory = item.category,
-                        deleteOriginal = true,
-                    ).collect { progress ->
-                        when (progress.stage) {
-                            VaultTransferStage.COMPLETED -> {
-                                movedCount++
-                                if (progress.originalDeleted) {
-                                    originalsDeletedCount++
-                                } else {
-                                    pendingMediaUris.add(uri)
-                                    progress.resolvedMediaUris.forEach { rawUri ->
-                                        runCatching { Uri.parse(rawUri) }.getOrNull()?.let { pendingMediaUris.add(it) }
-                                    }
-                                    pendingOriginals.add(
-                                        PendingOriginalDeletion(
-                                            uriString = item.uriString,
-                                            filePath = progress.resolvedOriginalPath ?: item.filePath,
-                                            displayName = progress.metadata.originalName,
-                                            category = item.category,
-                                            resolvedMediaUris = progress.resolvedMediaUris,
-                                        ),
-                                    )
-                                    if (recoverableSenderQ == null && progress.recoverableDeleteSender != null) {
-                                        recoverableSenderQ = progress.recoverableDeleteSender
-                                    }
-                                }
-                                lastCategory = SafVaultRepository.classifyCategory(
-                                    progress.metadata.originalName,
-                                    progress.metadata.mimeType,
-                                )
-                            }
-                            else -> {
-                                val stepLabel = if (selectedItems.size > 1) {
-                                    "(${index + 1}/${selectedItems.size}) ${progress.metadata.originalName}"
-                                } else {
-                                    progress.metadata.originalName
-                                }
-                                _uiState.update {
-                                    it.copy(
-                                        transferState = VaultTransferUiState.Running(
-                                            progress = progress.fraction,
-                                            bytesProcessed = progress.bytesProcessed,
-                                            totalBytes = progress.totalBytes,
-                                            stage = progress.stage,
-                                            label = stepLabel,
-                                        ),
-                                        statusMessage = null,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val deleteSender = if (pendingMediaUris.isNotEmpty()) {
-                    repository.buildMediaStoreDeleteSender(pendingMediaUris.toList()) ?: recoverableSenderQ
-                } else {
-                    null
-                }
-
-                val deleteRequest = deleteSender?.let { sender ->
-                    PendingMediaDeleteRequest(
-                        sender = sender,
-                        candidateUriStrings = pendingMediaUris.map { it.toString() },
-                    )
-                }
-
-                val message = when {
-                    movedCount == 0 -> "No files were moved."
-                    originalsDeletedCount == movedCount ->
-                        "Encrypted $movedCount file(s) in Vault and permanently deleted originals from device & gallery."
-                    deleteRequest != null ->
-                        "Encrypted $movedCount file(s) in Vault — approve the system dialog to permanently delete originals."
-                    else ->
-                        "Encrypted $movedCount file(s) in Vault, but could not remove originals without All Files Access."
-                }
-
-                _uiState.update {
-                    it.copy(
-                        transferState = VaultTransferUiState.Idle,
-                        selectedCategory = it.selectedCategory ?: lastCategory,
-                        statusMessage = message,
-                        isErrorStatus = deleteRequest == null && pendingOriginals.isNotEmpty(),
-                        pendingDeleteRequest = deleteRequest,
-                        pendingUnremovedOriginals = (it.pendingUnremovedOriginals + pendingOriginals)
-                            .distinctBy { entry -> entry.uriString },
-                    )
-                }
-                refreshEntries()
-            } catch (_: CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        transferState = VaultTransferUiState.Idle,
-                        statusMessage = if (movedCount > 0) {
-                            "Encrypted and moved $movedCount file(s); remaining transfer cancelled."
-                        } else {
-                            "File transfer cancelled."
-                        },
-                        isErrorStatus = false,
-                    )
-                }
-                refreshEntries()
-            } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(
-                        transferState = VaultTransferUiState.Idle,
-                        statusMessage = t.message ?: "Failed to move and encrypt selected files into Vault.",
-                        isErrorStatus = true,
-                    )
-                }
-                refreshEntries()
-            }
-        }
-    }
-
-    fun consumePendingMediaDeleteSender(deletedBySystem: Boolean) {
-        viewModelScope.launch {
-            val candidateUriStrings = _uiState.value.pendingDeleteRequest?.candidateUriStrings.orEmpty()
-            if (deletedBySystem && candidateUriStrings.isNotEmpty()) {
-                repository.cleanupMediaStoreAfterSystemDelete(candidateUriStrings.map(Uri::parse))
-            }
-            val remainingUnremoved = if (deletedBySystem) {
-                _uiState.value.pendingUnremovedOriginals.filterNot { item ->
-                    val matchesBatch = item.uriString in candidateUriStrings ||
-                        item.resolvedMediaUris.any { it in candidateUriStrings }
-                    matchesBatch && repository.isMediaOriginalGone(item.uriString, item.filePath)
-                }
-            } else {
-                _uiState.value.pendingUnremovedOriginals
-            }
-
-            val msg = when {
-                deletedBySystem && remainingUnremoved.isEmpty() ->
-                    "File encrypted and original copy permanently deleted from device & gallery."
-                deletedBySystem ->
-                    "Media removed; ${remainingUnremoved.size} file(s) still require All Files Access to delete originals."
-                else ->
-                    "Encrypted in Vault, but original copy remains on device — you can delete it below."
-            }
-
-            _uiState.update {
-                it.copy(
-                    pendingDeleteRequest = null,
-                    pendingUnremovedOriginals = remainingUnremoved,
-                    statusMessage = msg,
-                    isErrorStatus = !deletedBySystem || remainingUnremoved.isNotEmpty(),
-                )
-            }
-            refreshEntries()
-        }
-    }
-
-    fun retryDeletePendingOriginals() {
-        viewModelScope.launch {
-            performPendingOriginalDeletions()
-            refreshEntries()
-        }
-    }
-
-    fun dismissPendingUnremovedOriginals() {
-        _uiState.update { it.copy(pendingUnremovedOriginals = emptyList()) }
-    }
-
-    private suspend fun performPendingOriginalDeletions() {
-        val pending = _uiState.value.pendingUnremovedOriginals
-        if (pending.isEmpty()) return
-
-        var deletedNow = 0
-        val stillRemaining = mutableListOf<PendingOriginalDeletion>()
-        val mediaUrisForSender = LinkedHashSet<Uri>()
-
-        for (item in pending) {
-            val deleted = repository.forceDeletePendingOriginal(item)
-            if (deleted) {
-                deletedNow++
-            } else {
-                stillRemaining.add(item)
-                mediaUrisForSender.add(Uri.parse(item.uriString))
-                item.resolvedMediaUris.forEach { raw ->
-                    runCatching { Uri.parse(raw) }.getOrNull()?.let { mediaUrisForSender.add(it) }
-                }
-            }
-        }
-
-        val sender = if (stillRemaining.isNotEmpty()) {
-            repository.buildMediaStoreDeleteSender(mediaUrisForSender.toList())
-        } else {
-            null
-        }
-        val deleteRequest = sender?.let {
-            PendingMediaDeleteRequest(
-                sender = it,
-                candidateUriStrings = mediaUrisForSender.map { u -> u.toString() },
-            )
-        }
-
-        val msg = when {
-            stillRemaining.isEmpty() && deletedNow > 0 ->
-                "Permanently deleted all original copies ($deletedNow) from device & gallery."
-            deletedNow > 0 ->
-                "Deleted $deletedNow copy(s); ${stillRemaining.size} file(s) require All Files Access."
-            deleteRequest != null ->
-                "Approve the system dialog to finish removing remaining copies from gallery."
-            else ->
-                "Could not delete ${stillRemaining.size} file(s) from device — enable All Files Access to continue."
-        }
-
-        _uiState.update {
-            it.copy(
-                pendingUnremovedOriginals = stillRemaining,
-                pendingDeleteRequest = deleteRequest,
-                statusMessage = msg,
-                isErrorStatus = stillRemaining.isNotEmpty() && deleteRequest == null,
-            )
-        }
-    }
-
-    // ---- Internal Vault Storage Mode ----
-
-    fun revertToInternalVaultStorage() {
-        viewModelScope.launch {
-            runCatching { repository.revertToInternalVaultStorage() }
-            refreshStorageAndPermissionState(
-                noticeMessage = "Isolated encrypted internal Vault enabled (AES-256).",
-            )
-            _uiState.update { it.copy(isErrorStatus = false) }
-            refreshEntries()
-        }
-    }
-
-    fun selectSafExternalFolder(treeUri: Uri) {
-        viewModelScope.launch {
-            val ok = runCatching { repository.persistSafTreeUri(treeUri) }.getOrDefault(false)
-            if (ok) {
-                refreshStorageAndPermissionState(
-                    noticeMessage = "Custom external storage folder (SAF) activated.",
-                )
-                _uiState.update { it.copy(isErrorStatus = false) }
-                refreshEntries()
-            } else {
-                reportStatusError("Cannot write to selected folder. Choose another folder and grant access.")
-            }
-        }
-    }
-
-    fun selectPhoneDownloadsVaultStorage() {
-        viewModelScope.launch {
-            val ok = runCatching { repository.activatePhoneDownloadsVault() }.getOrDefault(false)
-            if (ok) {
-                refreshStorageAndPermissionState(
-                    noticeMessage = "Hidden Vault folder enabled inside phone storage.",
-                )
-                _uiState.update { it.copy(isErrorStatus = false) }
-                refreshEntries()
-            } else {
-                reportStatusError("This mode requires granting All Files Access permission first.")
-            }
-        }
-    }
-
-    fun moveMediaToVault(
-        sourceUri: Uri,
-        fallbackCategory: VaultCategory = _uiState.value.selectedCategory ?: VaultCategory.VIDEOS,
-    ) {
-        if (activeTransferJob?.isActive == true) return
-        if (_uiState.value.isLocked) {
-            _uiState.update {
-                it.copy(
-                    statusMessage = "Unlock the Vault with biometrics first.",
-                    isErrorStatus = true,
-                )
-            }
-            return
-        }
-
-        activeTransferJob = viewModelScope.launch {
-            try {
-                repository.moveMediaToVault(
-                    sourceUri = sourceUri,
-                    fallbackCategory = fallbackCategory,
-                    deleteOriginal = true,
-                ).collect { progress ->
-                    val label = progress.metadata.originalName
-                    when (progress.stage) {
-                        VaultTransferStage.COMPLETED -> {
-                            val resolvedCategory = SafVaultRepository.classifyCategory(
-                                progress.metadata.originalName,
-                                progress.metadata.mimeType,
-                            )
-                            val candidateUris = (listOf(sourceUri) + progress.resolvedMediaUris.mapNotNull {
-                                runCatching { Uri.parse(it) }.getOrNull()
-                            }).distinct()
-                            val deleteSender = if (!progress.originalDeleted) {
-                                repository.buildMediaStoreDeleteSender(candidateUris)
-                                    ?: progress.recoverableDeleteSender
-                            } else {
-                                null
-                            }
-                            val deleteRequest = deleteSender?.let { sender ->
-                                PendingMediaDeleteRequest(
-                                    sender = sender,
-                                    candidateUriStrings = candidateUris.map { it.toString() },
-                                )
-                            }
-                            val pendingEntry = if (!progress.originalDeleted) {
-                                PendingOriginalDeletion(
-                                    uriString = sourceUri.toString(),
-                                    filePath = progress.resolvedOriginalPath,
-                                    displayName = label,
-                                    category = resolvedCategory,
-                                    resolvedMediaUris = progress.resolvedMediaUris,
-                                )
-                            } else {
-                                null
-                            }
-                            val msg = when {
-                                progress.originalDeleted ->
-                                    "Encrypted '$label' in Vault and permanently deleted original from device & gallery."
-                                deleteRequest != null ->
-                                    "Encrypted '$label' in Vault — approve removing the original from gallery."
-                                else ->
-                                    "Encrypted '$label' in Vault, but could not remove original without All Files Access."
-                            }
-                            _uiState.update {
-                                it.copy(
-                                    transferState = VaultTransferUiState.Idle,
-                                    selectedCategory = it.selectedCategory ?: resolvedCategory,
-                                    statusMessage = msg,
-                                    isErrorStatus = !progress.originalDeleted && deleteRequest == null,
-                                    pendingDeleteRequest = deleteRequest,
-                                    pendingUnremovedOriginals = if (pendingEntry != null) {
-                                        (it.pendingUnremovedOriginals + pendingEntry)
-                                            .distinctBy { entry -> entry.uriString }
-                                    } else {
-                                        it.pendingUnremovedOriginals
-                                    },
-                                )
-                            }
-                            refreshEntries()
-                        }
-                        else -> {
-                            _uiState.update {
-                                it.copy(
-                                    transferState = VaultTransferUiState.Running(
-                                        progress = progress.fraction,
-                                        bytesProcessed = progress.bytesProcessed,
-                                        totalBytes = progress.totalBytes,
-                                        stage = progress.stage,
-                                        label = label,
-                                    ),
-                                    statusMessage = null,
-                                )
-                            }
-                        }
-                    }
-                }
-            } catch (_: CancellationException) {
-                _uiState.update {
-                    it.copy(
-                        transferState = VaultTransferUiState.Idle,
-                        statusMessage = "File encryption and transfer to Vault cancelled.",
-                        isErrorStatus = false,
-                    )
-                }
-            } catch (t: Throwable) {
-                _uiState.update {
-                    it.copy(
-                        transferState = VaultTransferUiState.Idle,
-                        statusMessage = t.message ?: "Failed to move and encrypt selected file into Vault.",
-                        isErrorStatus = true,
-                    )
-                }
-            }
-        }
-    }
-
-    fun openEntry(entry: VaultFileEntry) {
-        if (_uiState.value.isLocked) {
-            _uiState.update {
-                it.copy(
-                    statusMessage = "Vault is locked — authenticate with biometrics first.",
-                    isErrorStatus = true,
-                )
-            }
-            return
-        }
-        val localFile = entry.localFilePath?.let(::File)?.takeIf { it.exists() }
-        _uiState.update {
-            it.copy(
-                activePlayback = VaultPlaybackSession(
-                    uriString = entry.uriString,
-                    localFile = localFile,
-                    displayTitle = entry.displayTitle,
-                    sizeBytes = entry.sizeBytes,
-                    mimeType = entry.mimeType,
-                    category = entry.category,
-                    isEncrypted = entry.isEncrypted,
-                ),
-                statusMessage = null,
-            )
-        }
-    }
-
-    fun closePlayer() {
-        VaultTempShareHelper.clearTempShareCache(getApplication())
-        _uiState.update { it.copy(activePlayback = null) }
-    }
-
-    fun restoreEntry(entry: VaultFileEntry) {
-        restoreEntries(listOf(entry))
-    }
-
-    fun deleteEntry(entry: VaultFileEntry) {
-        deleteEntries(listOf(entry))
-    }
-
-    fun restoreEntries(entries: List<VaultFileEntry>) {
-        if (entries.isEmpty()) return
-        viewModelScope.launch {
-            var restoredCount = 0
-            for (entry in entries) {
-                if (repository.restoreEntryToDevice(entry)) {
-                    restoredCount++
-                }
-            }
-            _uiState.update {
-                it.copy(
-                    statusMessage = when {
-                        restoredCount == entries.size && entries.size == 1 ->
-                            "Decrypted and restored '${entries.first().displayTitle}' to device storage."
-                        restoredCount > 0 ->
-                            "Decrypted and restored $restoredCount item(s) to device storage."
-                        else ->
-                            "Failed to restore selected items."
-                    },
-                    isErrorStatus = restoredCount == 0,
-                )
-            }
-            refreshEntries()
-        }
-    }
-
-    fun deleteEntries(entries: List<VaultFileEntry>) {
-        if (entries.isEmpty()) return
-        viewModelScope.launch {
-            var deletedCount = 0
-            for (entry in entries) {
-                if (repository.deleteEntry(entry)) {
-                    deletedCount++
-                }
-            }
-            _uiState.update {
-                it.copy(
-                    statusMessage = when {
-                        deletedCount == entries.size && entries.size == 1 ->
-                            "Permanently deleted '${entries.first().displayTitle}' from Vault."
-                        deletedCount > 0 ->
-                            "Permanently deleted $deletedCount item(s) from Vault."
-                        else ->
-                            "Failed to delete selected items."
-                    },
-                    isErrorStatus = deletedCount == 0,
-                )
-            }
-            refreshEntries()
-        }
-    }
-
-    fun restoreActivePlayback() {
-        val active = _uiState.value.activePlayback ?: return
-        val matched = _uiState.value.entries.firstOrNull { it.uriString == active.uriString } ?: return
-        closePlayer()
-        restoreEntry(matched)
-    }
-
-    fun deleteActivePlayback() {
-        val active = _uiState.value.activePlayback ?: return
-        val matched = _uiState.value.entries.firstOrNull { it.uriString == active.uriString } ?: return
-        closePlayer()
-        deleteEntry(matched)
-    }
-
-    fun cancelActiveTransfer() {
-        activeTransferJob?.cancel()
-    }
-
-    fun reportStatusError(message: String) {
-        _uiState.update { it.copy(statusMessage = message, isErrorStatus = true) }
-    }
-
-    fun dismissStatus() {
-        _uiState.update { it.copy(statusMessage = null, isErrorStatus = false) }
-    }
-
-    fun setNoScreenshotEnabled(enabled: Boolean) {
-        appPreferences.setNoScreenshotEnabled(enabled)
-    }
-
-    fun setVaultCover(uri: Uri) {
-        viewModelScope.launch {
-            val appCtx = getApplication<Application>().applicationContext
-            val savedPath = com.example.util.CoverImageStorage.saveCoverFromUri(
-                context = appCtx,
-                sourceUri = uri,
-                prefix = "vault_cover",
-                previousPath = appPreferences.vaultCoverPath.value,
-            )
-            if (savedPath != null) {
-                appPreferences.setVaultCoverPath(savedPath)
-                _uiState.update {
-                    it.copy(
-                        statusMessage = "Vault cover photo updated.",
-                        isErrorStatus = false,
-                    )
-                }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        statusMessage = "Unable to load selected cover photo.",
-                        isErrorStatus = true,
-                    )
-                }
-            }
-        }
-    }
-
-    fun clearVaultCover() {
-        viewModelScope.launch {
-            val appCtx = getApplication<Application>().applicationContext
-            val existing = appPreferences.vaultCoverPath.value
-            appPreferences.setVaultCoverPath(null)
-            com.example.util.CoverImageStorage.deleteCoverFile(appCtx, existing)
-            _uiState.update {
-                it.copy(
-                    statusMessage = "Vault cover photo reset to default.",
-                    isErrorStatus = false,
-                )
-            }
-        }
-    }
 
     override fun onCleared() {
         super.onCleared()

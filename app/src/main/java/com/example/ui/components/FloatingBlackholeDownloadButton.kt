@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -142,7 +143,8 @@ fun FloatingBlackholeDownloadOverlay(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val maxCandidateListHeight = (maxHeight - 156.dp).coerceIn(120.dp, 360.dp)
 
         // Active detected <video> telemetry indicator when idle on a live page
         val showActiveVideoBadge = downloadState.phase == VaultBrowserDownloadPhase.IDLE &&
@@ -265,7 +267,8 @@ fun FloatingBlackholeDownloadOverlay(
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(28.dp)
                                     .clip(CircleShape)
                                     .background(CrimsonAlert.copy(alpha = 0.16f))
                                     .clickable { onCancelDownload() }
@@ -282,7 +285,8 @@ fun FloatingBlackholeDownloadOverlay(
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .size(28.dp)
                                     .clip(CircleShape)
                                     .clickable { onDismissStatus() }
                                     .testTag("vault_browser_dismiss_download_status"),
@@ -304,7 +308,7 @@ fun FloatingBlackholeDownloadOverlay(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 390.dp)
+                                .heightIn(max = maxCandidateListHeight)
                                 .verticalScroll(rememberScrollState())
                                 .padding(top = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -428,37 +432,40 @@ fun FloatingBlackholeDownloadOverlay(
         }
 
         // Fixed Bottom-Left Download Button (no floating drag, no orbiting blue ring)
-        Surface(
-            color = Color(0xEE0B121F),
-            shape = CircleShape,
-            border = BorderStroke(
-                width = 1.dp,
-                color = GlassStrokeBright.copy(alpha = 0.28f),
-            ),
-            shadowElevation = 8.dp,
+        Box(
             modifier = Modifier
                 .align(AbsoluteAlignment.BottomLeft)
-                .absolutePadding(left = 14.dp, bottom = 14.dp)
-                .minimumInteractiveComponentSize()
-                .size(buttonSizeDp)
-                .clip(CircleShape)
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (downloadState.isActive) {
-                        onCancelDownload()
-                    } else {
-                        onTapBlackhole()
-                    }
-                }
-                .semantics {
-                    contentDescription = "Save video to Vault"
-                }
-                .testTag("floating_blackhole_download_button"),
+                .absolutePadding(left = 14.dp, bottom = 14.dp),
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
+            Surface(
+                color = Color(0xEE0B121F),
+                shape = CircleShape,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = GlassStrokeBright.copy(alpha = 0.28f),
+                ),
+                shadowElevation = 8.dp,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(buttonSizeDp)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (downloadState.isActive) {
+                            onCancelDownload()
+                        } else {
+                            onTapBlackhole()
+                        }
+                    }
+                    .semantics {
+                        contentDescription = "Save video to Vault"
+                    }
+                    .testTag("floating_blackhole_download_button"),
             ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
                 if (downloadState.isActive) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val inset = 3.dp.toPx()
@@ -531,280 +538,31 @@ fun FloatingBlackholeDownloadOverlay(
                         }
                     }
                 }
-
-                // Small detected media counter badge if streams detected on page
-                if (sniffedCandidatesCount > 0 && downloadState.phase == VaultBrowserDownloadPhase.IDLE) {
-                    Surface(
-                        color = EmeraldPulse,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(5.dp)
-                            .size(17.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = sniffedCandidatesCount.coerceAtMost(9).toString(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = ObsidianVoid,
-                            )
-                        }
-                    }
-                }
             }
-        }
-    }
-}
 
-internal val candidateThumbCache = object : LruCache<String, ImageBitmap>(36) {}
-
-@Composable
-internal fun CandidateVideoThumbnail(
-    candidate: ResolvedMediaCandidate,
-    index: Int,
-) {
-    val cacheKey = remember(candidate.stream.streamUrl, candidate.thumbnailUrl) {
-        "${candidate.thumbnailUrl.orEmpty()}|${candidate.stream.streamUrl}"
-    }
-    val thumbnail by produceState<ImageBitmap?>(
-        initialValue = candidateThumbCache.get(cacheKey),
-        key1 = cacheKey,
-    ) {
-        if (value != null) return@produceState
-        val loaded = withContext(Dispatchers.IO) {
-            loadCandidatePreviewBitmap(
-                thumbnailUrl = candidate.thumbnailUrl,
-                streamUrl = candidate.stream.streamUrl,
-                headers = candidate.stream.headers,
-            )
-        }
-        if (loaded != null) {
-            candidateThumbCache.put(cacheKey, loaded)
-            value = loaded
-        }
-    }
-
-    val accent = if (candidate.isActiveVideoMatch) EmeraldPulse else NeonCyan
-
-    Box(
-        modifier = Modifier
-            .width(96.dp)
-            .height(60.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF0A1322),
-                        Color(0xFF142138),
-                    ),
-                ),
-            )
-            .border(
-                width = 0.85.dp,
-                color = if (candidate.isActiveVideoMatch) accent.copy(alpha = 0.65f) else GlassStrokeBright.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(10.dp),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (thumbnail != null) {
-            Image(
-                bitmap = thumbnail!!,
-                contentDescription = candidate.stream.title.ifBlank { "Video preview #$index" },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Subtle bottom gradient vignette so quality badge remains crisp over bright frames
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color(0x88050A14),
+            // Detected media counter badge positioned cleanly on outer top-right rim of the button
+            if (sniffedCandidatesCount > 0 && downloadState.phase == VaultBrowserDownloadPhase.IDLE) {
+                Surface(
+                    color = EmeraldPulse,
+                    shape = CircleShape,
+                    border = BorderStroke(1.5.dp, Color(0xFF0A111D)),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(19.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = sniffedCandidatesCount.coerceAtMost(9).toString(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
                             ),
-                        ),
-                    ),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = accent.copy(alpha = 0.9f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        // Top-start index badge
-        Surface(
-            color = ObsidianVoid.copy(alpha = 0.82f),
-            shape = RoundedCornerShape(6.dp),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(4.dp),
-        ) {
-            Text(
-                text = "$index",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = accent,
-                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-            )
-        }
-
-        // Bottom-end resolution badge
-        if (candidate.stream.qualityLabel.isNotBlank()) {
-            Surface(
-                color = ObsidianVoid.copy(alpha = 0.82f),
-                shape = RoundedCornerShape(6.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp),
-            ) {
-                Text(
-                    text = candidate.stream.qualityLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    color = ChromeSilver,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
-        }
-    }
-}
-
-internal suspend fun loadCandidatePreviewBitmap(
-    thumbnailUrl: String?,
-    streamUrl: String,
-    headers: Map<String, String>,
-): ImageBitmap? {
-    // 1. Decode inline canvas-captured data URI if present
-    if (!thumbnailUrl.isNullOrBlank() && thumbnailUrl.startsWith("data:image/", ignoreCase = true)) {
-        val base64Part = thumbnailUrl.substringAfter("base64,", "")
-        if (base64Part.isNotBlank()) {
-            runCatching {
-                val decoded = Base64.decode(base64Part, Base64.DEFAULT)
-                val bmp = BitmapFactory.decodeByteArray(decoded, 0, decoded.size)
-                if (bmp != null) return bmp.asImageBitmap()
-            }
-        }
-    }
-
-    // 2. Fetch remote poster / YouTube / og:image thumbnail using session headers
-    if (!thumbnailUrl.isNullOrBlank() &&
-        (thumbnailUrl.startsWith("http://", ignoreCase = true) || thumbnailUrl.startsWith("https://", ignoreCase = true))
-    ) {
-        val fetched = withTimeoutOrNull(3800L) {
-            runCatching {
-                val conn = (URL(thumbnailUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 3000
-                    readTimeout = 3500
-                    instanceFollowRedirects = true
-                    headers.forEach { (k, v) ->
-                        if (k.isNotBlank() && v.isNotBlank()) setRequestProperty(k, v)
-                    }
-                    if (!headers.keys.any { it.equals("User-Agent", ignoreCase = true) }) {
-                        setRequestProperty(
-                            "User-Agent",
-                            com.example.vault.browser.SafeWebViewConfig.STANDARD_ANDROID_CHROME_USER_AGENT,
+                            color = ObsidianVoid,
                         )
                     }
                 }
-                try {
-                    val cType = conn.contentType.orEmpty().lowercase()
-                    if (conn.responseCode in 200..299 && !cType.startsWith("video/") && !cType.startsWith("text/html")) {
-                        val bytes = conn.inputStream.use { input ->
-                            val out = java.io.ByteArrayOutputStream()
-                            val buf = ByteArray(8192)
-                            var total = 0
-                            while (total < 2 * 1024 * 1024) {
-                                val read = input.read(buf)
-                                if (read <= 0) break
-                                out.write(buf, 0, read)
-                                total += read
-                            }
-                            out.toByteArray()
-                        }
-                        if (bytes.isNotEmpty()) {
-                            decodeSampledBitmap(bytes, targetWidth = 280)?.asImageBitmap()
-                        } else {
-                            null
-                        }
-                    } else {
-                        null
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-            }.getOrNull()
-        }
-        if (fetched != null) return fetched
-    }
-
-    // 3. Extract a real preview frame directly from the video stream (.mp4 / .m3u8) with cookies & referer
-    if (streamUrl.startsWith("http://", ignoreCase = true) || streamUrl.startsWith("https://", ignoreCase = true)) {
-        return withTimeoutOrNull(4500L) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(streamUrl, headers)
-                val frame = retriever.getFrameAtTime(600_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                    ?: retriever.frameAtTime
-                frame?.let { scaleDownBitmap(it, maxDim = 280).asImageBitmap() }
-            } catch (_: Throwable) {
-                null
-            } finally {
-                runCatching { retriever.release() }
             }
         }
     }
-    return null
 }
-
-private fun decodeSampledBitmap(bytes: ByteArray, targetWidth: Int): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    if (bounds.outWidth > targetWidth * 2) {
-        val halfW = bounds.outWidth / 2
-        while (halfW / sample >= targetWidth) {
-            sample *= 2
-        }
-    }
-    val opts = BitmapFactory.Options().apply {
-        inSampleSize = sample
-        inPreferredConfig = Bitmap.Config.RGB_565
-    }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.let {
-        scaleDownBitmap(it, targetWidth)
-    }
-}
-
-private fun scaleDownBitmap(source: Bitmap, maxDim: Int): Bitmap {
-    val w = source.width
-    val h = source.height
-    if (w <= maxDim && h <= maxDim) return source
-    val scale = maxDim.toFloat() / maxOf(w, h).toFloat()
-    val nw = (w * scale).roundToInt().coerceAtLeast(1)
-    val nh = (h * scale).roundToInt().coerceAtLeast(1)
-    val scaled = Bitmap.createScaledBitmap(source, nw, nh, true)
-    if (scaled !== source) {
-        source.recycle()
-    }
-    return scaled
 }
